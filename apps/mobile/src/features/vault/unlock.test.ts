@@ -21,6 +21,7 @@ function setup(overrides: Partial<VaultLockDeps> = {}) {
     clearTimer: (timer) => {
       (timer as { cleared: boolean }).cleared = true;
     },
+    cancel: () => {},
     ...overrides,
   });
   return {
@@ -104,6 +105,49 @@ describe("the vault's lock", () => {
     t.lock.appState("active");
     expect(t.lock.isOpen()).toBe(true);
     t.lock.appState("background");
+    expect(t.lock.isOpen()).toBe(false);
+  });
+
+  it("calls off a prompt that's still up when you leave the vault, so passing it opens nothing", async () => {
+    // A notification or a link opened from a vault screen: the app comes back, the screen asks,
+    // and the chat goes over it; the vault is left while the prompt is still up.
+    let release: (value: boolean) => void = () => {};
+    let cancels = 0;
+    const t = setup({
+      check: () => new Promise<boolean>((resolve) => (release = resolve)),
+      cancel: () => {
+        cancels += 1;
+      },
+    });
+    const opening = t.lock.unlock();
+    await Promise.resolve();
+    t.lock.lock();
+    expect(cancels).toBe(1);
+    release(true);
+    expect(await opening).toEqual({ ok: false, reason: "cancelled" });
+    expect(t.lock.isOpen()).toBe(false);
+    expect(t.lock.getState()).toMatchObject({ openedAt: null, prompting: false });
+
+    // The next time you come in, it asks again, and opens.
+    const again = t.lock.unlock();
+    await Promise.resolve();
+    release(true);
+    expect(await again).toEqual({ ok: true });
+    expect(t.lock.isOpen()).toBe(true);
+    // Nothing up to call off.
+    t.lock.lock();
+    expect(cancels).toBe(1);
+  });
+
+  it("doesn't put the prompt up when you left while it was checking for a screen lock", async () => {
+    let found: (value: boolean) => void = () => {};
+    const t = setup({ canCheck: () => new Promise<boolean>((resolve) => (found = resolve)) });
+    const opening = t.lock.unlock();
+    await Promise.resolve();
+    t.lock.lock();
+    found(true);
+    expect(await opening).toEqual({ ok: false, reason: "cancelled" });
+    expect(t.checks()).toBe(0);
     expect(t.lock.isOpen()).toBe(false);
   });
 

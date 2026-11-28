@@ -36,11 +36,15 @@ export interface VaultLockDeps {
   /** Timers, so the vault locks itself when its five minutes are up. */
   setTimer: (run: () => void, ms: number) => unknown;
   clearTimer: (timer: unknown) => void;
+  /** Takes the prompt down, when the vault locks while it's up. */
+  cancel: () => void;
 }
 
 export function createVaultLock(deps: VaultLockDeps) {
   let state: VaultLockState = { openedAt: null, locks: 0, prompting: false };
   let pending: Promise<UnlockResult> | null = null;
+  /** Counts the prompts, so one a lock called off can't open the vault when you pass it anyway. */
+  let attempt = 0;
   let timer: unknown = null;
   const listeners = new Set<() => void>();
   const set = (next: Partial<VaultLockState>) => {
@@ -48,7 +52,16 @@ export function createVaultLock(deps: VaultLockDeps) {
     for (const listener of listeners) listener();
   };
 
+  /**
+   * Locks it. A prompt still up is called off: you left the vault while it asked (a notification
+   * or a link opened over the screen that asked), so passing it afterwards opens nothing, and the
+   * next vault screen asks again.
+   */
   function lock() {
+    if (state.prompting) {
+      attempt += 1;
+      deps.cancel();
+    }
     if (timer !== null) deps.clearTimer(timer);
     timer = null;
     if (state.openedAt === null) return;
@@ -61,10 +74,12 @@ export function createVaultLock(deps: VaultLockDeps) {
   function unlock(): Promise<UnlockResult> {
     if (isOpen()) return Promise.resolve({ ok: true });
     pending ??= (async (): Promise<UnlockResult> => {
+      const mine = ++attempt;
       set({ prompting: true });
       try {
         if (!(await deps.canCheck())) return { ok: false, reason: "no-screen-lock" };
-        if (!(await deps.check())) return { ok: false, reason: "cancelled" };
+        if (mine !== attempt) return { ok: false, reason: "cancelled" };
+        if (!(await deps.check()) || mine !== attempt) return { ok: false, reason: "cancelled" };
         set({ openedAt: deps.now() });
         if (timer !== null) deps.clearTimer(timer);
         timer = deps.setTimer(lock, VAULT_OPEN_MS);

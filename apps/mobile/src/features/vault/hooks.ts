@@ -24,6 +24,7 @@ export const vaultLock = createVaultLock({
     ).success,
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+  cancel: () => void LocalAuthentication.cancelAuthenticate().catch(() => {}),
 });
 
 AppState.addEventListener("change", (state) => vaultLock.appState(state));
