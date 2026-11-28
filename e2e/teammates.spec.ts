@@ -128,35 +128,49 @@ test("a duplicate whose answer is lost makes one copy, and opening the dialog ag
   await createTeammate(page, name, "copy editor");
   const id = await teammateIdOf(page, name);
   const copies = async () =>
-    (await apiFor(page).teammates.list()).filter((entry) => entry.name.startsWith(`${name} `));
+    (await apiFor(page).teammates.list())
+      .filter((entry) => entry.name.startsWith(`${name} `))
+      .map((entry) => entry.name)
+      .sort();
+  // The copy is made, but its answer never arrives.
+  const loseAnswer = async () => {
+    let lost = 0;
+    await page.route("**/api/rpc/teammates/duplicate", async (route) => {
+      await route.fetch();
+      lost++;
+      await route.abort("connectionreset");
+    });
+    await page.getByTestId("duplicate-confirm").click();
+    await expect(page.getByText("Couldn't duplicate the teammate")).toBeVisible();
+    expect(lost).toBe(1);
+    await page.unroute("**/api/rpc/teammates/duplicate");
+  };
   await page.goto(`/teammates/${id}`);
   await page.getByTestId("duplicate-teammate").click();
   await expect(page.getByTestId("duplicate-name")).toHaveValue(`${name} 2`);
-  // The copy is made, but its answer never arrives.
-  let lost = 0;
-  await page.route("**/api/rpc/teammates/duplicate", async (route) => {
-    await route.fetch();
-    lost++;
-    await route.abort("connectionreset");
-  });
-  await page.getByTestId("duplicate-confirm").click();
-  await expect(page.getByText("Couldn't duplicate the teammate")).toBeVisible();
-  expect(lost).toBe(1);
-  await page.unroute("**/api/rpc/teammates/duplicate");
+  await loseAnswer();
 
   // Asked again from the same dialog: the server answers with the copy it made.
   await page.getByTestId("duplicate-confirm").click();
   await page.waitForURL(/\/chats\//);
   await expect(page.getByText(`${name} 2 is ready`)).toBeVisible();
-  expect((await copies()).map((entry) => entry.name)).toEqual([`${name} 2`]);
+  expect(await copies()).toEqual([`${name} 2`]);
 
-  // A new ask, opened again: a second copy under its own id, not the first one again.
+  // Lost again, then the dialog is closed and opened again on the same page: a new ask, so a
+  // new copy under its own id, not the one the lost ask made.
   await page.goto(`/teammates/${id}`);
   await page.getByTestId("duplicate-teammate").click();
   await expect(page.getByTestId("duplicate-name")).toHaveValue(`${name} 3`);
+  await loseAnswer();
+  await expect.poll(copies).toEqual([`${name} 2`, `${name} 3`]);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("duplicate-name")).toBeHidden();
+  await page.getByTestId("duplicate-teammate").click();
+  await page.getByTestId("duplicate-name").fill(`${name} 4`);
   await page.getByTestId("duplicate-confirm").click();
   await page.waitForURL(/\/chats\//);
-  expect((await copies()).map((entry) => entry.name).sort()).toEqual([`${name} 2`, `${name} 3`]);
+  await expect(page.getByText(`${name} 4 is ready`)).toBeVisible();
+  expect(await copies()).toEqual([`${name} 2`, `${name} 3`, `${name} 4`]);
 });
 
 test("start from a template with starter automations", async ({ page }) => {
