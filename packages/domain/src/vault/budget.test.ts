@@ -163,6 +163,68 @@ describe("editing a budget while it changes elsewhere", () => {
     );
   });
 
+  // You raised the budget from $50 to $60 while paying was turned off elsewhere. Keep mine used to
+  // take their "off" for the switch you never touched, so the form had nothing left to save and the
+  // teammate couldn't pay.
+  it("keeps paying on with Keep mine when you changed an amount and it was turned off elsewhere", () => {
+    const off = { budgetCents: null, autoApproveCents: 0 };
+    const draft = followBudget(editBudget(budgetDraft(fifty), { budget: "60" }), off);
+    // The amounts stay on screen while you choose.
+    expect(draft.form).toEqual({ enabled: true, budget: "60", autoApprove: "" });
+    expect(draft.theirs).toEqual(off);
+
+    const kept = settleBudgetConflict(draft, "mine");
+    expect(kept.base).toEqual(off);
+    expect(kept.form).toEqual({ enabled: true, budget: "60", autoApprove: "" });
+    expect(budgetDraftChanged(kept)).toBe(true);
+    expect(savedBudget(kept.form)).toEqual({ budgetCents: 6000, autoApproveCents: 0 });
+
+    const taken = settleBudgetConflict(draft, "theirs");
+    expect(taken.form.enabled).toBe(false);
+    expect(budgetDraftChanged(taken)).toBe(false);
+  });
+
+  // You lowered the budget to $40 while auto-approve was raised to $45 elsewhere: following it
+  // used to show "can't be more than the budget" under a field you never touched, with no conflict.
+  it("is a conflict when a change elsewhere to a field you left alone would make yours invalid", () => {
+    const thirty = { budgetCents: 5000, autoApproveCents: 3000 };
+    const fresh = { budgetCents: 5000, autoApproveCents: 4500 };
+    const draft = followBudget(editBudget(budgetDraft(thirty), { budget: "40" }), fresh);
+    expect(draft.theirs).toEqual(fresh);
+    expect(draft.base).toEqual(thirty);
+    // The form stays as you had it, so it's still valid while you choose.
+    expect(draft.form).toEqual({ enabled: true, budget: "40", autoApprove: "30" });
+    expect(budgetProblem(draft.form)).toBeNull();
+    expect(budgetConflictText(fresh, "Scout")).toBe(
+      "Changed elsewhere to $50 a month, approving up to $45 on its own.",
+    );
+    // The same budget read again changes nothing.
+    expect(followBudget(draft, fresh)).toBe(draft);
+
+    // Theirs is all of theirs, so it can be saved as it is.
+    const taken = settleBudgetConflict(draft, "theirs");
+    expect(taken.form).toEqual({ enabled: true, budget: "50", autoApprove: "45" });
+    expect(budgetDraftChanged(taken)).toBe(false);
+
+    // Yours is the form as shown, against their budget.
+    const kept = settleBudgetConflict(draft, "mine");
+    expect(kept.base).toEqual(fresh);
+    expect(kept.form).toEqual({ enabled: true, budget: "40", autoApprove: "30" });
+    expect(budgetProblem(kept.form)).toBeNull();
+    expect(budgetDraftChanged(kept)).toBe(true);
+    // What you kept stays yours when the budget changes elsewhere again.
+    const again = followBudget(kept, { budgetCents: 5000, autoApproveCents: 4000 });
+    expect(again.form.autoApprove).toBe("30");
+  });
+
+  it("still follows a field you left alone when yours stays valid", () => {
+    const thirty = { budgetCents: 5000, autoApproveCents: 3000 };
+    const fresh = { budgetCents: 5000, autoApproveCents: 3500 };
+    const draft = followBudget(editBudget(budgetDraft(thirty), { budget: "40" }), fresh);
+    expect(draft.theirs).toBeNull();
+    expect(draft.form).toEqual({ enabled: true, budget: "40", autoApprove: "35" });
+  });
+
   it("names what it saved once saved", () => {
     const saved = budgetSaved(editBudget(budgetDraft(fifty), { budget: "60.5", autoApprove: "5" }));
     expect(saved.base).toEqual({ budgetCents: 6050, autoApproveCents: 500 });

@@ -103,46 +103,82 @@ export function editBudget(draft: BudgetDraft, patch: Partial<BudgetForm>): Budg
   return { ...draft, form: { ...draft.form, ...patch }, touched: [...touched] };
 }
 
-/** The fields you changed that still say something other than the base. */
-function yourFields(draft: BudgetDraft): BudgetField[] {
+/** The fields you touched that still say something other than the base. */
+function stillChanged(draft: BudgetDraft): BudgetField[] {
   const base = budgetForm(draft.base);
   return draft.touched.filter((field) => differs(base, draft.form, field));
 }
 
-/** The fields where a fresher budget and your changes disagree. */
+/**
+ * The fields you changed that still say something other than the base. An amount you changed is
+ * yours only with paying on (the amounts aren't there without it), so paying on is yours too then,
+ * even when the base had it on already: turned off elsewhere, that's a change to what you set.
+ */
+function yourFields(draft: BudgetDraft): BudgetField[] {
+  const fields = stillChanged(draft);
+  if (draft.form.enabled && !fields.includes("enabled") && fields.length > 0)
+    fields.push("enabled");
+  return fields;
+}
+
+/** The fresh budget's form with your fields kept over it. */
+function overlay(fresh: SavedBudget, form: BudgetForm, fields: readonly BudgetField[]): BudgetForm {
+  const next = { ...budgetForm(fresh) };
+  for (const field of fields) (next as Record<BudgetField, unknown>)[field] = form[field];
+  return next;
+}
+
+/**
+ * The fields where a fresher budget and your changes disagree: one you both changed, to different
+ * things. A fresh value on a field you left alone that would make yours unsavable (a lower budget
+ * you typed, under a higher auto-approve set elsewhere) disagrees with your change as a whole, so
+ * then every field the two say differently is in it.
+ */
 function conflicting(draft: BudgetDraft, fresh: SavedBudget): BudgetField[] {
   const base = budgetForm(draft.base);
   const theirs = budgetForm(fresh);
-  return yourFields(draft).filter(
+  const mine = yourFields(draft);
+  const clash = mine.filter(
     (field) => differs(base, theirs, field) && differs(draft.form, theirs, field),
   );
+  const breaks =
+    mine.length > 0 &&
+    budgetProblem(draft.form) === null &&
+    budgetProblem(overlay(fresh, draft.form, mine)) !== null;
+  return breaks ? BUDGET_FIELDS.filter((field) => differs(draft.form, theirs, field)) : clash;
 }
 
 /**
  * The saved budget as it is now (changed here, on the web, or read again after a refused save).
- * What you haven't changed follows it. When it changed a field you changed too, to something else,
- * your value stays and the new budget waits in `theirs`; saving is off until you pick. A purchase
- * meanwhile changes only what's spent, so it never reaches here.
+ * What you haven't changed follows it. When it disagrees with what you changed (`conflicting`),
+ * the form stays as you had it for those fields and the new budget waits in `theirs`; saving is
+ * off until you pick. A purchase meanwhile changes only what's spent, so it never reaches here.
  */
 export function followBudget(draft: BudgetDraft, fresh: SavedBudget): BudgetDraft {
   const mine = yourFields(draft);
-  const form = { ...budgetForm(fresh) };
-  for (const field of mine) (form as Record<BudgetField, unknown>)[field] = draft.form[field];
-  const clash = conflicting(draft, fresh).length > 0;
+  const clash = conflicting(draft, fresh);
+  const kept = [...new Set([...mine, ...clash])];
   const next: BudgetDraft = {
-    base: clash ? draft.base : fresh,
-    form,
-    touched: mine,
-    theirs: clash ? fresh : null,
+    base: clash.length > 0 ? draft.base : fresh,
+    form: overlay(fresh, draft.form, kept),
+    touched: stillChanged(draft),
+    theirs: clash.length > 0 ? fresh : null,
   };
   return sameDraft(draft, next) ? draft : next;
 }
 
-/** Take the budget saved elsewhere for the fields you both changed, or keep yours over it. */
+/**
+ * Take the budget saved elsewhere for the fields in conflict, or keep yours over it. Keeping yours
+ * keeps the form as it shows (paying on, when you changed an amount), and the next save names
+ * their budget, so it goes through and is still a change to save.
+ */
 export function settleBudgetConflict(draft: BudgetDraft, keep: "theirs" | "mine"): BudgetDraft {
   const theirs = draft.theirs;
   if (!theirs) return draft;
-  if (keep === "mine") return { ...draft, base: theirs, theirs: null };
+  if (keep === "mine") {
+    const mine = new Set([...draft.touched, ...conflicting(draft, theirs)]);
+    return { ...draft, base: theirs, touched: [...mine], theirs: null };
+  }
   const taken = conflicting(draft, theirs);
   const fresh = budgetForm(theirs);
   const form = { ...draft.form };
