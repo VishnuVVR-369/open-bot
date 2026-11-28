@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { withTryLock } from "./locks";
 import { testDatabase, testDatabaseServer } from "./testing";
 
@@ -162,6 +162,24 @@ describe.skipIf(!server)("withTryLock", () => {
     await expect(failed).rejects.toThrow("the action failed");
     expect(unlockErrors).toHaveLength(1);
     await expect(withTryLock(pool, "lock:both", busy, async () => "free")).resolves.toBe("free");
+  });
+
+  it("warns about a lock it can't let go when the caller doesn't listen for that", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const failed = withTryLock(pool, "lock:unheard", busy, async () => {
+        await terminate(true);
+        throw new Error("the action failed");
+      });
+      await expect(failed).rejects.toThrow("the action failed");
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(
+        "closed a connection that could not let a lock go",
+        expect.objectContaining({ error: expect.any(String) }),
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("throws what went wrong while waiting, not the failed rollback, and closes the connection", async () => {

@@ -5,12 +5,13 @@ import type { AddressInfo } from "node:net";
 import { botdContract } from "@open-bot/api/botd";
 import { screenTakeovers, teammates } from "@open-bot/db";
 import { testDatabase, testDatabaseServer } from "@open-bot/db/testing";
-import type { LeaseHolder } from "@open-bot/domain";
+import type { LeaseHolder, LeaseReleaseReason } from "@open-bot/domain";
 import { call } from "@orpc/server";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { ComputerClient } from "../../computer/client";
+import { ComputerLifecycle } from "../../computer/lifecycle";
 import type { Context } from "../../context";
 import type { Logger } from "../../logger";
 import { SessionRegistry } from "../../runs/registry";
@@ -56,9 +57,17 @@ function gate() {
   };
 }
 
-async function computerStandIn(screenId: string) {
+/**
+ * `versions`: numbers its lease changes, as botd does since it sends `LeaseVersion`. Without them it
+ * is a botd from before, still deployed while the worker deploys first.
+ */
+async function computerStandIn(screenId: string, { versions = true } = {}) {
+  let seq = 0;
+  const version = () => (versions ? { version: { boot: "boot-1", seq } } : {});
   const state = {
     owner: false,
+    /** `GET /health` fails, as when botd can't be reached. */
+    healthDown: false,
     /** Runs after botd changed the lease and told the worker, before it answers the call. */
     beforeAnswer: {} as { take?: () => Promise<void>; release?: () => Promise<void> },
     /**
@@ -73,13 +82,23 @@ async function computerStandIn(screenId: string) {
   const lease = (): LeaseHolder => (state.owner ? OWNER : null);
   const connected = new Set<WebSocket>();
   const held: string[] = [];
+  const send = (event: unknown) => {
+    for (const ws of connected) ws.send(JSON.stringify(event));
+  };
   const broadcast = (event: unknown) => {
     if (state.holdEvents) held.push(JSON.stringify(event));
-    else for (const ws of connected) ws.send(JSON.stringify(event));
+    else send(event);
   };
-  const sendHeldEvents = () => {
-    state.holdEvents = false;
-    for (const event of held.splice(0)) for (const ws of connected) ws.send(event);
+  /** Sends the first `count` events held back (all by default), in order. */
+  const sendHeldEvents = (count = held.length) => {
+    if (count >= held.length) state.holdEvents = false;
+    for (const event of held.splice(0, count)) for (const ws of connected) ws.send(event);
+  };
+  /** One lease change, numbered like botd's, told to the worker. */
+  const change = (owner: boolean, reason: string) => {
+    state.owner = owner;
+    seq++;
+    broadcast({ type: "lease", screenId, holder: lease(), reason, ...version() });
   };
   const health = () => ({
     ok: true,
@@ -87,19 +106,18 @@ async function computerStandIn(screenId: string) {
     agent: "running",
     screens: [{ id: screenId, state: "running", browser: "running", lease: lease() }],
     egress: { mode: "off", agentOnline: false, tunnelConnected: false },
+    ...(versions && { leaseVersion: version().version }),
   });
   const routes: Record<string, () => Promise<unknown>> = {
     [pathOf(botdContract.leases.take)]: async () => {
       const previous = lease();
-      state.owner = true;
-      broadcast({ type: "lease", screenId, holder: lease(), reason: "preempted" });
+      if (!state.owner) change(true, previous ? "preempted" : "acquired");
       await state.beforeAnswer.take?.();
-      return { previous, holder: lease() };
+      return { previous, holder: lease(), ...version() };
     },
     [pathOf(botdContract.leases.release)]: async () => {
       const released = state.owner;
-      state.owner = false;
-      if (released) broadcast({ type: "lease", screenId, holder: null, reason: "handed_back" });
+      if (released) change(false, "handed_back");
       await state.beforeAnswer.release?.();
       return { released };
     },
@@ -116,15 +134,21 @@ async function computerStandIn(screenId: string) {
         : request.method === "POST"
           ? routes[path]
           : undefined;
-    const body = handler ? await handler() : { error: "not found", code: "NOT_FOUND" };
-    response.writeHead(handler ? 200 : 404, { "content-type": "application/json" });
+    const down = state.healthDown && path === "/health";
+    const body =
+      handler && !down
+        ? await handler()
+        : down
+          ? { error: "unavailable", code: "SERVICE_UNAVAILABLE" }
+          : { error: "not found", code: "NOT_FOUND" };
+    response.writeHead(down ? 503 : handler ? 200 : 404, { "content-type": "application/json" });
     response.end(JSON.stringify(body));
   });
   const sockets = new WebSocketServer({ noServer: true });
   server.on("upgrade", (request, socket, head) =>
     sockets.handleUpgrade(request, socket, head, (ws) => {
       connected.add(ws);
-      ws.send(JSON.stringify({ type: "lease", screenId, holder: lease() }));
+      ws.send(JSON.stringify({ type: "lease", screenId, holder: lease(), ...version() }));
       ws.send(JSON.stringify({ type: "health", health: health() }));
     }),
   );
@@ -137,12 +161,39 @@ async function computerStandIn(screenId: string) {
         server.close(() => resolve());
       }),
   );
+  let marks = 0;
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     state,
     sendHeldEvents,
+    /** botd lets the screen go on its own: after you were idle or disconnected. */
+    release: (reason: Exclude<LeaseReleaseReason, "handed_back">) => change(false, reason),
+    /**
+     * A run takes another screen. Sent past any held events, so once the worker shows it, it has
+     * applied every event sent before.
+     */
+    mark: () => {
+      const runId = `mark-${++marks}`;
+      send({
+        type: "lease",
+        screenId: MARK_SCREEN,
+        holder: {
+          kind: "run",
+          runId,
+          teammateId: MARK_SCREEN,
+          teammateName: "Mark",
+          since,
+          lastActionAt: since,
+        },
+        reason: "acquired",
+      });
+      return runId;
+    },
   };
 }
+
+/** A screen no test acts on, which the stand-in's `mark()` gives a run. */
+const MARK_SCREEN = "0d5e8f90-1b2c-4d5e-8f90-123456789abc";
 
 function logger(): Logger {
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => log };
@@ -160,15 +211,37 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
     await database.drop();
   });
 
-  async function setUp() {
+  /**
+   * `lifecycle`: the computer's sleep and wake is on, so the worker's copy of who holds each screen
+   * answers `fetchHealth()` outside a call that woke the computer, as on Railway. `versions`: see
+   * `computerStandIn`. `releaseCheckWaitMs`: how long the check after a release waits its turn.
+   */
+  async function setUp({
+    lifecycle = false,
+    versions = true,
+    releaseCheckWaitMs,
+  }: { lifecycle?: boolean; versions?: boolean; releaseCheckWaitMs?: number } = {}) {
     const [teammate] = await db
       .insert(teammates)
       .values({ name: "Rex", slug: `rex-${randomUUID()}`, role: "Test", color: "#123456" })
       .returning();
     const screenId = teammate!.id;
-    const botd = await computerStandIn(screenId);
+    const botd = await computerStandIn(screenId, { versions });
     const computer = new ComputerClient(botd.url, "secret", logger());
     cleanup.push(() => computer.stop());
+    // Real, with nothing behind its hooks: it only decides what runs in a woken computer's scope.
+    const sleepWake = new ComputerLifecycle(lifecycle, {
+      wake: async () => true,
+      restore: async () => {},
+      quiesce: async () => false,
+      pause: () => {},
+      renew: async () => {},
+      busy: () => true,
+      changed: () => {},
+      warn: () => {},
+    });
+    cleanup.push(() => sleepWake.stop());
+    computer.lifecycle = sleepWake;
     const ctx = {
       db,
       pool,
@@ -176,7 +249,8 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
       events: new EventEmitter(),
       log: logger(),
     } as unknown as Context;
-    const takeovers = new TakeoverService(ctx, new SessionRegistry());
+    const takeovers = new TakeoverService(ctx, new SessionRegistry(), { releaseCheckWaitMs });
+    cleanup.push(() => takeovers.stop());
     const routes = screenRoutes(
       ctx,
       { findTeammate: async (id) => ({ id }) },
@@ -186,16 +260,28 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
     computer.start();
     await vi.waitFor(() => expect(computer.online).toBe(true), SETTLED);
     const context = { context: { path: "/internal/screens" } };
+    /** As the worker's API runs a procedure that works on the computer: in a woken computer's scope. */
+    const woken = <T>(procedure: () => Promise<T>) => sleepWake.run("test", procedure);
     return {
       ctx,
       screenId,
       botd,
       computer,
       takeovers,
-      take: () => call(routes.screens.take, { screenId }, context),
+      take: () => woken(() => call(routes.screens.take, { screenId }, context)),
       handBack: (note: string | null) =>
-        call(routes.screens.handBack, { screenId, note, clearCode: false }, context),
+        woken(() => call(routes.screens.handBack, { screenId, note, clearCode: false }, context)),
       dismiss: (takeoverId: string) => call(routes.takeovers.dismiss, { takeoverId }, context),
+      /** Settles once the worker has applied every event botd sent before. */
+      applied: async () => {
+        const runId = botd.mark();
+        await vi.waitFor(
+          () => expect(computer.lease(MARK_SCREEN)).toMatchObject({ runId }),
+          SETTLED,
+        );
+      },
+      /** Settles once no action on the screen is in flight or waiting its turn. */
+      settled: () => withOwnerScreenLock(ctx, screenId, async () => {}),
       /** A teammate's request to take over this screen, as `request_takeover` records it. */
       request: async () => {
         const [row] = await db
@@ -220,7 +306,7 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
    * Settles once `action` waits on another connection's lock in this suite's database (or ended
    * without waiting), so the test knows the second action got there before the first finished.
    */
-  async function waitingOrDone(action: Promise<unknown>) {
+  async function waitingOrDone(action: Promise<unknown>, count = 1) {
     let settled = false;
     void action.then(
       () => (settled = true),
@@ -233,8 +319,26 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
             where locktype = 'advisory' and not granted
               and database = (select oid from pg_database where datname = current_database())`,
       );
-      expect(rows[0]!.waiting).toBeGreaterThan(0);
+      expect(rows[0]!.waiting).toBeGreaterThanOrEqual(count);
     }, SETTLED);
+  }
+
+  /** Holds the screen's lock, as an action in flight there does, until `release()`. */
+  async function holdScreen(ctx: Context, screenId: string) {
+    const holding = gate();
+    const done = withOwnerScreenLock(ctx, screenId, holding.pass);
+    // A test that fails while holding it still lets it go.
+    cleanup.push(async () => {
+      holding.open();
+      await done;
+    });
+    await holding.reached;
+    return {
+      release: async () => {
+        holding.open();
+        await done;
+      },
+    };
   }
 
   it("takes over when you press it while your hand-back is still finishing", async () => {
@@ -302,38 +406,182 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
     expect(await rows()).toMatchObject([{ status: "active" }]);
   });
 
-  it("keeps the takeover you just started when your hand-back's release event arrives late", async () => {
-    const { ctx, screenId, botd, take, handBack, rows, seen } = await setUp();
+  for (const lifecycle of [false, true])
+    it(`keeps the takeover you just started when your hand-back's release event arrives late${lifecycle ? ", with sleep and wake on" : ""}`, async () => {
+      const { screenId, botd, computer, take, handBack, rows, seen, applied } = await setUp({
+        lifecycle,
+      });
+      await take();
+      await seen(true);
+
+      // botd tells the worker it let go only after it answered the hand-back and the take-over
+      // queued behind it, as when its event socket is slower than the calls.
+      botd.state.holdEvents = true;
+      await handBack(NOTE);
+      await take();
+      expect(await rows()).toMatchObject([
+        { status: "ended", endReason: "handed_back", note: NOTE },
+        { status: "active" },
+      ]);
+      const asked = botd.state.healthRequests;
+      const changes: LeaseHolder[] = [];
+      computer.on("lease", (id, holder) => id === screenId && changes.push(holder));
+      // The late "you let go" event, then the take-over's "you hold it" event.
+      botd.sendHeldEvents();
+      await applied();
+
+      // botd numbered them, so the worker's copy knew both were older than the take-over's answer:
+      // it never showed the screen free, and nothing had to ask botd.
+      expect(changes).toEqual([]);
+      expect(computer.lease(screenId)).toEqual(OWNER);
+      expect(computer.health?.screens[0]?.lease).toEqual(OWNER);
+      expect(botd.state.healthRequests).toBe(asked);
+      expect(botd.state.owner).toBe(true);
+      expect(await rows()).toMatchObject([
+        { status: "ended", endReason: "handed_back", note: NOTE },
+        { status: "active" },
+      ]);
+    });
+
+  for (const lifecycle of [false, true])
+    it(`asks a botd that doesn't number its changes before ending a takeover on its late event${lifecycle ? ", with sleep and wake on" : ""}`, async () => {
+      const { botd, takeovers, take, handBack, rows, seen, settled } = await setUp({
+        lifecycle,
+        versions: false,
+      });
+      await take();
+      await seen(true);
+      botd.state.holdEvents = true;
+      await handBack(NOTE);
+      await take();
+      const asked = botd.state.healthRequests;
+
+      // Only the late "you let go": the worker's copy now says the screen is free.
+      botd.sendHeldEvents(1);
+      await seen(false);
+      // The check asks botd itself, under the screen's lock: the copy is the event's word.
+      await vi.waitFor(() => expect(botd.state.healthRequests).toBeGreaterThan(asked), SETTLED);
+      await settled();
+      expect(await rows()).toMatchObject([{ status: "ended" }, { status: "active" }]);
+      // So does the 30-second check.
+      await takeovers.reconcile();
+      expect(await rows()).toMatchObject([{ status: "ended" }, { status: "active" }]);
+
+      botd.sendHeldEvents();
+      await seen(true);
+      expect(botd.state.owner).toBe(true);
+      expect(await rows()).toMatchObject([
+        { status: "ended", endReason: "handed_back", note: NOTE },
+        { status: "active" },
+      ]);
+    });
+
+  it("ends a takeover with botd's reason when botd can't be asked who holds the screen", async () => {
+    const { ctx, botd, take, rows, seen, settled } = await setUp({ versions: false });
     await take();
     await seen(true);
+    botd.state.healthDown = true;
+    botd.release("user_idle");
+    await seen(false);
+    await vi.waitFor(
+      async () => expect(await rows()).toMatchObject([{ status: "ended" }]),
+      SETTLED,
+    );
+    await settled();
+    expect(await rows()).toMatchObject([{ status: "ended", endReason: "user_idle" }]);
+    expect(ctx.log.warn).toHaveBeenCalledWith(
+      "could not ask the computer who holds a screen it says you let go",
+      expect.objectContaining({ error: expect.any(String) }),
+    );
+  });
 
-    // botd tells the worker it let go only after it answered the hand-back and the take-over queued
-    // behind it, as when its event socket is slower than the calls.
-    botd.state.holdEvents = true;
-    await handBack(NOTE);
+  it("keeps botd's reason for the 30-second check when the screen stays busy", async () => {
+    const { ctx, screenId, botd, takeovers, take, rows, seen } = await setUp({
+      releaseCheckWaitMs: 50,
+    });
     await take();
-    expect(await rows()).toMatchObject([
-      { status: "ended", endReason: "handed_back", note: NOTE },
-      { status: "active" },
-    ]);
-    const asked = botd.state.healthRequests;
-    // The late "you let go" event, then the take-over's "you hold it" event.
-    botd.sendHeldEvents();
-
-    // The worker either asks botd who holds the screen before it ends anything, or ends it at once.
-    await vi.waitFor(async () => {
-      if (botd.state.healthRequests > asked) return;
-      expect((await rows())[1]).toMatchObject({ status: "ended" });
-    }, SETTLED);
     await seen(true);
-    // It asked while holding the screen's lock: once you can take that lock, it has decided.
-    await withOwnerScreenLock(ctx, screenId, async () => {});
+    // A code typing there holds the screen longer than the check waits.
+    const typing = await holdScreen(ctx, screenId);
+    botd.release("user_disconnected");
+    await seen(false);
+    await vi.waitFor(
+      () =>
+        expect(ctx.log.info).toHaveBeenCalledWith(
+          "left a released screen to the 30-second check: it is busy",
+          { screenId },
+        ),
+      SETTLED,
+    );
+    await typing.release();
+    expect(await rows()).toMatchObject([{ status: "active" }]);
+
+    await takeovers.reconcile();
+    expect(await rows()).toMatchObject([{ status: "ended", endReason: "user_disconnected" }]);
+  });
+
+  it("ends the takeover botd let go before you took over again, with its reason", async () => {
+    const { ctx, screenId, botd, take, rows, seen, settled } = await setUp();
+    await take();
+    await seen(true);
+    const busy = await holdScreen(ctx, screenId);
+    // You press "Take over" just as botd lets the screen go after you were idle, so the take-over
+    // is first in line, ahead of the check of that release.
+    const taking = take();
+    await waitingOrDone(taking);
+    botd.release("user_idle");
+    await seen(false);
+    await waitingOrDone(new Promise(() => {}), 2);
+    await busy.release();
+    await expect(taking).resolves.toEqual({ ok: true });
+    await settled();
 
     expect(botd.state.owner).toBe(true);
     expect(await rows()).toMatchObject([
-      { status: "ended", endReason: "handed_back", note: NOTE },
+      { status: "ended", endReason: "user_idle" },
       { status: "active" },
     ]);
+  });
+
+  it("tells the teammate control came back on its own when you hand back just after", async () => {
+    const { ctx, screenId, botd, handBack, take, rows, seen, settled } = await setUp();
+    await take();
+    await seen(true);
+    const busy = await holdScreen(ctx, screenId);
+    const handingBack = handBack(NOTE);
+    await waitingOrDone(handingBack);
+    botd.release("user_idle");
+    await seen(false);
+    await busy.release();
+    await expect(handingBack).resolves.toEqual({ ok: true });
+    await settled();
+
+    expect(await rows()).toMatchObject([{ status: "ended", endReason: "user_idle", note: NOTE }]);
+  });
+
+  it("finishes a check in flight when the worker stops, and starts none after", async () => {
+    const { ctx, screenId, botd, takeovers, take, rows, seen } = await setUp();
+    await take();
+    await seen(true);
+    const busy = await holdScreen(ctx, screenId);
+    botd.release("user_idle");
+    await seen(false);
+    // The check waits for the screen's lock.
+    await waitingOrDone(new Promise(() => {}));
+    let stopped = false;
+    const stopping = takeovers.stop().then(() => (stopped = true));
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    await busy.release();
+    await stopping;
+    expect(await rows()).toMatchObject([{ status: "ended", endReason: "user_idle" }]);
+
+    await take();
+    await seen(true);
+    botd.release("user_idle");
+    await seen(false);
+    await takeovers.stop();
+    expect(await rows()).toMatchObject([{ status: "ended" }, { status: "active" }]);
   });
 
   it("dismisses a teammate's request you haven't taken over", async () => {

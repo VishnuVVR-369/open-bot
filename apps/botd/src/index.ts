@@ -250,6 +250,7 @@ function health(): ComputerHealth {
     bootedAt,
     agent,
     screens: screens.list(),
+    leaseVersion: screens.leaseVersion,
     egress: egress.state,
   };
 }

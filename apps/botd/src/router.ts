@@ -269,7 +269,9 @@ export function createRouter(deps: RouterDeps) {
           const screen = await screens.ensure(input.screenId, signal);
           if (!screens.codeAvailable(screen.id))
             throw new ORPCError("CONFLICT", { status: 409, message: "Code entry is in progress." });
-          return { previous: screen.lease.takeByUser(), holder: screen.lease.holder };
+          const previous = screen.lease.takeByUser();
+          // Read together with the holder, so the worker knows which events this answer is newer than.
+          return { previous, holder: screen.lease.holder, version: screens.leaseVersion };
         });
       }),
       release: os.leases.release.handler(async ({ input }) => {

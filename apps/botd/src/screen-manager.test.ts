@@ -511,3 +511,39 @@ describe("stopping a screen to make room", () => {
     }
   });
 });
+
+describe("lease versions", () => {
+  it("numbers every lease change on any screen, and counts on when a screen starts again", async () => {
+    startsRunning();
+    vi.spyOn(Screen.prototype, "stop").mockImplementation(async function (this: Screen) {
+      this.state = "stopping";
+    });
+    vi.spyOn(Screen.prototype, "forget").mockResolvedValue();
+    const manager = new ScreenManager(deps(), { maxRunning: 2 });
+    const seen: { screenId: string; kind: string | undefined; seq: number }[] = [];
+    manager.on("lease", (screenId, change, version) => {
+      expect(version.boot).toBe(manager.leaseVersion.boot);
+      seen.push({ screenId, kind: change.holder?.kind, seq: version.seq });
+    });
+    expect(manager.leaseVersion.seq).toBe(0);
+
+    const a = await manager.ensure("a");
+    const b = await manager.ensure("b");
+    a.lease.takeByUser();
+    b.lease.takeByUser();
+    a.lease.releaseByUser();
+    expect(manager.leaseVersion.seq).toBe(3);
+    await manager.forget("a");
+    (await manager.ensure("a")).lease.takeByUser();
+
+    expect(seen).toEqual([
+      { screenId: "a", kind: "user", seq: 1 },
+      { screenId: "b", kind: "user", seq: 2 },
+      { screenId: "a", kind: undefined, seq: 3 },
+      { screenId: "a", kind: "user", seq: 4 },
+    ]);
+    expect(manager.leaseVersion.seq).toBe(4);
+    // Each start of botd has its own name, so a restarted one is never mistaken for an old one.
+    expect(new ScreenManager(deps()).leaseVersion.boot).not.toBe(manager.leaseVersion.boot);
+  });
+});

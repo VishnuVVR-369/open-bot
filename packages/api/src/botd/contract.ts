@@ -14,6 +14,7 @@ import {
   computerHealthSchema,
   computerReadResultSchema,
   leaseHolderSchema,
+  leaseVersionSchema,
   leaseReleaseReasonSchema,
   pageCheckErrorSchema,
   pageCheckResultSchema,
@@ -187,7 +188,14 @@ export const botdContract = {
     take: work
       .route({ method: "POST", path: "/lease/owner/take" })
       .input(screen)
-      .output(z.object({ previous: leaseHolderSchema, holder: leaseHolderSchema })),
+      .output(
+        z.object({
+          previous: leaseHolderSchema,
+          holder: leaseHolderSchema,
+          /** botd's last lease change when it answered, which `holder` includes. */
+          version: leaseVersionSchema.optional(),
+        }),
+      ),
     /**
      * You hand a screen back. `released` is false when botd kept it, like while a code it typed
      * may still be showing; `clearCode` clears that field first.

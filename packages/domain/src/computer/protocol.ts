@@ -174,6 +174,26 @@ export const screenStatusSchema = z.object({
 });
 export type ScreenStatus = z.infer<typeof screenStatusSchema>;
 
+/**
+ * Where a lease change falls among every lease change botd made since it started: `boot` names that
+ * start, and `seq` counts up with each change on any of its screens. botd sends events and answers
+ * calls on different connections, so an event can arrive after the answer to a later call; the
+ * worker compares these to tell a late event from news. A botd older than this sends none.
+ */
+export const leaseVersionSchema = z.object({
+  boot: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+});
+export type LeaseVersion = z.infer<typeof leaseVersionSchema>;
+
+/**
+ * Whether a lease change at `version` is one `known` already includes: the same start of botd, and
+ * no later. A change from another start of botd is always news, since botd restarted since.
+ */
+export function leaseVersionKnown(version: LeaseVersion, known: LeaseVersion | undefined): boolean {
+  return known !== undefined && version.boot === known.boot && version.seq <= known.seq;
+}
+
 export const computerHealthSchema = z.object({
   ok: z.boolean(),
   bootedAt: z.string(),
@@ -181,6 +201,8 @@ export const computerHealthSchema = z.object({
   agent: processStateSchema,
   /** Screens that are running. A teammate without one gets it on first use. */
   screens: z.array(screenStatusSchema),
+  /** The last lease change the screens' leases include. */
+  leaseVersion: leaseVersionSchema.optional(),
   egress: z.object({
     mode: egressModeSchema,
     agentOnline: z.boolean(),
@@ -216,6 +238,8 @@ export const computerEventSchema = z.discriminatedUnion("type", [
     screenId: z.string(),
     holder: leaseHolderSchema,
     reason: leaseChangeReasonSchema.optional(),
+    /** This change's place among botd's lease changes; on the snapshot sent on connecting, the last one's. */
+    version: leaseVersionSchema.optional(),
   }),
   z.object({ type: z.literal("health"), health: computerHealthSchema }),
 ]);

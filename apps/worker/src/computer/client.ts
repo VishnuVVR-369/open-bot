@@ -13,6 +13,8 @@ import {
   type LeaseChangeReason,
   type LeaseHolder,
   type LeaseReleaseReason,
+  type LeaseVersion,
+  leaseVersionKnown,
   type PageCheckError,
   type PageCheckResult,
   type RunIdentity,
@@ -28,9 +30,21 @@ export { BotdError };
 /**
  * Talks to botd inside the computer: desktop actions, each screen's lease, and its event stream.
  * Emits `lease` when a screen's lease changes and `health` when the computer's health changes.
+ *
+ * botd numbers its lease changes (`LeaseVersion`). Its events and its answers come on different
+ * connections, so an event can arrive after the answer to a later take-over: this copy keeps the
+ * newest it has seen of each screen and drops an event older than that, so it never shows a screen
+ * released that you hold again, and never tells listeners it was. A botd without numbers is
+ * believed in the order its news arrives, as before.
  */
 export class ComputerClient extends EventEmitter<{
-  lease: [string, LeaseHolder, LeaseHolder, LeaseChangeReason | undefined];
+  lease: [
+    string,
+    LeaseHolder,
+    LeaseHolder,
+    LeaseChangeReason | undefined,
+    LeaseVersion | undefined,
+  ];
   health: [ComputerHealth | null];
   connected: [];
 }> {
@@ -38,6 +52,8 @@ export class ComputerClient extends EventEmitter<{
   private lastHealth: ComputerHealth | null = null;
   /** Who holds each running screen, by screen (teammate) id. */
   private readonly leases = new Map<string, LeaseHolder>();
+  /** The newest lease change this copy includes, by screen, from a botd that numbers them. */
+  private readonly leaseVersions = new Map<string, LeaseVersion>();
   private stopped = false;
   lifecycle?: ComputerLifecycle;
   private generation = 0;
@@ -109,6 +125,7 @@ export class ComputerClient extends EventEmitter<{
     socket?.terminate();
     this.lastHealth = null;
     this.leases.clear();
+    this.leaseVersions.clear();
   }
 
   private connectEvents() {
@@ -130,15 +147,17 @@ export class ComputerClient extends EventEmitter<{
       const event = this.parseEvent(data.toString());
       if (!event) return;
       if (event.type === "lease") {
-        this.setLease(event.screenId, event.holder, event.reason ?? "acquired");
+        this.setLease(event.screenId, event.holder, event.reason ?? "acquired", event.version);
       } else if (event.type === "health") {
+        const version = event.health.leaseVersion;
         // A screen that stopped holds nothing.
         const running = new Set(event.health.screens.map((screen) => screen.id));
         for (const screenId of [...this.leases.keys()])
-          if (!running.has(screenId)) this.setLease(screenId, null, "run_idle");
-        const changed = JSON.stringify(this.lastHealth) !== JSON.stringify(event.health);
-        this.lastHealth = event.health;
-        if (changed) this.emit("health", event.health);
+          if (!running.has(screenId)) this.setLease(screenId, null, "run_idle", version);
+        const health = this.withNewerLeases(event.health);
+        const changed = JSON.stringify(this.lastHealth) !== JSON.stringify(health);
+        this.lastHealth = health;
+        if (changed) this.emit("health", health);
       }
     });
     socket.on("close", () => {
@@ -223,14 +242,43 @@ export class ComputerClient extends EventEmitter<{
     return this.botd.leases.releaseRun({ runId });
   }
 
-  async takeByUser(screenId: string): Promise<{ previous: LeaseHolder; holder: LeaseHolder }> {
+  async takeByUser(
+    screenId: string,
+  ): Promise<{ previous: LeaseHolder; holder: LeaseHolder; version?: LeaseVersion }> {
     const result = await this.botd.leases.take({ screenId }, timeout(180_000));
     // Update right away, so your control connection is accepted without waiting for the event.
-    this.setLease(screenId, result.holder, "preempted");
+    this.setLease(screenId, result.holder, "preempted", result.version);
     return result;
   }
 
-  private setLease(screenId: string, holder: LeaseHolder, reason: LeaseChangeReason) {
+  /**
+   * A health snapshot with the leases this copy knows newer versions of: botd took it before the
+   * answer to a take-over this worker has already applied.
+   */
+  private withNewerLeases(health: ComputerHealth): ComputerHealth {
+    const version = health.leaseVersion;
+    if (!version) return health;
+    return {
+      ...health,
+      screens: health.screens.map((screen) =>
+        leaseVersionKnown(version, this.leaseVersions.get(screen.id))
+          ? { ...screen, lease: this.lease(screen.id) }
+          : screen,
+      ),
+    };
+  }
+
+  /** Applies a lease change, unless `version` says this copy already includes it or newer. */
+  private setLease(
+    screenId: string,
+    holder: LeaseHolder,
+    reason: LeaseChangeReason,
+    version?: LeaseVersion,
+  ) {
+    if (version) {
+      if (leaseVersionKnown(version, this.leaseVersions.get(screenId))) return;
+      this.leaseVersions.set(screenId, version);
+    }
     const previous = this.lease(screenId);
     if (JSON.stringify(previous) === JSON.stringify(holder)) return;
     if (holder) this.leases.set(screenId, holder);
@@ -244,7 +292,7 @@ export class ComputerClient extends EventEmitter<{
         ),
       };
     }
-    this.emit("lease", screenId, holder, previous, reason);
+    this.emit("lease", screenId, holder, previous, reason, version);
   }
 
   releaseByUser(
@@ -276,10 +324,21 @@ export class ComputerClient extends EventEmitter<{
     await this.botd.leases.touch({ screenId });
   }
 
-  fetchHealth(): Promise<ComputerHealth> {
+  /**
+   * The computer's health. With the lifecycle on and outside a call that woke the computer, this is
+   * the copy its events keep, so reading it never wakes the computer. `fresh` asks botd all the
+   * same while the computer is connected, which is awake: for deciding something about a screen
+   * that this copy may have learned in the wrong order from a botd that doesn't number its changes.
+   * A computer that isn't connected rejects it.
+   */
+  fetchHealth({ fresh = false }: { fresh?: boolean } = {}): Promise<ComputerHealth> {
     if (this.lifecycle?.enabled && !this.lifecycle.inScope) {
-      if (this.lastHealth) return Promise.resolve(this.lastHealth);
-      return Promise.reject(new Error("Computer is idle; status is cached"));
+      if (fresh && !this.online)
+        return Promise.reject(new Error("The computer isn't connected; it may be idle"));
+      if (!fresh) {
+        if (this.lastHealth) return Promise.resolve(this.lastHealth);
+        return Promise.reject(new Error("Computer is idle; status is cached"));
+      }
     }
     return this.botd.health(undefined, timeout(5_000));
   }

@@ -122,8 +122,25 @@ The worker releases the lease, ends the takeover, and delivers the note:
 
 If control comes back on its own (10 minutes idle, or your connection gone for 90 seconds), the same delivery happens, with a note that says why.
 botd tells the worker about a lease change on its event socket, and answers calls on other connections, so the event can arrive late: a hand-back's "you let go" can come after the answer to the take-over you pressed right after it.
-So when botd says you let go of a screen without a hand-back in flight, the worker takes the screen's lock (waiting up to 10 seconds for an action in flight) and asks botd again, and ends the takeovers only if you still don't hold the screen.
-A screen still busy after that is left to the worker's 30-second check, which ends them the same way, but without the reason botd gave.
+So botd numbers its lease changes: a version names the start of botd (`boot`) and counts every change on any of its screens (`seq`).
+It sends the version with each `lease` event, with the snapshot on connecting, with the answer to a take-over, and with its health (the last change the health includes).
+The worker's copy of who holds each screen keeps the newest version it has seen of each, and drops an event, or a screen's lease in a health snapshot, that is no newer.
+So the late "you let go" never shows the screen free while you hold it, and never ends your new takeover.
+A change from another start of botd is always news.
+The answer to a hand-back carries no version, because the worker never applies it to its copy: botd's own event does that, in order.
+
+botd from before the numbering is believed in the order its news arrives, so a check stays behind it.
+When botd says you let go of a screen without a hand-back in flight, the worker notes the release (with botd's reason, if you were idle or disconnected), takes the screen's lock (waiting up to 10 seconds for an action in flight) and asks botd itself, even when the computer's sleep and wake is on and status reads otherwise come from the worker's copy.
+It ends the takeovers only if you still don't hold the screen, with botd's reason.
+
+- If botd can't be asked (it doesn't answer, or the computer disconnected meanwhile), the worker warns and ends them on botd's word, with its reason: a late event is only possible while botd answers.
+- If the screen is still busy after the wait (a code typing there), the release stays noted, and the worker's 30-second check, which also asks botd itself, ends them with botd's reason.
+  A worker restart loses the note, and the check then ends them without it.
+- If you take over again before the check's turn (the take-over was already waiting for the screen, or you pressed it a moment after the release), the take-over ends those takeovers first, with botd's reason, and starts a new one, so the teammate hears that control came back.
+  It doesn't when botd still held the screen for you as it took it over again, or when botd's version says the release came after the take-over: those are the check's.
+- If you hand back before the check's turn, botd has nothing left to release, and the teammate hears why control came back, with your note.
+- At shutdown the worker starts no new check and waits for the ones running; a release it didn't check is ended by the next start's 30-second check, since botd no longer holds the screen for you.
+
 If botd refused your hand-back, the worker has already saved your note, so when the lease ends some other way (the computer restarting, the idle or connection timeout, or the worker's 30-second check finding the screen free) the teammate still gets it, after the reason control came back.
 The same 30-second check works the other way too: a teammate's screen botd holds for you without an active takeover (a one-time code was typing when the worker restarted, or the worker lost botd's answer) gets one, so its pending requests become active and handing back reaches the teammate.
 Handing such a screen back before that check runs records the takeover first, so your note and the teammate's return are kept.

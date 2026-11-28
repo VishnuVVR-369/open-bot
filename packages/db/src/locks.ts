@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type pg from "pg";
+import { errorFields } from "./errors";
 import type { Tx } from "./queryable";
 
 /**
@@ -101,7 +102,8 @@ export interface TryLockOptions {
   waitMs?: number;
   /**
    * The lock couldn't be let go after `action` failed, so its connection was closed to let it go.
-   * The caller gets the action's error, and hears about this one here, to log it.
+   * The caller gets the action's error, and hears about this one here, to log it. Without it, it
+   * is written to the console as a warning, so it is never lost.
    */
   onUnlockError?: (error: unknown) => void;
 }
@@ -124,7 +126,7 @@ export async function withTryLock<T>(
   key: string,
   busy: () => Error,
   action: () => Promise<T>,
-  { waitMs = 0, onUnlockError }: TryLockOptions = {},
+  { waitMs = 0, onUnlockError = warnUnlockError }: TryLockOptions = {},
 ): Promise<T> {
   const client = await pool.connect();
   let locked: boolean;
@@ -148,12 +150,16 @@ export async function withTryLock<T>(
       await unlockAndRelease(client, key);
     } catch (unlockError) {
       // The action's error says what went wrong; the closed connection already let the lock go.
-      onUnlockError?.(unlockError);
+      onUnlockError(unlockError);
     }
     throw error;
   }
   await unlockAndRelease(client, key);
   return result;
+}
+
+function warnUnlockError(error: unknown): void {
+  console.warn("closed a connection that could not let a lock go", errorFields(error));
 }
 
 function asError(error: unknown): Error {

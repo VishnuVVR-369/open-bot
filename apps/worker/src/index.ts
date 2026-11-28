@@ -421,6 +421,9 @@ await telegramPolling.start(runtime);
 await integrationJobs.start(runtime);
 // It pauses the computer's connections, egress's among them, so it stops first.
 runtime.add("computer lifecycle", () => lifecycle.stop());
+// Checks of a screen botd says you let go finish before that: they ask botd, then end takeovers in
+// the database.
+runtime.add("takeover checks", () => takeovers.stop());
 computer.on("lease", () => wake.evaluate());
 runtime.every("egress wake", 1_000, () => wake.evaluate());
 await automations.start(runtime);

@@ -161,6 +161,139 @@ describe("ComputerClient", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it("asks botd who holds what when asked for fresh health while connected, never when it isn't", async () => {
+    const fresh = { ...HEALTH, ok: false };
+    const botd = await standIn({ "GET /health": { body: fresh } });
+    const computer = new ComputerClient(botd.url, "secret", logger());
+    cleanup.push(() => computer.stop());
+    computer.lifecycle = {
+      enabled: true,
+      inScope: false,
+      signal: undefined,
+    } as unknown as ComputerLifecycle;
+    await expect(computer.fetchHealth({ fresh: true })).rejects.toThrow("isn't connected");
+    computer.start();
+    await vi.waitFor(() => expect(botd.connected).toHaveLength(1));
+    const healthy = once(computer, "health");
+    botd.connected[0]!.send(JSON.stringify({ type: "health", health: HEALTH }));
+    await healthy;
+    expect(botd.requests).toEqual([]);
+
+    expect(await computer.fetchHealth()).toEqual(HEALTH);
+    expect(botd.requests).toEqual([]);
+    expect(await computer.fetchHealth({ fresh: true })).toEqual(fresh);
+    expect(botd.requests.map((request) => request.route)).toEqual(["GET /health"]);
+  });
+
+  describe("lease versions", () => {
+    const since = "2026-11-08T00:00:00.000Z";
+    const owner = { kind: "user", since, lastInputAt: since } as const;
+    const OTHER = "0d5e8f90-1b2c-4d5e-8f90-123456789abc";
+    const version = (seq: number, boot = "boot-1") => ({ boot, seq });
+
+    /** A client that took SCREEN over, with botd's answer at seq 5. */
+    async function tookOver() {
+      const botd = await standIn({
+        "POST /lease/owner/take": { body: { previous: null, holder: owner, version: version(5) } },
+      });
+      const computer = new ComputerClient(botd.url, "secret", logger());
+      cleanup.push(() => computer.stop());
+      computer.start();
+      await vi.waitFor(() => expect(botd.connected).toHaveLength(1));
+      const socket = botd.connected[0]!;
+      const send = (event: unknown) => socket.send(JSON.stringify(event));
+      await computer.takeByUser(SCREEN);
+      const changes: unknown[][] = [];
+      computer.on("lease", (...change) => changes.push(change));
+      let marks = 0;
+      /** Settles once every event sent before it was applied: botd's events arrive in order. */
+      const applied = async () => {
+        const mark = {
+          kind: "run",
+          runId: `mark-${++marks}`,
+          teammateId: OTHER,
+          teammateName: "Mark",
+          since,
+          lastActionAt: since,
+        };
+        send({ type: "lease", screenId: OTHER, holder: mark, reason: "acquired" });
+        await vi.waitFor(() => expect(computer.lease(OTHER)).toEqual(mark));
+      };
+      return { computer, send, applied, ofScreen: () => changes.filter(([id]) => id === SCREEN) };
+    }
+
+    it("drops an event older than the take-over's answer it applied, and believes newer ones", async () => {
+      const { computer, send, applied, ofScreen } = await tookOver();
+      expect(computer.lease(SCREEN)).toEqual(owner);
+
+      // The hand-back's late "let go" (4), then the take-over's own event (5).
+      send({
+        type: "lease",
+        screenId: SCREEN,
+        holder: null,
+        reason: "handed_back",
+        version: version(4),
+      });
+      send({
+        type: "lease",
+        screenId: SCREEN,
+        holder: owner,
+        reason: "preempted",
+        version: version(5),
+      });
+      await applied();
+      expect(ofScreen()).toEqual([]);
+      expect(computer.lease(SCREEN)).toEqual(owner);
+
+      send({
+        type: "lease",
+        screenId: SCREEN,
+        holder: null,
+        reason: "user_idle",
+        version: version(6),
+      });
+      await applied();
+      expect(ofScreen()).toEqual([[SCREEN, null, owner, "user_idle", version(6)]]);
+      // A restarted botd counts from the start again, and is news all the same.
+      send({
+        type: "lease",
+        screenId: SCREEN,
+        holder: owner,
+        reason: "acquired",
+        version: version(1, "boot-2"),
+      });
+      await applied();
+      expect(computer.lease(SCREEN)).toEqual(owner);
+      // A botd that doesn't number its changes is believed in the order its news arrives.
+      send({ type: "lease", screenId: SCREEN, holder: null, reason: "user_idle" });
+      await applied();
+      expect(computer.lease(SCREEN)).toBeNull();
+      expect(ofScreen()).toHaveLength(3);
+    });
+
+    it("keeps the lease it knows newer than a health snapshot botd took before", async () => {
+      const { computer, send, applied, ofScreen } = await tookOver();
+      const free = { id: SCREEN, state: "running", browser: "running", lease: null };
+      // Taken before the take-over (4): it shows the screen free, or not running yet.
+      send({ type: "health", health: { ...HEALTH, screens: [free], leaseVersion: version(4) } });
+      await applied();
+      expect(computer.health?.screens).toEqual([{ ...free, lease: owner }]);
+      send({ type: "health", health: { ...HEALTH, screens: [], leaseVersion: version(4) } });
+      await applied();
+      expect(computer.lease(SCREEN)).toEqual(owner);
+      expect(ofScreen()).toEqual([]);
+
+      // Taken after it (6), it is believed.
+      send({ type: "health", health: { ...HEALTH, screens: [free], leaseVersion: version(6) } });
+      await applied();
+      expect(computer.health?.screens).toEqual([free]);
+      send({ type: "health", health: { ...HEALTH, screens: [], leaseVersion: version(7) } });
+      await applied();
+      expect(computer.lease(SCREEN)).toBeNull();
+      expect(ofScreen()).toEqual([[SCREEN, null, owner, "run_idle", version(7)]]);
+    });
+  });
+
   it("never reads a run's lease from a computer on the old names as free or as another holder", async () => {
     // Computers before the rename named the run's teammate with the old keys. While the
     // worker and the computer run different versions, such a lease must not change who the worker

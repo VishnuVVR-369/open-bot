@@ -274,6 +274,12 @@ export class ModelLogRetention {
             }
           }
         },
+        {
+          onUnlockError: (error) =>
+            this.log.warn("closed a connection that could not let the sweep's lock go", {
+              error: errorMessage(error),
+            }),
+        },
       );
     } catch (error) {
       if (error instanceof SweepBusy) return { ...result, skipped: "busy" };
