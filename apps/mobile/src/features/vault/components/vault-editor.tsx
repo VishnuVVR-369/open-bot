@@ -195,6 +195,7 @@ export function VaultEditor({
             autoCorrect={false}
             importantForAutofill="no"
             autoFocus={!item}
+            accessibilityLabel="Name"
             testID="vault-name-input"
           />
         </Field>

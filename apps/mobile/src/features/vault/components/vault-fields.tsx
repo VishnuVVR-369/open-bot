@@ -77,6 +77,7 @@ export function LoginFields({
           placeholder="github.com"
           keyboardType="url"
           {...SECRET_INPUT}
+          accessibilityLabel="Site"
           testID="vault-site-input"
         />
       </Field>
@@ -87,6 +88,7 @@ export function LoginFields({
           editable={editable}
           keyboardType="visible-password"
           {...SECRET_INPUT}
+          accessibilityLabel="Username or email"
           testID="vault-username-input"
         />
       </Field>
@@ -98,6 +100,7 @@ export function LoginFields({
           password
           placeholder={editing ? VAULT_COPY.savedPlaceholder : undefined}
           {...SECRET_INPUT}
+          accessibilityLabel="Password"
           testID="vault-password-input"
         />
       </Field>
@@ -140,6 +143,7 @@ export function CardFields({
               </Text>
             ) : null
           }
+          accessibilityLabel="Card number"
           testID="vault-number-input"
         />
       </Field>
@@ -153,6 +157,7 @@ export function CardFields({
             keyboardType="number-pad"
             mono
             {...SECRET_INPUT}
+            accessibilityLabel="Expiry"
             testID="vault-expiry-input"
           />
         </Field>
@@ -165,6 +170,7 @@ export function CardFields({
             placeholder={saved ?? "123"}
             keyboardType="number-pad"
             {...SECRET_INPUT}
+            accessibilityLabel="Security code"
             testID="vault-cvc-input"
           />
         </Field>
@@ -177,6 +183,7 @@ export function CardFields({
           placeholder={editing ? VAULT_COPY.savedPlaceholder : undefined}
           keyboardType="visible-password"
           {...SECRET_INPUT}
+          accessibilityLabel="Name on the card"
           testID="vault-holder-input"
         />
       </Field>
@@ -188,6 +195,7 @@ export function CardFields({
           placeholder={saved ?? "Optional"}
           keyboardType="visible-password"
           {...SECRET_INPUT}
+          accessibilityLabel="ZIP code"
           testID="vault-zip-input"
         />
       </Field>

@@ -11,7 +11,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { fonts, radius, space, useColors } from "@/theme";
-import { passwordKeyboard } from "./password-keyboard";
+import { passwordKeyboard, revealLabel } from "./password-keyboard";
 
 /**
  * A text box in the app's one style, the sign-in screen's: a bordered field that turns ink while
@@ -92,7 +92,7 @@ export function TextField({
           onPress={() => setShown((value) => !value)}
           style={styles.reveal}
           accessibilityRole="button"
-          accessibilityLabel={shown ? "Hide password" : "Show password"}
+          accessibilityLabel={revealLabel(shown, props.accessibilityLabel)}
           testID={props.testID ? `${props.testID}-reveal` : undefined}
         >
           {shown ? (

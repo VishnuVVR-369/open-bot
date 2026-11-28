@@ -15,3 +15,12 @@ export function passwordKeyboard(
     ? "visible-password"
     : keyboardType;
 }
+
+/**
+ * What the eye beside a hidden field says: what it shows or hides, by the field's own name ("Show
+ * security code"), or "password" for a field that has none.
+ */
+export function revealLabel(shown: boolean, field: string | undefined): string {
+  const what = field ? field.charAt(0).toLowerCase() + field.slice(1) : "password";
+  return `${shown ? "Hide" : "Show"} ${what}`;
+}
