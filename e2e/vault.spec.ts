@@ -50,7 +50,8 @@ test("keep logins and cards in the vault without showing them again", async ({ p
     username: "octo@example.com",
     password,
   });
-  const loginRow = page.getByTestId("vault-item").filter({ hasText: login });
+  // By what stays in its name through the rename below.
+  const loginRow = page.getByTestId("vault-item").filter({ hasText: `GitHub ${marker}` });
   await expect(loginRow).toContainText("octo@example.com");
   await expect(loginRow).toContainText("github.com");
   await expect(loginRow).toContainText("Every teammate");
@@ -90,7 +91,8 @@ test("keep logins and cards in the vault without showing them again", async ({ p
   // saving sends only the access, so the rename stays.
   const api = apiFor(page);
   const itemId = (await api.vault.list()).find((entry) => entry.name === login)!.id;
-  const renamed = `${login} (phone)`;
+  // A test label, so the teardown still finds it once renamed.
+  const renamed = testLabel(`GitHub ${marker} (phone)`);
   await api.vault.patch({ itemId, name: renamed });
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(renamed);
   await dialog.getByTestId("vault-save").click();
