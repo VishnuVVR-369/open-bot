@@ -120,9 +120,10 @@ export class VaultService {
   /**
    * Add a login or card under the id the client made for it. A retry after an answer that never
    * came meets the row the first try made and answers with it (`created: false`), so the item is
-   * never added twice. An id already naming a different item (another kind, site or username or
-   * card) is refused: it isn't a retry of this one. Two tries at once wait on each other's insert.
-   * There's one owner per deployment, so an item has no owner of its own to compare.
+   * never added twice. The ids are random UUIDs made by the client, so a row of the same kind under
+   * one is that first try, even after it was renamed or moved to another site elsewhere meanwhile;
+   * only an item of another kind under it is refused (409). Two tries at once wait on each other's
+   * insert. There's one owner per deployment, so an item has no owner of its own to compare.
    */
   async createItem(input: VaultItemCreate): Promise<{ id: string; created: boolean }> {
     const values = this.itemValues(input.kind, input.name, input.domain, input.secret, {});
@@ -136,14 +137,13 @@ export class VaultService {
       return { id: row.id, created: true };
     }
     const [existing] = await this.ctx.db
-      .select({ kind: vaultItems.kind, domain: vaultItems.domain, hint: vaultItems.hint })
+      .select({ kind: vaultItems.kind })
       .from(vaultItems)
       .where(eq(vaultItems.id, input.id));
-    const same =
-      existing?.kind === values.kind &&
-      existing.domain === values.domain &&
-      existing.hint === values.hint;
-    if (!same) throw new VaultItemError(409, "That vault id was already used for something else.");
+    // Deleted between the insert and this read: a delete leaves nothing behind, so add it again.
+    if (!existing) return this.createItem(input);
+    if (existing.kind !== input.kind)
+      throw new VaultItemError(409, "That vault id was already used for something else.");
     return { id: input.id, created: false };
   }
 

@@ -62,26 +62,35 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       // Renamed on the web before the retry came: still the same item.
       await worker.vault.patch({ itemId: id, name: "GitHub (web)" });
       expect(await worker.vault.create(item)).toEqual({ id, created: false });
+      // Its username and site changed elsewhere too: the id is random and the client's own, so a
+      // retry still meets the item it made, rather than being told the id was used for another.
+      await worker.vault.patch({
+        itemId: id,
+        domain: "gitlab.com",
+        secret: { username: "alex-web" },
+      });
+      expect(await worker.vault.create(item)).toEqual({ id, created: false });
       const rows = await db.select().from(vaultItems).where(eq(vaultItems.id, id));
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ name: "GitHub (web)", domain: "github.com", hint: "alex" });
+      // The retry changed nothing of what was edited.
+      expect(rows[0]).toMatchObject({
+        name: "GitHub (web)",
+        domain: "gitlab.com",
+        hint: "alex-web",
+      });
 
-      // The same id for something else isn't a retry, and changes nothing.
-      const reused = [
-        { ...item, secret: { username: "someone-else", password: "made-up-pass" } },
-        { ...item, domain: "gitlab.com" },
-        {
-          ...item,
-          kind: "card" as const,
-          secret: { number: "4242424242424242", expiry: "12/40", cvc: "123", name: "A", zip: "" },
-        },
-      ];
-      for (const other of reused)
-        expect(await failure(worker.vault.create(other))).toEqual({
-          status: 409,
-          message: "That vault id was already used for something else.",
-        });
-      expect(await vaultSecret(id)).toEqual({ username: "alex", password: "hunter22" });
+      // The same id for an item of another kind isn't a retry, and changes nothing.
+      const card = {
+        ...item,
+        kind: "card" as const,
+        domain: "",
+        secret: { number: "4242424242424242", expiry: "12/40", cvc: "123", name: "A", zip: "" },
+      };
+      expect(await failure(worker.vault.create(card))).toEqual({
+        status: 409,
+        message: "That vault id was already used for something else.",
+      });
+      expect(await vaultSecret(id)).toEqual({ username: "alex-web", password: "hunter22" });
 
       // Two tries at once (a retry while the first is still on its way): one item.
       const raced = randomUUID();
