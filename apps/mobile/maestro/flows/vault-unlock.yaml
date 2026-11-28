@@ -8,20 +8,23 @@ appId: dev.openbot.mobile.dev
 - extendedWaitUntil:
     visible: Open the vault
     timeout: 20000
-# Give its own prompt time to come up: a tap on the cover's button as it does would land on the
-# prompt's backdrop and cancel it.
+# Give its own prompt time to come up, however slow the phone is.
 - extendedWaitUntil:
     visible: Use PIN|PIN area
-    timeout: 5000
+    timeout: 15000
     optional: true
-# Still the cover with no prompt over it (the prompt was dismissed): ask with the button.
+# Still the cover with no prompt over it (the prompt was dismissed): ask with the button. Only
+# while it's enabled: it's busy from the moment the vault asks until the prompt is answered, so a
+# tap here can never land on a prompt that is just coming up and cancel it.
 - runFlow:
     when:
       visible:
         id: vault-unlock
+        enabled: true
     commands:
       - tapOn:
           id: vault-unlock
+          enabled: true
 # A phone with a fingerprint shows the sensor first, and "Use PIN" leads to the pad; one without
 # shows the pad straight away.
 - extendedWaitUntil:
