@@ -239,6 +239,7 @@ Opening it asks for your fingerprint or the phone's PIN every time, even right a
 It stays open while you move between its screens, and locks again when you leave the last of them, when the app goes to the background, or after five minutes.
 Leaving counts once no vault screen has been in front for a second, so a chat opened from a purchase leaves the vault even though the budget screen is still under it.
 A locked vault covers the screen, and nothing on it can be changed until you open it again; what you were typing stays.
+That holds also when a vault screen stays in the stack while you're elsewhere, such as the budget screen under a purchase's chat: the screen keeps what it showed and what you typed, covered, and reads afresh once you open the vault again.
 What's under the cover is hidden from TalkBack and takes no touches, and the header doesn't name the item.
 A phone without a screen lock can't open the vault, and the screen says to set one up.
 
@@ -256,15 +257,21 @@ Tap one to choose whether they may pay for things, their monthly budget and the 
 Saving names the budget your changes started from (`teammates.setBudget`'s `expected`), so a budget saved on the web meanwhile is refused (`STATE_CONFLICT`) rather than overwritten.
 While you edit, a field you haven't touched follows a budget changed elsewhere.
 When it changed a field you changed too, to something else, the screen says what it was changed to ("Changed elsewhere to $80 a month"), keeps your value, and waits until you use theirs or keep yours before saving.
+A change to a field you left alone is also a conflict when it would make your change invalid, like an amount approved on its own raised above the lower budget you typed; then the form stays as you had it.
+Changing an amount means you want the teammate to pay, so when paying was turned off elsewhere meanwhile, that's a conflict too, and Keep mine keeps paying on.
+Use theirs takes their budget for every field in the conflict, and Keep mine keeps the form as it shows, to save over theirs.
 The web's Spending tab works the same way, with the same rules (`packages/domain/src/vault/budget.ts`).
 The `vault` and `purchases` app events refresh both.
 
 What you type into the vault lives only on the screen you type it on: it is never kept as a draft or cached, and it is cleared once saved and when you leave.
 While a vault screen is in front, the app is kept out of screenshots, screen recordings and the recent apps preview (Android's `FLAG_SECURE`, set by the app's own `modules/secure-screen`, which needs no permission), and the fields turn off autofill and the keyboard's suggestions.
 A password you show uses the visible-password keyboard, which learns nothing.
-The list and budgets the phone read are dropped when you leave the vault.
+The vault's queries (the list and each budget) are read only while the vault is open, and are emptied when you leave the vault, also for a screen still in the stack.
 A new item is sent under an id the phone makes for it (`vault.create`).
 When its save gets no answer, the form stays as it was sent and Try again sends it unchanged, with the same id, so it is never added twice.
+It keeps that id until the server has said what became of the item: added, refused as an id used for another kind of item (`CONFLICT`), or refused for a field (`BAD_REQUEST`).
+A refusal that never looked at the item, like a lost session, keeps it too, and so does the minute a deploy takes, which `vault.create` answers with a 503 (`vaultCreateAfter` in `packages/domain/src/vault/form.ts`).
+On the web, closing the dialog keeps it as well: opening it again shows the item as sent.
 
 ## Phone connection
 
