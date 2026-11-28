@@ -295,12 +295,17 @@ export class ComputerClient extends EventEmitter<{
     this.emit("lease", screenId, holder, previous, reason, version);
   }
 
-  releaseByUser(
+  async releaseByUser(
     screenId: string,
     reason: LeaseReleaseReason,
     clearCode = false,
   ): Promise<{ released: boolean }> {
-    return this.botd.leases.release({ screenId, reason, clearCode });
+    const result = await this.botd.leases.release({ screenId, reason, clearCode });
+    // Update right away, as for a take, so the page doesn't show the screen yours until the event.
+    // A botd without versions is left to its event: its answer can't say what it is newer than.
+    if (result.version && result.holder !== undefined)
+      this.setLease(screenId, result.holder, result.holder ? "acquired" : reason, result.version);
+    return { released: result.released };
   }
 
   codeContext(screenId: string): Promise<{ site: string | null }> {

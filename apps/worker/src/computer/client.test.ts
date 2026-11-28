@@ -192,9 +192,10 @@ describe("ComputerClient", () => {
     const version = (seq: number, boot = "boot-1") => ({ boot, seq });
 
     /** A client that took SCREEN over, with botd's answer at seq 5. */
-    async function tookOver() {
+    async function tookOver(release: Answer = { body: { released: true } }) {
       const botd = await standIn({
         "POST /lease/owner/take": { body: { previous: null, holder: owner, version: version(5) } },
+        "POST /lease/owner/release": release,
       });
       const computer = new ComputerClient(botd.url, "secret", logger());
       cleanup.push(() => computer.stop());
@@ -269,6 +270,36 @@ describe("ComputerClient", () => {
       await applied();
       expect(computer.lease(SCREEN)).toBeNull();
       expect(ofScreen()).toHaveLength(3);
+    });
+
+    it("applies a hand-back's numbered answer before botd's event, and drops the event", async () => {
+      const { computer, send, applied, ofScreen } = await tookOver({
+        body: { released: true, holder: null, version: version(6) },
+      });
+      expect(await computer.releaseByUser(SCREEN, "handed_back")).toEqual({ released: true });
+      expect(computer.lease(SCREEN)).toBeNull();
+      expect(ofScreen()).toEqual([[SCREEN, null, owner, "handed_back", version(6)]]);
+
+      // botd's own event for the same change, arriving after its answer.
+      send({
+        type: "lease",
+        screenId: SCREEN,
+        holder: null,
+        reason: "handed_back",
+        version: version(6),
+      });
+      await applied();
+      expect(ofScreen()).toHaveLength(1);
+    });
+
+    it("leaves a hand-back's answer without a version to botd's event", async () => {
+      const { computer, send, applied, ofScreen } = await tookOver({ body: { released: true } });
+      await computer.releaseByUser(SCREEN, "handed_back");
+      expect(computer.lease(SCREEN)).toEqual(owner);
+      expect(ofScreen()).toEqual([]);
+      send({ type: "lease", screenId: SCREEN, holder: null, reason: "handed_back" });
+      await applied();
+      expect(computer.lease(SCREEN)).toBeNull();
     });
 
     it("keeps the lease it knows newer than a health snapshot botd took before", async () => {

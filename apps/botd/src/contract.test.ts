@@ -159,18 +159,19 @@ describe("botd contract", () => {
     expect(taken.holder).toMatchObject({ kind: "user" });
     expect(await botd.leases.touch({ screenId })).toMatchObject({ holder: { kind: "user" } });
     expect(await botd.computer.codeContext({ screenId })).toEqual({ site: "github.com" });
-    expect(await botd.leases.release({ screenId, reason: "user_idle" })).toEqual({
+    expect(await botd.leases.release({ screenId, reason: "user_idle" })).toMatchObject({
       released: true,
+      holder: null,
     });
     expect(await botd.leases.releaseRun({ runId: "run-1" })).toEqual({ released: false });
     expect(screens.releaseRun).toHaveBeenCalledWith("run-1");
     expect(await botd.screens.forget({ screenId })).toEqual({ ok: true });
     // A screen that isn't running holds nothing, so there is nothing to release.
-    expect(await botd.leases.release({ screenId })).toEqual({ released: true });
+    expect(await botd.leases.release({ screenId })).toMatchObject({ released: true, holder: null });
     expect(await botd.computer.codeContext({ screenId })).toEqual({ site: null });
   });
 
-  it("numbers lease changes in its events, the snapshot on connecting, and the take's answer", async () => {
+  it("numbers lease changes in its events, the snapshot on connecting, and the take's and hand-back's answers", async () => {
     const { botd, url, screens, running, version } = await start();
     const screenId = randomUUID();
     await botd.screens.start({ screenId });
@@ -199,6 +200,17 @@ describe("botd contract", () => {
     running.get(screenId)!.lease.on("change", () => version.seq++);
     const taken = await botd.leases.take({ screenId });
     expect(taken.version).toEqual({ boot: "boot-1", seq: 5 });
+    // The hand-back's answer too, with who holds the screen after it, read in the same tick.
+    expect(await botd.leases.release({ screenId, reason: "handed_back" })).toEqual({
+      released: true,
+      holder: null,
+      version: { boot: "boot-1", seq: 6 },
+    });
+    expect(await botd.leases.release({ screenId: randomUUID(), reason: "handed_back" })).toEqual({
+      released: true,
+      holder: null,
+      version: { boot: "boot-1", seq: 6 },
+    });
 
     const forwarded = new Promise<unknown>((resolve) =>
       socket.once("message", (data) => resolve(JSON.parse(data.toString()))),
@@ -207,14 +219,14 @@ describe("botd contract", () => {
       "lease",
       screenId,
       { holder: null, previous: taken.holder, reason: "user_idle" },
-      { boot: "boot-1", seq: 6 },
+      { boot: "boot-1", seq: 7 },
     );
     expect(await forwarded).toEqual({
       type: "lease",
       screenId,
       holder: null,
       reason: "user_idle",
-      version: { boot: "boot-1", seq: 6 },
+      version: { boot: "boot-1", seq: 7 },
     });
   });
 
@@ -453,7 +465,7 @@ describe("botd contract", () => {
       previous: null,
     });
     // `reason` and `clearCode` were optional, and still are.
-    expect(await (await post("/lease/owner/release", { screenId })).json()).toEqual({
+    expect(await (await post("/lease/owner/release", { screenId })).json()).toMatchObject({
       released: true,
     });
     const refused = await post("/lifecycle/ensure", { owner: "worker" });

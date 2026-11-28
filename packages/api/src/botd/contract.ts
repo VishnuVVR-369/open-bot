@@ -208,7 +208,15 @@ export const botdContract = {
           clearCode: z.boolean().optional(),
         }),
       )
-      .output(z.object({ released: z.boolean() })),
+      .output(
+        z.object({
+          released: z.boolean(),
+          /** Who holds the screen when botd answered, read together with `version`. */
+          holder: leaseHolderSchema.optional(),
+          /** botd's last lease change when it answered, which `holder` includes. */
+          version: leaseVersionSchema.optional(),
+        }),
+      ),
     /** You're still using a screen you hold, so it isn't handed back for being idle. */
     touch: work
       .route({ method: "POST", path: "/lease/owner/touch" })

@@ -119,7 +119,7 @@ async function computerStandIn(screenId: string, { versions = true } = {}) {
       const released = state.owner;
       if (released) change(false, "handed_back");
       await state.beforeAnswer.release?.();
-      return { released };
+      return { released, holder: lease(), ...version() };
     },
   };
   const server = http.createServer(async (request, response) => {
@@ -405,6 +405,36 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
     expect(botd.state.owner).toBe(true);
     expect(await rows()).toMatchObject([{ status: "active" }]);
   });
+
+  for (const lifecycle of [false, true])
+    it(`shows the screen free once your hand-back answers, before botd's late event${lifecycle ? ", with sleep and wake on" : ""}`, async () => {
+      const { screenId, botd, computer, take, handBack, rows, seen, applied } = await setUp({
+        lifecycle,
+      });
+      await take();
+      await seen(true);
+      const changes: LeaseHolder[] = [];
+      computer.on("lease", (id, holder) => id === screenId && changes.push(holder));
+
+      // botd's "you let go" comes after its answer, as when its event socket is slower.
+      botd.state.holdEvents = true;
+      await handBack(NOTE);
+      // The page reads who holds the screen from the worker's copy right after the hand-back: it
+      // must not say you still do, or the page offers your controls again and opens a control
+      // connection botd refuses.
+      expect(computer.lease(screenId)).toBeNull();
+      expect(computer.health?.screens[0]?.lease).toBeNull();
+      expect(changes).toEqual([null]);
+
+      // The late event is one the copy already includes.
+      botd.sendHeldEvents();
+      await applied();
+      expect(changes).toEqual([null]);
+      expect(computer.lease(screenId)).toBeNull();
+      expect(await rows()).toMatchObject([
+        { status: "ended", endReason: "handed_back", note: NOTE },
+      ]);
+    });
 
   for (const lifecycle of [false, true])
     it(`keeps the takeover you just started when your hand-back's release event arrives late${lifecycle ? ", with sleep and wake on" : ""}`, async () => {
