@@ -329,6 +329,12 @@ export function VaultDialog({
               />
             </div>
           </fieldset>
+          {/* Said here too, not only in the toast: reopened later, the dialog still says why. */}
+          {lost && (
+            <p className="text-[13px] text-muted-foreground" role="status" data-testid="vault-lost">
+              {VAULT_COPY.lostCreate}
+            </p>
+          )}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel

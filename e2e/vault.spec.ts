@@ -9,6 +9,7 @@ import {
   sendMessage,
   testLabel,
   uniqueName,
+  uniqueWord,
   waitForLastRun,
 } from "./helpers";
 
@@ -105,6 +106,41 @@ test("keep logins and cards in the vault without showing them again", async ({ p
   await page.getByRole("button", { name: `Delete ${card}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(cardRow).toHaveCount(0);
+});
+
+test("a new login whose answer was lost comes back as sent, and is added once", async ({
+  page,
+}) => {
+  const name = testLabel(`Lost ${uniqueWord("shop")}`);
+  await page.goto("/vault");
+  await page.getByTestId("vault-logins").getByRole("button", { name: "Add login" }).click();
+  const dialog = page.getByTestId("vault-dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByLabel("Site").fill("lost.example.com");
+  await dialog.getByLabel("Username or email").fill("lost@example.com");
+  await dialog.getByLabel("Password").fill("pw-lost-secret");
+  // The create reaches the server, and its answer never comes back.
+  await page.route("**/api/rpc/vault/create", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await dialog.getByTestId("vault-save").click();
+  await expect(dialog.getByTestId("vault-save")).toHaveText("Try again");
+  await page.unroute("**/api/rpc/vault/create");
+
+  // Closed and opened again, it's as sent, locked, and says why.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByTestId("vault-logins").getByRole("button", { name: "Add login" }).click();
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(name);
+  await expect(dialog.getByLabel("Name", { exact: true })).toBeDisabled();
+  await expect(dialog.getByTestId("vault-lost")).toHaveText(
+    "Couldn't tell if it was saved. Try again: it won't be added twice.",
+  );
+  await dialog.getByTestId("vault-save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("vault-item").filter({ hasText: name })).toHaveCount(1);
+  expect((await apiFor(page).vault.list()).filter((item) => item.name === name)).toHaveLength(1);
 });
 
 test("give a teammate a monthly budget", async ({ page }) => {
