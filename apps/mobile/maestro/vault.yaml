@@ -35,6 +35,8 @@ name: Open the vault past the fingerprint, add, edit and delete a login, and set
 - tapOn:
     id: vault-username-input
 - inputText: maestro@example.com
+# The password field is under the keyboard by now, where a tap would land on the keyboard.
+- hideKeyboard
 - tapOn:
     id: vault-password-input
 - inputText: made-up-pass-1

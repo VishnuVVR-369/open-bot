@@ -1,23 +1,32 @@
 appId: dev.openbot.mobile.dev
 ---
 # The vault asks for a fingerprint or the phone's PIN on the way in. Maestro can't touch the
-# sensor, so it takes the PIN way (the emulator's is 1111). On a phone whose prompt shows the PIN
-# pad straight away there's no "Use PIN" to tap.
+# sensor, so it takes the PIN way (the emulator's is 1111).
+# It asks on its own as you come in, and the system's prompt hides the app from Maestro while it's
+# up, so the cover can't be waited for first. "Open the vault" is both the prompt's title and the
+# cover's button, so either one showing means the vault is asking.
 - extendedWaitUntil:
-    visible:
-      id: vault-locked
+    visible: Open the vault
     timeout: 20000
+# Give its own prompt time to come up: a tap on the cover's button as it does would land on the
+# prompt's backdrop and cancel it.
+- extendedWaitUntil:
+    visible: Use PIN|PIN area
+    timeout: 5000
+    optional: true
+# Still the cover with no prompt over it (the prompt was dismissed): ask with the button.
 - runFlow:
     when:
-      notVisible: Use PIN
+      visible:
+        id: vault-unlock
     commands:
-      - runFlow:
-          when:
-            visible:
-              id: vault-unlock
-          commands:
-            - tapOn:
-                id: vault-unlock
+      - tapOn:
+          id: vault-unlock
+# A phone with a fingerprint shows the sensor first, and "Use PIN" leads to the pad; one without
+# shows the pad straight away.
+- extendedWaitUntil:
+    visible: Use PIN|PIN area
+    timeout: 10000
 - runFlow:
     when:
       visible: Use PIN
@@ -26,6 +35,5 @@ appId: dev.openbot.mobile.dev
 - inputText: ${PIN || "1111"}
 - pressKey: Enter
 - extendedWaitUntil:
-    notVisible:
-      id: vault-locked
+    notVisible: Open the vault
     timeout: 10000
