@@ -158,7 +158,15 @@ test("give a teammate a monthly budget", async ({ page }) => {
   await budget.getByRole("button", { name: "Save budget" }).click();
   await expect(budget.getByRole("button", { name: "Save budget" })).toHaveCount(0);
   await expect(page.getByTestId("spent")).toContainText("$0 of $50");
-  await expect(budget).toContainText(`No card ${name} may use yet`);
+  // The note says when no card is open to them. The stack's vault may already hold a card every
+  // teammate may use, so what it should say comes from the vault itself.
+  const cardFor = (await apiFor(page).vault.list()).some(
+    (item) =>
+      item.kind === "card" && (item.teammateIds === null || item.teammateIds.includes(teammateId)),
+  );
+  const noCard = budget.getByText(`No card ${name} may use yet`);
+  if (cardFor) await expect(noCard).toHaveCount(0);
+  else await expect(noCard).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel("Monthly budget")).toHaveValue("50");
