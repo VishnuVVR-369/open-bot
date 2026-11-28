@@ -22,7 +22,7 @@ import { appendRunEvent } from "../../runs/events";
 import { errorMessage } from "../../logger";
 import type { RunSession } from "../../runs/session";
 import type { SessionRegistry } from "../../runs/registry";
-import { ScreenBusy, withOwnerScreenLock, withScreenLock } from "./screen-lock";
+import { OWNER_WAIT_MS, ScreenBusy, withOwnerScreenLock, withScreenLock } from "./screen-lock";
 import {
   CODE_HANDED_BACK_NOTE,
   handBackEndedOperations,
@@ -109,12 +109,41 @@ export class TakeoverService {
         // the lease then ends here, when the computer restarts or you go idle or disconnect, and
         // `returnNote` delivers the note with the reason.
         const ending = reason === "user_idle" || reason === "user_disconnected" ? { reason } : {};
-        void this.finishActive(screenId, ending).catch((error: unknown) =>
+        void this.finishIfReleased(screenId, ending).catch((error: unknown) =>
           ctx.log.error("could not finish a takeover", { error: errorMessage(error) }),
         );
       }
       void publishApp(ctx, { type: "lease" });
     });
+  }
+
+  /**
+   * botd says you no longer hold the screen. Its event can be late: botd sends events and answers on
+   * different connections, so a hand-back's release event can arrive after the take-over queued
+   * behind it already holds the screen again, and `previous` here is then this worker's copy of the
+   * lease, which that take-over just set. So the takeovers end only if botd, asked again under the
+   * screen's lock (after any take-over in flight finished), says you still don't hold it.
+   * A screen still busy after the wait is left to the 30-second check, which ends them the same way.
+   */
+  private async finishIfReleased(
+    screenId: string,
+    ending: { reason?: TakeoverEndReason },
+  ): Promise<void> {
+    try {
+      await withScreenLock(
+        this.ctx,
+        screenId,
+        async () => {
+          const health = await this.ctx.computer.fetchHealth();
+          if (isOwnerLease(health.screens.find((s) => s.id === screenId)?.lease ?? null)) return;
+          await this.finishActive(screenId, ending);
+        },
+        { waitMs: OWNER_WAIT_MS },
+      );
+    } catch (error) {
+      if (!(error instanceof ScreenBusy)) throw error;
+      this.ctx.log.info("left a released screen to the 30-second check: it is busy", { screenId });
+    }
   }
 
   private requestItem(
@@ -301,29 +330,39 @@ export class TakeoverService {
   /**
    * Dismiss a teammate's request without taking over. Never while a code is typing on that screen:
    * it waits its turn there, like your other actions.
+   * Returns false when you took over for the request first (from another tab, or just before this
+   * waited its turn): it is active, or has ended since, so there was nothing left to dismiss.
+   * A request already dismissed, or one that doesn't exist, counts as dismissed.
    */
-  async dismiss(takeoverId: string): Promise<void> {
+  async dismiss(takeoverId: string): Promise<boolean> {
     const [request] = await this.ctx.db
       .select({ screenId: screenTakeovers.screenId })
       .from(screenTakeovers)
       .where(eq(screenTakeovers.id, takeoverId));
-    if (!request) return;
+    if (!request) return true;
     if (request.screenId)
-      await withOwnerScreenLock(this.ctx, request.screenId, () => this.dismissNow(takeoverId));
-    else await this.dismissNow(takeoverId);
+      return withOwnerScreenLock(this.ctx, request.screenId, () => this.dismissNow(takeoverId));
+    return this.dismissNow(takeoverId);
   }
 
-  private async dismissNow(takeoverId: string): Promise<void> {
+  private async dismissNow(takeoverId: string): Promise<boolean> {
     const [row] = await this.ctx.db
       .update(screenTakeovers)
       .set({ status: "dismissed", endedAt: new Date() })
       .where(and(eq(screenTakeovers.id, takeoverId), eq(screenTakeovers.status, "requested")))
       .returning();
-    if (!row) return;
+    if (!row) {
+      const [now] = await this.ctx.db
+        .select({ status: screenTakeovers.status })
+        .from(screenTakeovers)
+        .where(eq(screenTakeovers.id, takeoverId));
+      return now?.status !== "active" && now?.status !== "ended";
+    }
     this.ctx.events.emit("takeoverEnded", row.id);
     await this.writeRequestItem(row, this.requestItem(row, "dismissed"));
     this.waiters.get(row.id)?.resolve({ status: "dismissed" });
     await publishApp(this.ctx, { type: "takeovers" });
+    return true;
   }
 
   /**

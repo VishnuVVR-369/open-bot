@@ -256,6 +256,10 @@ A module that must change a few columns in its own transaction, like memory stop
 
 Advisory locks are named in `LOCKS` in `packages/db/src/locks.ts` and taken with `lockUntilCommit()`, or with `withTryLock()` for one held across calls to other services, like a screen's.
 `withTryLock()` gives up at once when someone else holds the lock, unless it is told how long to wait for them to let go (`waitMs`).
+A waiter holds one of the pool's 10 connections while it waits, and `waitMs` counts only the wait for the lock, not the wait for a free connection before it.
+So only rare, short work waits: your own actions on a screen, and the worker's check after botd says you let go of one.
+A connection whose lock can't be accounted for (an error while locking, rolling back or unlocking) is closed instead of going back to the pool, which lets the lock go.
+The caller gets the first error: the action's, or what failed while waiting, never the rollback's or unlock's that followed it; an unlock that fails after the action failed is reported to `onUnlockError` for the log.
 Their keys never change once shipped, because the web app and the worker deploy separately and must still exclude each other.
 
 ### Migrations

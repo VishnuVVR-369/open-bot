@@ -24,17 +24,28 @@ async function holder(key: string) {
   return { release, done };
 }
 
-/** Settles once some connection in this database waits for an advisory lock. */
-async function someoneWaits() {
+/** Advisory locks in this database, held (`granted`) or waited for. */
+const ADVISORY = `from pg_locks where locktype = 'advisory'
+  and database = (select oid from pg_database where datname = current_database())`;
+
+/** Settles once `count` connections in this database wait for an advisory lock. */
+async function someoneWaits(count = 1) {
   for (;;) {
     const { rows } = await pool.query<{ waiting: number }>(
-      `select count(*)::int as waiting from pg_locks
-       where locktype = 'advisory' and not granted
-         and database = (select oid from pg_database where datname = current_database())`,
+      `select count(*)::int as waiting ${ADVISORY} and not granted`,
     );
-    if (rows[0]!.waiting > 0) return;
+    if (rows[0]!.waiting >= count) return;
     await new Promise((resolve) => setImmediate(resolve));
   }
+}
+
+/** Ends the one backend that holds (or waits for) an advisory lock, as a database restart would. */
+async function terminate(granted: boolean) {
+  const { rows } = await pool.query<{ ended: boolean }>(
+    `select pg_terminate_backend(pid) as ended ${ADVISORY} and granted = $1`,
+    [granted],
+  );
+  expect(rows).toEqual([{ ended: true }]);
 }
 
 /** `lock_timeout` on every connection the pool has, taken out all at once. */
@@ -93,6 +104,7 @@ describe.skipIf(!server)("withTryLock", () => {
   });
 
   it("lets go after an action that waited and then failed", async () => {
+    const held = await holder("lock:fail");
     const failed = withTryLock(
       pool,
       "lock:fail",
@@ -100,9 +112,73 @@ describe.skipIf(!server)("withTryLock", () => {
       async () => {
         throw new Error("failed");
       },
-      { waitMs: 1_000 },
+      { waitMs: 10_000 },
     );
+    await someoneWaits();
+    held.release();
+    await held.done;
     await expect(failed).rejects.toThrow("failed");
     await expect(withTryLock(pool, "lock:fail", busy, async () => "free")).resolves.toBe("free");
+  });
+
+  it("gives the lock to waiters in the order they asked", async () => {
+    const held = await holder("lock:order");
+    const order: string[] = [];
+    const wait = (name: string) =>
+      withTryLock(pool, "lock:order", busy, async () => void order.push(name), { waitMs: 10_000 });
+    const first = wait("first");
+    await someoneWaits(1);
+    const second = wait("second");
+    await someoneWaits(2);
+    held.release();
+    await Promise.all([held.done, first, second]);
+    expect(order).toEqual(["first", "second"]);
+  });
+
+  it("closes a holder's connection that can't let go, and the lock is free again", async () => {
+    let connections = 0;
+    const lost = withTryLock(pool, "lock:lost", busy, async () => {
+      await terminate(true);
+      connections = pool.totalCount;
+      return "ran";
+    });
+    await expect(lost).rejects.toThrow();
+    expect(pool.totalCount).toBeLessThan(connections);
+    await expect(withTryLock(pool, "lock:lost", busy, async () => "free")).resolves.toBe("free");
+  });
+
+  it("keeps the action's error when it can't let go either, and reports that one", async () => {
+    const unlockErrors: unknown[] = [];
+    const failed = withTryLock(
+      pool,
+      "lock:both",
+      busy,
+      async () => {
+        await terminate(true);
+        throw new Error("the action failed");
+      },
+      { onUnlockError: (error) => unlockErrors.push(error) },
+    );
+    await expect(failed).rejects.toThrow("the action failed");
+    expect(unlockErrors).toHaveLength(1);
+    await expect(withTryLock(pool, "lock:both", busy, async () => "free")).resolves.toBe("free");
+  });
+
+  it("throws what went wrong while waiting, not the failed rollback, and closes the connection", async () => {
+    const held = await holder("lock:waiter-lost");
+    const waiting = withTryLock(pool, "lock:waiter-lost", busy, async () => "ran", {
+      waitMs: 10_000,
+    });
+    await someoneWaits();
+    await terminate(false);
+    const connections = pool.totalCount;
+    // The database's own error (administrator command), never busy() or the rollback's.
+    await expect(waiting).rejects.toMatchObject({ code: "57P01" });
+    expect(pool.totalCount).toBeLessThan(connections);
+    held.release();
+    await held.done;
+    await expect(withTryLock(pool, "lock:waiter-lost", busy, async () => "free")).resolves.toBe(
+      "free",
+    );
   });
 });

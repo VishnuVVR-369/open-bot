@@ -167,7 +167,7 @@ export function rpcHarness() {
     model: new ModelAccess(ctx),
     retries: new RetryService(ctx),
     approvals: approvalService,
-    takeovers: { dismiss: vi.fn(async () => {}) },
+    takeovers: { dismiss: vi.fn(async () => true) },
     screenOperations: {
       cancel: vi.fn(async () => operation),
       context: vi.fn(async () => ({ screenId: ID, site: "example.com" })),

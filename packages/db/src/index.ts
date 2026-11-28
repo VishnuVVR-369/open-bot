@@ -6,7 +6,7 @@ import type { Db } from "./queryable";
 import * as schema from "./schema";
 
 export * from "./schema";
-export { LOCKS, lockUntilCommit, withTryLock, type LockKey } from "./locks";
+export { LOCKS, lockUntilCommit, withTryLock, type LockKey, type TryLockOptions } from "./locks";
 export {
   DEFAULT_TIME_ZONE,
   ownerSettings,

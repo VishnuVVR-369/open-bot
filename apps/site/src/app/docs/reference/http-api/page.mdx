@@ -150,7 +150,7 @@ A path or input field is removed only once no deployed web app calls it.
 | `POST /internal/screens/:id/forget` ☀            | Stop a screen and delete its profile                      |
 | `POST /internal/screens/code` ☀                  | Type a one-time code; its errors never repeat the request |
 | `GET /internal/takeover/:id/code-context` ☀      | The screen and site a code for this takeover would go to  |
-| `POST /internal/takeover/:id/dismiss`            | Dismiss a teammate's request to take over                 |
+| `POST /internal/takeover/:id/dismiss`            | Dismiss a teammate's request; `dismissed: false` if taken |
 | `GET /internal/screen-operations/:id`, `/cancel` | How a code entry went, and cancelling one                 |
 
 ### Automations, tasks and skills

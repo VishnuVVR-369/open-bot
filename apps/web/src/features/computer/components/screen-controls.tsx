@@ -1,17 +1,14 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardPaste, Expand, Hand } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { attempt } from "@/lib/client/mutate";
-import { api, orpc } from "@/lib/client/rpc";
 import type { AppState } from "@/lib/types";
 import { type ScreenHandle } from "./screen-view";
 import { useComputer } from "../hooks";
-import { HandBackButton, TakeOverButton } from "./takeover-buttons";
+import { DismissRequestButton, HandBackButton, TakeOverButton } from "./takeover-buttons";
 
 /** The bar under a screen: take over or hand back, plus its teammate's requests. */
 export function ScreenControls({
@@ -29,7 +26,6 @@ export function ScreenControls({
   showRequests?: boolean;
 }) {
   const { screen, online } = useComputer(initial);
-  const queryClient = useQueryClient();
   const info = screen(screenId);
   if (!info) return null;
   const youHaveControl = info.activity === "you";
@@ -59,17 +55,7 @@ export function ScreenControls({
                 You can take over once the computer is back.
               </span>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={async () => {
-                const result = await attempt(api.takeovers.dismiss({ takeoverId: request.id }));
-                if (!result.ok) toast.error(result.error);
-                await queryClient.invalidateQueries({ queryKey: orpc.app.state.key() });
-              }}
-            >
-              Not now
-            </Button>
+            <DismissRequestButton takeoverId={request.id} label="Not now" />
           </div>
         </div>
       )}

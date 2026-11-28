@@ -15,6 +15,7 @@ import type { Context } from "../../context";
 import type { Logger } from "../../logger";
 import { SessionRegistry } from "../../runs/registry";
 import { screenRoutes } from "./routes";
+import { withOwnerScreenLock } from "./screen-lock";
 import { ScreenOperationService } from "./screen-operations";
 import { TakeoverService } from "./takeovers";
 
@@ -60,11 +61,25 @@ async function computerStandIn(screenId: string) {
     owner: false,
     /** Runs after botd changed the lease and told the worker, before it answers the call. */
     beforeAnswer: {} as { take?: () => Promise<void>; release?: () => Promise<void> },
+    /**
+     * Holds back the events botd sends from now on, in order, until `sendHeldEvents()`: botd sends
+     * them on its event socket and answers on another connection, so they can arrive after the
+     * answer to the call that caused them, and after later calls' answers too.
+     */
+    holdEvents: false,
+    /** How many times the worker asked botd who holds each screen. */
+    healthRequests: 0,
   };
   const lease = (): LeaseHolder => (state.owner ? OWNER : null);
   const connected = new Set<WebSocket>();
+  const held: string[] = [];
   const broadcast = (event: unknown) => {
-    for (const ws of connected) ws.send(JSON.stringify(event));
+    if (state.holdEvents) held.push(JSON.stringify(event));
+    else for (const ws of connected) ws.send(JSON.stringify(event));
+  };
+  const sendHeldEvents = () => {
+    state.holdEvents = false;
+    for (const event of held.splice(0)) for (const ws of connected) ws.send(event);
   };
   const health = () => ({
     ok: true,
@@ -94,7 +109,10 @@ async function computerStandIn(screenId: string) {
     const path = new URL(request.url!, "http://botd").pathname;
     const handler =
       request.method === "GET" && path === "/health"
-        ? async () => health()
+        ? async () => {
+            state.healthRequests++;
+            return health();
+          }
         : request.method === "POST"
           ? routes[path]
           : undefined;
@@ -119,7 +137,11 @@ async function computerStandIn(screenId: string) {
         server.close(() => resolve());
       }),
   );
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, state };
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    state,
+    sendHeldEvents,
+  };
 }
 
 function logger(): Logger {
@@ -165,6 +187,7 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
     await vi.waitFor(() => expect(computer.online).toBe(true), SETTLED);
     const context = { context: { path: "/internal/screens" } };
     return {
+      ctx,
       screenId,
       botd,
       computer,
@@ -172,6 +195,15 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
       take: () => call(routes.screens.take, { screenId }, context),
       handBack: (note: string | null) =>
         call(routes.screens.handBack, { screenId, note, clearCode: false }, context),
+      dismiss: (takeoverId: string) => call(routes.takeovers.dismiss, { takeoverId }, context),
+      /** A teammate's request to take over this screen, as `request_takeover` records it. */
+      request: async () => {
+        const [row] = await db
+          .insert(screenTakeovers)
+          .values({ screenId, status: "requested", reason: "Sign in" })
+          .returning();
+        return row!.id;
+      },
       rows: () =>
         db
           .select()
@@ -268,6 +300,71 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
 
     expect(botd.state.owner).toBe(true);
     expect(await rows()).toMatchObject([{ status: "active" }]);
+  });
+
+  it("keeps the takeover you just started when your hand-back's release event arrives late", async () => {
+    const { ctx, screenId, botd, take, handBack, rows, seen } = await setUp();
+    await take();
+    await seen(true);
+
+    // botd tells the worker it let go only after it answered the hand-back and the take-over queued
+    // behind it, as when its event socket is slower than the calls.
+    botd.state.holdEvents = true;
+    await handBack(NOTE);
+    await take();
+    expect(await rows()).toMatchObject([
+      { status: "ended", endReason: "handed_back", note: NOTE },
+      { status: "active" },
+    ]);
+    const asked = botd.state.healthRequests;
+    // The late "you let go" event, then the take-over's "you hold it" event.
+    botd.sendHeldEvents();
+
+    // The worker either asks botd who holds the screen before it ends anything, or ends it at once.
+    await vi.waitFor(async () => {
+      if (botd.state.healthRequests > asked) return;
+      expect((await rows())[1]).toMatchObject({ status: "ended" });
+    }, SETTLED);
+    await seen(true);
+    // It asked while holding the screen's lock: once you can take that lock, it has decided.
+    await withOwnerScreenLock(ctx, screenId, async () => {});
+
+    expect(botd.state.owner).toBe(true);
+    expect(await rows()).toMatchObject([
+      { status: "ended", endReason: "handed_back", note: NOTE },
+      { status: "active" },
+    ]);
+  });
+
+  it("dismisses a teammate's request you haven't taken over", async () => {
+    const { dismiss, request, rows } = await setUp();
+    const requestId = await request();
+    await expect(dismiss(requestId)).resolves.toEqual({ ok: true, dismissed: true });
+    // Pressed again, from another tab: it is still dismissed.
+    await expect(dismiss(requestId)).resolves.toEqual({ ok: true, dismissed: true });
+    expect(await rows()).toMatchObject([{ status: "dismissed" }]);
+  });
+
+  it("says a request was taken over when you dismiss it while your take-over is finishing", async () => {
+    const { botd, take, dismiss, request, rows, seen, handBack } = await setUp();
+    const requestId = await request();
+    const taking = gate();
+    botd.state.beforeAnswer.take = taking.pass;
+    const takingOver = take();
+    await taking.reached;
+    await seen(true);
+
+    const dismissing = dismiss(requestId);
+    await waitingOrDone(dismissing);
+    taking.open();
+    await takingOver;
+    await expect(dismissing).resolves.toEqual({ ok: true, dismissed: false });
+    expect(await rows()).toMatchObject([{ status: "active" }]);
+
+    // Handed back since, it still can't be dismissed.
+    await handBack(null);
+    await expect(dismiss(requestId)).resolves.toEqual({ ok: true, dismissed: false });
+    expect(await rows()).toMatchObject([{ status: "ended" }]);
   });
 
   it("hands back while the worker's 30-second check is looking at the screen", async () => {

@@ -16,7 +16,7 @@ interface ScreenOwners {
  * (`workerContract.screens`, `.screenOperations` and `.takeovers`).
  */
 export function screenRoutes(
-  ctx: Pick<Context, "computer" | "pool">,
+  ctx: Pick<Context, "computer" | "pool" | "log">,
   teammates: ScreenOwners,
   takeovers: TakeoverService,
   screenOperations: ScreenOperationService,
@@ -61,10 +61,10 @@ export function screenRoutes(
       codeContext: os.takeovers.codeContext.handler(({ input }) =>
         screenOperations.context(input.takeoverId),
       ),
-      dismiss: os.takeovers.dismiss.handler(async ({ input }) => {
-        await takeovers.dismiss(input.takeoverId);
-        return ok;
-      }),
+      dismiss: os.takeovers.dismiss.handler(async ({ input }) => ({
+        ...ok,
+        dismissed: await takeovers.dismiss(input.takeoverId),
+      })),
     },
   };
 }

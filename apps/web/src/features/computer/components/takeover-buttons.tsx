@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { attempt } from "@/lib/client/mutate";
 import { api, orpc } from "@/lib/client/rpc";
 import { releaseScreenNow } from "@/lib/client/screens";
+import { dismissNotice } from "../dismiss-outcome";
 import { useComputer } from "../hooks";
 
 export function HandBackButton({
@@ -145,6 +146,36 @@ export function TakeOverButton({
       }
     >
       {pending ? <Loader2 className="animate-spin" /> : <MousePointer2 />}
+      {label}
+    </Button>
+  );
+}
+
+/** Dismiss a teammate's request without taking over. Says so if you had already taken over. */
+export function DismissRequestButton({
+  takeoverId,
+  label = "Dismiss",
+}: {
+  takeoverId: string;
+  label?: string;
+}) {
+  const [pending, startTransition] = useTransition();
+  const queryClient = useQueryClient();
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={pending}
+      onClick={() =>
+        startTransition(async () => {
+          const notice = dismissNotice(await attempt(api.takeovers.dismiss({ takeoverId })));
+          if (notice?.kind === "error") toast.error(notice.message);
+          else if (notice?.kind === "taken")
+            toast(notice.title, { description: notice.description });
+          await queryClient.invalidateQueries({ queryKey: orpc.app.state.key() });
+        })
+      }
+    >
       {label}
     </Button>
   );

@@ -121,6 +121,9 @@ The worker releases the lease, ends the takeover, and delivers the note:
 - If that run has ended, a new run with trigger `hand_back` is queued in the same chat: "The user handed your screen back. Their note: ... Take a screenshot to see what changed, then continue the task you were doing."
 
 If control comes back on its own (10 minutes idle, or your connection gone for 90 seconds), the same delivery happens, with a note that says why.
+botd tells the worker about a lease change on its event socket, and answers calls on other connections, so the event can arrive late: a hand-back's "you let go" can come after the answer to the take-over you pressed right after it.
+So when botd says you let go of a screen without a hand-back in flight, the worker takes the screen's lock (waiting up to 10 seconds for an action in flight) and asks botd again, and ends the takeovers only if you still don't hold the screen.
+A screen still busy after that is left to the worker's 30-second check, which ends them the same way, but without the reason botd gave.
 If botd refused your hand-back, the worker has already saved your note, so when the lease ends some other way (the computer restarting, the idle or connection timeout, or the worker's 30-second check finding the screen free) the teammate still gets it, after the reason control came back.
 The same 30-second check works the other way too: a teammate's screen botd holds for you without an active takeover (a one-time code was typing when the worker restarted, or the worker lost botd's answer) gets one, so its pending requests become active and handing back reaches the teammate.
 Handing such a screen back before that check runs records the takeover first, so your note and the teammate's return are kept.
@@ -132,7 +135,7 @@ Your actions on one screen run one at a time: taking it over, handing it back an
 The page shows a lease change as soon as botd makes it, while the worker is still finishing the action that made it.
 So right after you hand back, the page already offers **Take over**, and right after you take over, **Hand back**.
 Pressing it then waits for the action before it to finish, for up to 10 seconds, and is refused as busy only after that.
-The worker's own checks, and typing a code, don't wait: they leave a busy screen for later, or fail without typing anything.
+The worker's 30-second check, and typing a code, don't wait: they leave a busy screen for later, or fail without typing anything.
 
 The worker and the computer deploy separately.
 Your lease's routes moved from `/lease/user/*` to `/lease/owner/*`, and typing a code from `/computer/type` to `/computer/type-code`, when the run lease's names changed, so while the two run different versions, taking over, typing a code and handing back fail with an error before the screen changes hands, and work again once both are deployed.
@@ -149,6 +152,8 @@ The developer instructions tell teammates never to type those themselves, and to
 
 If the turn ends before you hand back (Codex lets the model stop waiting after about 30 seconds), handing back later starts a `hand_back` run that quotes the original request.
 If you already hold the screen when a teammate asks, the request joins your current takeover.
+Dismissing a request you already took over for (from another tab, or just before the dismiss got its turn) changes nothing, and the page says "Already taken over".
+The phone has no **Dismiss** button: its request card opens the screen.
 
 ## Saved logins instead of takeovers
 
