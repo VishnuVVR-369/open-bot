@@ -8,24 +8,34 @@ export interface ShownComposer {
 }
 
 /**
+ * How long a request waits for its chat's box. The new chat shows within a moment; a request that
+ * outlived that (the chat never opened, you went elsewhere) would otherwise focus that chat's box
+ * whenever you came back to it, much later.
+ */
+export const COMPOSER_FOCUS_WAIT_MS = 5_000;
+
+/**
  * Hands the focus to a chat's message box once that chat is on screen. A dialog that opens a chat
  * (a new group) closes before the chat it moves to has rendered, or after: focusing whatever box
  * is on the page at that moment could give it to the chat being left, which then goes away and
- * takes the focus with it. The box asks as it appears, so the order doesn't matter.
+ * takes the focus with it. The box asks as it appears, so the order doesn't matter, as long as it
+ * appears within `COMPOSER_FOCUS_WAIT_MS`.
  */
-export function createComposerFocus() {
-  let pending: string | null = null;
+export function createComposerFocus(now: () => number = Date.now) {
+  let pending: { chatId: string; until: number } | null = null;
   return {
     /** Focus `chatId`'s box: now if `shown` is it, or once it appears. */
     request(chatId: string, shown: ShownComposer | null) {
       if (shown?.chatId === chatId) {
         pending = null;
         shown.focus();
-      } else pending = chatId;
+      } else pending = { chatId, until: now() + COMPOSER_FOCUS_WAIT_MS };
     },
-    /** `chatId`'s box appeared: whether it takes the focus. Only once per request. */
+    /** `chatId`'s box appeared: whether it takes the focus. Only once per request, while it waits. */
     take(chatId: string) {
-      if (pending !== chatId) return false;
+      const request = pending;
+      if (request && now() > request.until) pending = null;
+      if (pending?.chatId !== chatId) return false;
       pending = null;
       return true;
     },
