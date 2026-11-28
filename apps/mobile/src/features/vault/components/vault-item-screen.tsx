@@ -21,7 +21,8 @@ function VaultItem() {
   const { itemId } = useLocalSearchParams<{ itemId: string }>();
   const items = useVaultItems();
   const item = items.data?.find((entry) => entry.id === itemId);
-  // Once open, the editor stays: it says itself when the item is deleted meanwhile.
+  // Once open, the editor stays: it says itself when the item is deleted meanwhile, and stays
+  // through the vault locking (which empties the list) until it opens again.
   const [opened, setOpened] = useState<VaultItemView | null>(null);
   useEffect(() => {
     if (item && !opened) setOpened(item);
@@ -38,7 +39,9 @@ function VaultItem() {
         onAction={() => router.replace(VAULT_HREF)}
       />
     );
-  if (items.isLoading || (item && !opened)) return <Loading />;
+  // Only before it opened: the vault locking empties the list (and opening reads it again), and the
+  // editor stays through that with what you typed.
+  if (!opened && (items.isPending || item)) return <Loading />;
   if (!opened)
     return (
       <LoadError

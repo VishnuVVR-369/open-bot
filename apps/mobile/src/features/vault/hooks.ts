@@ -6,7 +6,7 @@ import { AppState } from "react-native";
 import { api } from "@/lib/api";
 import { queryClient, queryKeys } from "@/lib/query";
 import { allowScreenCapture, preventScreenCapture } from "@/lib/screen-capture";
-import { createVaultScreens, forgetVault } from "./gate";
+import { createVaultScreens, forgetVault, vaultReadEnabled } from "./gate";
 import { createVaultLock } from "./unlock";
 
 /** The vault's lock, one for the app: every vault screen opens and locks together. */
@@ -56,22 +56,36 @@ export function useVaultScreen() {
   useFocusEffect(useCallback(() => vaultScreens.enter(), []));
 }
 
-/** Logins and cards, without their secrets. Read only once the vault is open. */
-export const useVaultItems = () =>
-  useQuery({ queryKey: queryKeys.vault, queryFn: () => api.vault.list() });
+/** Whether vault reads may run on this render: only while the vault is open (`vaultReadEnabled`). */
+function useVaultReads() {
+  const open = useVaultLock().openedAt !== null;
+  return vaultReadEnabled(open, vaultLock.isOpen);
+}
 
-/** A teammate's budget, what it spent this month and its recent purchases. */
-export const useSpending = (teammateId: string) =>
-  useQuery({
+/** Logins and cards, without their secrets. Read only while the vault is open. */
+export function useVaultItems() {
+  const enabled = useVaultReads();
+  return useQuery({ queryKey: queryKeys.vault, queryFn: () => api.vault.list(), enabled });
+}
+
+/** A teammate's budget, what it spent this month and its recent purchases, while the vault is open. */
+export function useSpending(teammateId: string) {
+  const enabled = useVaultReads();
+  return useQuery({
     queryKey: queryKeys.spending(teammateId),
     queryFn: () => api.teammates.spending({ teammateId }),
+    enabled,
   });
+}
 
-/** Each teammate's spending, for the vault's budgets. */
-export const useAllSpending = (teammateIds: readonly string[]) =>
-  useQueries({
+/** Each teammate's spending, for the vault's budgets, while the vault is open. */
+export function useAllSpending(teammateIds: readonly string[]) {
+  const enabled = useVaultReads();
+  return useQueries({
     queries: teammateIds.map((teammateId) => ({
       queryKey: queryKeys.spending(teammateId),
       queryFn: () => api.teammates.spending({ teammateId }),
+      enabled,
     })),
   });
+}

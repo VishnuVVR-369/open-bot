@@ -65,7 +65,8 @@ function Vault() {
     ]),
   );
 
-  const body = items.isLoading ? (
+  // Pending also while the vault is locked: nothing is read until it opens.
+  const body = items.isPending ? (
     <Loading />
   ) : !items.data ? (
     <LoadError

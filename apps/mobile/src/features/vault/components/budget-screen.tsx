@@ -36,6 +36,7 @@ import { useOnline } from "@/lib/network";
 import { queryClient, queryKeys } from "@/lib/query";
 import { useSafeBottom } from "@/lib/use-safe-bottom";
 import { space, useColors } from "@/theme";
+import { vaultScreenData } from "../gate";
 import { useSpending, useVaultItems, vaultLock } from "../hooks";
 import { newVaultItemHref } from "../vault";
 import { PurchaseRow } from "./purchase-row";
@@ -55,7 +56,16 @@ function Budget() {
   const teammates = useTeammates();
   const spending = useSpending(teammateId);
   const teammate = teammates.data?.find((entry) => entry.id === teammateId);
-  if (teammates.isLoading || spending.isLoading) return <Loading />;
+  // Once shown, the editor stays with what it read, and what you typed in it. Left with this
+  // screen still in the stack (a purchase's chat over it), the vault locks and its query is emptied
+  // (`forgetVault`), but the screen keeps its own copy, covered, until the vault opens again and it
+  // reads afresh.
+  const [shown, setShown] = useState<SpendingView | null>(null);
+  useEffect(() => {
+    if (spending.data) setShown(spending.data);
+  }, [spending.data]);
+  const data = vaultScreenData(spending, shown);
+  if (teammates.isLoading || data === "loading") return <Loading />;
   if (!teammate || (spending.error && isGone(spending.error)))
     return (
       <NotFound
@@ -66,7 +76,7 @@ function Budget() {
         onAction={() => (router.canGoBack() ? router.back() : router.replace("/"))}
       />
     );
-  if (!spending.data)
+  if (!data)
     return (
       <LoadError
         title="Couldn't load the budget"
@@ -74,7 +84,7 @@ function Budget() {
         onRetry={() => void spending.refetch()}
       />
     );
-  return <BudgetEditor teammateId={teammate.id} name={teammate.name} data={spending.data} />;
+  return <BudgetEditor teammateId={teammate.id} name={teammate.name} data={data} />;
 }
 
 /**
@@ -235,7 +245,7 @@ function BudgetEditor({
           />
         </View>
       )}
-      {form.enabled && cards.length === 0 && (
+      {form.enabled && vault !== undefined && cards.length === 0 && (
         <Pressable
           onPress={() => router.push(newVaultItemHref("card"))}
           accessibilityRole="button"

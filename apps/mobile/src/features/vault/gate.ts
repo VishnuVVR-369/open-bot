@@ -66,10 +66,40 @@ export function createVaultScreens(deps: VaultScreensDeps) {
 
 export type VaultScreens = ReturnType<typeof createVaultScreens>;
 
-/** Drops everything the vault read (its items, every teammate's spending), once you leave it. */
+/**
+ * Whether a vault read may run: only while the vault is open. `open` is the lock as this render
+ * saw it, so the read starts as the vault opens; the lock is asked again whenever the query is, so
+ * nothing refetches it in the moment between the vault locking and its screens rendering again
+ * (an app event, or `forgetVault` itself).
+ */
+export const vaultReadEnabled = (open: boolean, isOpen: () => boolean) => () => open && isOpen();
+
+/**
+ * Drops everything the vault read (its items, every teammate's spending), once you leave it. A
+ * screen still in the stack (the budget under a purchase's chat) keeps observing its query, so
+ * removing that query alone would leave its last answer with the screen and let it build the query
+ * again: those are reset to empty instead, any read on its way is called off, and, with the vault
+ * locked, nothing reads them again (`vaultReadEnabled`). Queries nobody observes are removed.
+ */
 export function forgetVault(client: QueryClient) {
-  client.removeQueries({ queryKey: queryKeys.allVault });
-  client.removeQueries({ queryKey: queryKeys.allSpending });
+  const cache = client.getQueryCache();
+  for (const queryKey of [queryKeys.allVault, queryKeys.allSpending])
+    for (const query of cache.findAll({ queryKey })) {
+      if (query.getObserversCount() > 0) query.reset();
+      else cache.remove(query);
+    }
+}
+
+/**
+ * What a vault screen's editor shows: the latest read, else the copy it showed last, so it stays
+ * mounted, with what you typed, while the vault locked and emptied its query (`forgetVault`) and
+ * while it reads again once opened. "loading" before the first read, null when that read failed.
+ */
+export function vaultScreenData<T extends object>(
+  read: { data: T | undefined; isPending: boolean },
+  shown: T | null,
+): T | "loading" | null {
+  return read.data ?? shown ?? (read.isPending ? "loading" : null);
 }
 
 /**

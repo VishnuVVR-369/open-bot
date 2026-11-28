@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { queryKeys } from "../../lib/query";
 import {
@@ -8,6 +8,8 @@ import {
   shouldAskHere,
   VAULT_SETTLE_MS,
   vaultEditorHeader,
+  vaultReadEnabled,
+  vaultScreenData,
 } from "./gate";
 
 function setup() {
@@ -96,6 +98,121 @@ describe("being in the vault", () => {
     expect(client.getQueryData(queryKeys.spending("t1"))).toBeUndefined();
     expect(client.getQueryData(queryKeys.spending("t2"))).toBeUndefined();
     expect(client.getQueryData(["teammates", "list"])).toEqual([]);
+  });
+});
+
+/**
+ * A vault screen's query as its hook builds it on each render (`useVaultItems`): `open` is the
+ * lock as that render saw it. React renders again only a moment after the vault locks.
+ */
+function vaultScreen(client: QueryClient, lock: { open: boolean }) {
+  const reads: ((value: string[]) => void)[] = [];
+  const options = (open: boolean) => ({
+    queryKey: queryKeys.vault,
+    queryFn: () => new Promise<string[]>((resolve) => reads.push(resolve)),
+    enabled: vaultReadEnabled(open, () => lock.open),
+  });
+  const observer = new QueryObserver(client, options(lock.open));
+  const results: (string[] | undefined)[] = [];
+  const unmount = observer.subscribe((result) => results.push(result.data));
+  return {
+    reads,
+    results,
+    unmount,
+    result: () => observer.getCurrentResult(),
+    /** React renders the screen again, with the lock as it is now. */
+    render: () => observer.setOptions(options(lock.open)),
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("leaving the vault with a screen still in the stack", () => {
+  // The budget screen stays mounted under a purchase's chat. Removing its query left the screen
+  // its last answer, and its observer built the query again and read it with the vault locked.
+  it("leaves nothing read, and reads nothing, while a mounted screen waits under another", async () => {
+    const client = new QueryClient();
+    const lock = { open: true };
+    const screen = vaultScreen(client, lock);
+    expect(screen.reads).toHaveLength(1);
+    screen.reads[0]!(["GitHub"]);
+    await settle();
+    expect(screen.result().data).toEqual(["GitHub"]);
+
+    // Left: the vault locks and forgets, before React has rendered the screen again.
+    lock.open = false;
+    forgetVault(client);
+    await settle();
+    expect(client.getQueryData(queryKeys.vault)).toBeUndefined();
+    expect(screen.result().data).toBeUndefined();
+    expect(screen.results.at(-1)).toBeUndefined();
+
+    // The screen renders again, and an app event asks for the vault meanwhile: no read.
+    screen.render();
+    await client.invalidateQueries({ queryKey: queryKeys.vault });
+    await settle();
+    expect(screen.reads).toHaveLength(1);
+    expect(client.getQueryData(queryKeys.vault)).toBeUndefined();
+
+    // Opened again: it reads as the screen renders.
+    lock.open = true;
+    screen.render();
+    expect(screen.reads).toHaveLength(2);
+    screen.unmount();
+  });
+
+  // Its query emptied, the budget screen showed "Couldn't load the budget" in place of its editor,
+  // which took what you typed with it; reading again once opened showed a spinner in its place.
+  it("keeps the screen's editor through the lock and the read once it opens", async () => {
+    const client = new QueryClient();
+    const lock = { open: true };
+    const screen = vaultScreen(client, lock);
+    screen.reads[0]!(["GitHub"]);
+    await settle();
+    const shown = screen.result().data!;
+    expect(vaultScreenData(screen.result(), null)).toBe(shown);
+
+    lock.open = false;
+    forgetVault(client);
+    screen.render();
+    await settle();
+    expect(vaultScreenData(screen.result(), shown)).toBe(shown);
+    lock.open = true;
+    screen.render();
+    expect(screen.result().isLoading).toBe(true);
+    expect(vaultScreenData(screen.result(), shown)).toBe(shown);
+    screen.reads[1]!(["GitHub", "Visa"]);
+    await settle();
+    expect(vaultScreenData(screen.result(), shown)).toEqual(["GitHub", "Visa"]);
+
+    // Before its first read it's loading, also while locked; a failed first read is an error.
+    expect(vaultScreenData({ data: undefined, isPending: true }, null)).toBe("loading");
+    expect(vaultScreenData({ data: undefined, isPending: false }, null)).toBeNull();
+    screen.unmount();
+  });
+
+  it("calls off a read on its way as it leaves", async () => {
+    const client = new QueryClient();
+    const lock = { open: true };
+    const screen = vaultScreen(client, lock);
+    lock.open = false;
+    forgetVault(client);
+    // The answer comes after the vault was left: it's not kept.
+    screen.reads[0]!(["GitHub"]);
+    await settle();
+    expect(client.getQueryData(queryKeys.vault)).toBeUndefined();
+    expect(screen.result().data).toBeUndefined();
+    screen.unmount();
+  });
+
+  it("never reads while the vault is locked, even before the first answer", async () => {
+    const client = new QueryClient();
+    const screen = vaultScreen(client, { open: false });
+    await settle();
+    expect(screen.reads).toHaveLength(0);
+    expect(screen.result().isPending).toBe(true);
+    expect(screen.result().isFetching).toBe(false);
+    screen.unmount();
   });
 });
 
