@@ -397,7 +397,14 @@ const styles = StyleSheet.create({
   conflict: { gap: space(3), borderWidth: 1, borderRadius: 12, padding: space(3) },
   choices: { flexDirection: "row", gap: space(2.5) },
   spent: { gap: space(2.5) },
-  spentLine: { flexDirection: "row", justifyContent: "space-between", gap: space(4) },
+  // Wraps the amount under the month when large text leaves no room beside it.
+  spentLine: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: space(4),
+    rowGap: space(1),
+  },
   track: { height: 8, borderRadius: 4, overflow: "hidden" },
   bar: { height: "100%", borderRadius: 4 },
 });
