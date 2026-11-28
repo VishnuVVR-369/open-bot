@@ -22,7 +22,7 @@ import { appendRunEvent } from "../../runs/events";
 import { errorMessage } from "../../logger";
 import type { RunSession } from "../../runs/session";
 import type { SessionRegistry } from "../../runs/registry";
-import { ScreenBusy, withScreenLock } from "./screen-lock";
+import { ScreenBusy, withOwnerScreenLock, withScreenLock } from "./screen-lock";
 import {
   CODE_HANDED_BACK_NOTE,
   handBackEndedOperations,
@@ -298,7 +298,10 @@ export class TakeoverService {
     }
   }
 
-  /** Dismiss a teammate's request without taking over. Waits for no code entry on that screen. */
+  /**
+   * Dismiss a teammate's request without taking over. Never while a code is typing on that screen:
+   * it waits its turn there, like your other actions.
+   */
   async dismiss(takeoverId: string): Promise<void> {
     const [request] = await this.ctx.db
       .select({ screenId: screenTakeovers.screenId })
@@ -306,7 +309,7 @@ export class TakeoverService {
       .where(eq(screenTakeovers.id, takeoverId));
     if (!request) return;
     if (request.screenId)
-      await withScreenLock(this.ctx, request.screenId, () => this.dismissNow(takeoverId));
+      await withOwnerScreenLock(this.ctx, request.screenId, () => this.dismissNow(takeoverId));
     else await this.dismissNow(takeoverId);
   }
 

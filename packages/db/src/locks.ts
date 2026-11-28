@@ -94,29 +94,73 @@ export async function lockUntilCommit(
 
 /**
  * Run `action` holding a session lock, without a transaction open meanwhile (so it can span slow
- * calls to other services). Throws `busy()` without waiting when someone else holds it.
+ * calls to other services). When someone else holds it, waits up to `waitMs` for them to let go
+ * (by default not at all), then throws `busy()`.
  */
 export async function withTryLock<T>(
   pool: pg.Pool,
   key: string,
   busy: () => Error,
   action: () => Promise<T>,
+  { waitMs = 0 }: { waitMs?: number } = {},
 ): Promise<T> {
   const client = await pool.connect();
-  let locked = false;
+  let locked: boolean;
   try {
-    const result = await client.query<{ locked: boolean }>(
-      "select pg_try_advisory_lock(hashtextextended($1, 0)) as locked",
-      [key],
-    );
-    locked = result.rows[0]!.locked;
-    if (!locked) throw busy();
+    locked = waitMs > 0 ? await lockWithin(client, key, waitMs) : await tryLock(client, key);
+  } catch (error) {
+    // A connection whose lock can't be accounted for is closed, not reused: that lets the lock go.
+    client.release(error as Error);
+    throw error;
+  }
+  if (!locked) {
+    client.release();
+    throw busy();
+  }
+  try {
     return await action();
   } finally {
-    try {
-      if (locked) await client.query("select pg_advisory_unlock(hashtextextended($1, 0))", [key]);
-    } finally {
-      client.release();
-    }
+    await unlockAndRelease(client, key);
+  }
+}
+
+async function unlockAndRelease(client: pg.PoolClient, key: string): Promise<void> {
+  try {
+    await client.query("select pg_advisory_unlock(hashtextextended($1, 0))", [key]);
+  } catch (error) {
+    // Closing the connection lets the lock go.
+    client.release(error as Error);
+    throw error;
+  }
+  client.release();
+}
+
+async function tryLock(client: pg.PoolClient, key: string): Promise<boolean> {
+  const result = await client.query<{ locked: boolean }>(
+    "select pg_try_advisory_lock(hashtextextended($1, 0)) as locked",
+    [key],
+  );
+  return result.rows[0]!.locked;
+}
+
+/** Postgres gave up waiting for a lock (`lock_timeout`). */
+const LOCK_NOT_AVAILABLE = "55P03";
+
+/**
+ * Waits up to `ms` for the session lock. The wait's limit is set for one transaction only, so the
+ * pooled connection keeps no setting; the lock outlives that transaction, as session locks do.
+ * Postgres queues waiters, so they get the lock in the order they asked.
+ */
+async function lockWithin(client: pg.PoolClient, key: string, ms: number): Promise<boolean> {
+  await client.query("begin");
+  try {
+    await client.query("select set_config('lock_timeout', $1, true)", [`${Math.ceil(ms)}ms`]);
+    await client.query("select pg_advisory_lock(hashtextextended($1, 0))", [key]);
+    await client.query("commit");
+    return true;
+  } catch (error) {
+    await client.query("rollback");
+    if ((error as { code?: unknown }).code === LOCK_NOT_AVAILABLE) return false;
+    throw error;
   }
 }

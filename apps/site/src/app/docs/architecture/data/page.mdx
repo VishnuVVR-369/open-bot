@@ -254,7 +254,8 @@ The `open-bot/table-owners` lint rule fails a write anywhere but the owner, so a
 A module that must change a few columns in its own transaction, like memory stopping the turns that read old memory, is listed under `shared` with those columns, and the rule lets it set only them.
 `pnpm test:scripts` fails when a `shared` entry no longer writes its table, so the list only shrinks.
 
-Advisory locks are named in `LOCKS` in `packages/db/src/locks.ts` and taken with `lockUntilCommit()`.
+Advisory locks are named in `LOCKS` in `packages/db/src/locks.ts` and taken with `lockUntilCommit()`, or with `withTryLock()` for one held across calls to other services, like a screen's.
+`withTryLock()` gives up at once when someone else holds the lock, unless it is told how long to wait for them to let go (`waitMs`).
 Their keys never change once shipped, because the web app and the worker deploy separately and must still exclude each other.
 
 ### Migrations

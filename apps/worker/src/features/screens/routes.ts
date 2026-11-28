@@ -1,6 +1,6 @@
 import type { Context } from "../../context";
 import { os } from "../../core/rpc";
-import { withScreenLock } from "./screen-lock";
+import { withOwnerScreenLock } from "./screen-lock";
 import type { ScreenOperationService } from "./screen-operations";
 import type { TakeoverService } from "./takeovers";
 
@@ -35,12 +35,12 @@ export function screenRoutes(
       }),
       take: os.screens.take.handler(async ({ input }) => {
         const id = await screenOf(input.screenId);
-        await withScreenLock(ctx, id, () => takeovers.take(id));
+        await withOwnerScreenLock(ctx, id, () => takeovers.take(id));
         return ok;
       }),
       handBack: os.screens.handBack.handler(async ({ input }) => {
         const id = await screenOf(input.screenId);
-        await withScreenLock(ctx, id, () =>
+        await withOwnerScreenLock(ctx, id, () =>
           takeovers.handBack(id, input.note ?? null, input.clearCode),
         );
         return ok;

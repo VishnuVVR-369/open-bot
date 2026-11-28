@@ -128,6 +128,12 @@ Whatever ends a takeover keeps the note and reason stored on it at that moment, 
 A note belongs to every takeover that comes back with it.
 A request that joined after you saved the note has none of its own, so it can't hide yours: every teammate in the return gets the note any of them saved, and if they ever differ, the newest one.
 
+Your actions on one screen run one at a time: taking it over, handing it back and dismissing a request each hold the screen's lock in the worker while they run.
+The page shows a lease change as soon as botd makes it, while the worker is still finishing the action that made it.
+So right after you hand back, the page already offers **Take over**, and right after you take over, **Hand back**.
+Pressing it then waits for the action before it to finish, for up to 10 seconds, and is refused as busy only after that.
+The worker's own checks, and typing a code, don't wait: they leave a busy screen for later, or fail without typing anything.
+
 The worker and the computer deploy separately.
 Your lease's routes moved from `/lease/user/*` to `/lease/owner/*`, and typing a code from `/computer/type` to `/computer/type-code`, when the run lease's names changed, so while the two run different versions, taking over, typing a code and handing back fail with an error before the screen changes hands, and work again once both are deployed.
 
