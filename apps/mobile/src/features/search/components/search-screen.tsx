@@ -8,6 +8,7 @@ import {
   CalendarClock,
   FileText,
   House,
+  KeySquare,
   ListTodo,
   MessageSquare,
   MessagesSquare,
@@ -15,7 +16,6 @@ import {
   Settings,
   ShieldCheck,
   TextSearch,
-  Vault,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -81,7 +81,7 @@ const PAGES: AppPlace[] = [
   {
     title: "Vault",
     href: "/vault",
-    icon: Vault,
+    icon: KeySquare,
     keywords: "logins passwords cards payment budget spending purchases",
   },
   {
