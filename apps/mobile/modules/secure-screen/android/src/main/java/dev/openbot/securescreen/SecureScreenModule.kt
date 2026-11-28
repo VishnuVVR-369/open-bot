@@ -3,6 +3,7 @@ package dev.openbot.securescreen
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -16,11 +17,20 @@ class SecureScreenModule : Module() {
   private var screen: SecureScreen? = null
 
   private fun change(on: Boolean) {
-    val application = appContext.reactContext?.applicationContext as? Application ?: return
+    val application = appContext.reactContext?.applicationContext as? Application
+    if (application == null) {
+      // Only before React Native has its context, or after it's gone: nothing to hide or show.
+      if (BuildConfig.DEBUG) Log.w(TAG, "No React context, so FLAG_SECURE wasn't changed (on=$on)")
+      return
+    }
     main.post {
       val current = screen ?: SecureScreen(application).also { it.start(); screen = it }
       current.set(on, appContext.currentActivity)
     }
+  }
+
+  private companion object {
+    const val TAG = "OpenBotSecureScreen"
   }
 
   override fun definition() = ModuleDefinition {

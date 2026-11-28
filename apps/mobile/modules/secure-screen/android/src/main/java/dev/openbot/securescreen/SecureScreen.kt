@@ -36,6 +36,10 @@ class SecureScreen(private val application: Application) {
     current?.let(::apply)
   }
 
+  /**
+   * This owns FLAG_SECURE for the whole app: it sets or clears it on every activity it sees, so
+   * nothing else may set the flag on the app's windows (it would be cleared once the vault is left).
+   */
   private fun apply(activity: Activity) {
     val window = activity.window ?: return
     if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
