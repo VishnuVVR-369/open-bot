@@ -195,6 +195,49 @@ export function vaultCreate(
   );
 }
 
+/**
+ * A failed `vault.create`, as the API answered it: its HTTP status and error code, or neither when
+ * no answer came at all (offline, timed out).
+ */
+export interface VaultCreateError {
+  status?: number;
+  code?: string;
+}
+
+/**
+ * The create to send again after one failed, or null for a fresh id next time. The id stays until
+ * the server has said what became of the item:
+ * - no answer, or the server failing (a 5xx, the minute a deploy takes included): it may have been
+ *   added, so it's kept as sent;
+ * - refused for what it is (`CONFLICT`, an id used for another item, or `BAD_REQUEST`, a field
+ *   the server won't take): it wasn't added, and wouldn't be however often it's sent;
+ * - refused before it was looked at (signed out, say): this try added nothing, but an earlier try
+ *   still unanswered may have, so whatever was kept stays kept.
+ */
+export function vaultCreateAfter(
+  lost: VaultCreate | null,
+  sent: VaultCreate,
+  error: VaultCreateError,
+): VaultCreate | null {
+  if (error.status === undefined || error.status >= 500) return sent;
+  if (error.code === "CONFLICT" || error.code === "BAD_REQUEST") return null;
+  return lost;
+}
+
+/**
+ * Where the web's dialog starts as it opens: afresh from the item (or a blank one), except for a
+ * new item still waiting on an answer, which comes back as it was sent (null keeps the draft), so
+ * closing the dialog doesn't give it a fresh id and Try again can't add it twice.
+ */
+export function vaultDialogStart(
+  item: VaultFormItem | null,
+  lost: VaultCreate | null,
+): VaultDraft | null {
+  if (lost && !item) return null;
+  const start = vaultForm(item);
+  return { start, form: start };
+}
+
 /** A change to a saved item: only what differs from where the form started. */
 export interface VaultChange {
   name?: string;

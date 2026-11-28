@@ -9,6 +9,8 @@ import {
   vaultAccess,
   vaultChange,
   vaultCreate,
+  vaultCreateAfter,
+  vaultDialogStart,
   vaultForm,
   vaultFormChanged,
   vaultFormProblem,
@@ -148,6 +150,55 @@ describe("vaultCreate", () => {
       id: "id-2",
       domain: "",
     });
+  });
+});
+
+describe("vaultCreateAfter", () => {
+  const sent = {
+    id: "id-1",
+    kind: "login" as const,
+    name: "GitHub",
+    domain: "github.com",
+    teammateIds: null,
+    secret: { username: "octo", password: "made-up-pass" },
+  };
+
+  it("keeps the item as sent while no answer said what became of it", () => {
+    expect(vaultCreateAfter(null, sent, {})).toBe(sent);
+    expect(vaultCreateAfter(null, sent, { status: 502, code: "INTERNAL_SERVER_ERROR" })).toBe(sent);
+    // A deploy's minute, while the worker is from before create.
+    expect(vaultCreateAfter(null, sent, { status: 503, code: "SERVICE_UNAVAILABLE" })).toBe(sent);
+  });
+
+  // The first try's answer was lost; Try again was then signed out. Clearing the id there sent the
+  // next save under a fresh one, which could add the item a second time.
+  it("keeps a lost item through a refusal that never looked at it", () => {
+    expect(vaultCreateAfter(sent, sent, { status: 401, code: "UNAUTHORIZED" })).toBe(sent);
+    expect(vaultCreateAfter(sent, sent, { status: 403, code: "FORBIDDEN" })).toBe(sent);
+    // Nothing lost before: this try added nothing, so the next one may start afresh.
+    expect(vaultCreateAfter(null, sent, { status: 401, code: "UNAUTHORIZED" })).toBeNull();
+  });
+
+  it("lets go once the server refused the item itself", () => {
+    expect(vaultCreateAfter(sent, sent, { status: 409, code: "CONFLICT" })).toBeNull();
+    expect(vaultCreateAfter(sent, sent, { status: 400, code: "BAD_REQUEST" })).toBeNull();
+  });
+});
+
+describe("vaultDialogStart", () => {
+  // Closing the web's dialog after a lost create and opening it again used to start a blank form
+  // under a fresh id, so the next save could add the item a second time.
+  it("brings a new item back as sent while its answer is lost, and starts afresh otherwise", () => {
+    const lost = {
+      id: "id-1",
+      kind: "login" as const,
+      name: "GitHub",
+      domain: "github.com",
+      teammateIds: null,
+      secret: { username: "octo" },
+    };
+    expect(vaultDialogStart(null, lost)).toBeNull();
+    expect(vaultDialogStart(null, null)).toEqual({ start: vaultForm(null), form: vaultForm(null) });
   });
 });
 

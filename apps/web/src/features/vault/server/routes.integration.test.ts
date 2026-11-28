@@ -106,8 +106,10 @@ describe.skipIf(!apiTestUrl)("the vault's writes, end to end", () => {
     answers.set(path, { status: 404, body: { error: "not found", code: "NOT_FOUND" } });
     try {
       const before = workerBodies.length;
+      // A 503, so a client keeps the item's id for its next try.
       await expect(api.vault.create({ ...login, id: randomUUID() })).rejects.toMatchObject({
-        code: "BAD_REQUEST",
+        code: "SERVICE_UNAVAILABLE",
+        status: 503,
         message: "open-bot is finishing an update, so nothing changed. Try again in a minute.",
       });
       expect(workerBodies.slice(before).map((b) => b.path)).toEqual([path]);

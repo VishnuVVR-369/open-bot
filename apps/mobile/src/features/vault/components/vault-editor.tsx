@@ -5,6 +5,7 @@ import {
   VAULT_NAME_MAX,
   vaultChange,
   vaultCreate,
+  vaultCreateAfter,
   vaultForm,
   vaultFormChanged,
   vaultFormProblem,
@@ -27,7 +28,7 @@ import { Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { useTeammates } from "@/features/teammates/hooks";
 import { api } from "@/lib/api";
-import { errorMessage, isGone, isRetryable } from "@/lib/errors";
+import { callAnswer, errorMessage, isGone, isRetryable } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
 import { useOnline } from "@/lib/network";
 import { useKeyboardHeight } from "@/lib/use-keyboard";
@@ -73,7 +74,8 @@ export function VaultEditor({
   const { start, form } = draft;
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // A new item whose answer never came, as it was sent: Try again sends it again unchanged.
+  // A new item whose answer never came, as it was sent: Try again sends it again unchanged, until
+  // the server says what became of it (`vaultCreateAfter`).
   const [lost, setLost] = useState<VaultCreate | null>(null);
   const [goneHere, setGoneHere] = useState(false);
   const [footer, setFooter] = useState(0);
@@ -143,9 +145,14 @@ export function VaultEditor({
     if (result.error) {
       haptics.error();
       if (isGone(result.error)) return setGoneHere(true);
-      // No answer: it may have been saved, so it stays as sent and Try again sends it unchanged.
-      setLost(create && isRetryable(result.error) ? create : null);
-      setProblem(errorMessage(result.error, "Couldn't save it."));
+      // A new item stays as sent, and Try again sends it unchanged, until the server has said what
+      // became of it: no answer may have added it, and a refusal that never looked at it (signed
+      // out) leaves an earlier unanswered try as unknown as it was.
+      const kept = create ? vaultCreateAfter(lost, create, callAnswer(result.error)) : null;
+      setLost(kept);
+      setProblem(
+        kept && isRetryable(result.error) ? null : errorMessage(result.error, "Couldn't save it."),
+      );
       return;
     }
     setLost(null);
@@ -250,13 +257,13 @@ export function VaultEditor({
               You're offline. What you typed stays here until you're back.
             </Text>
           </View>
-        ) : lost ? (
-          <Text variant="small" muted testID="vault-lost">
-            {VAULT_COPY.lostCreate}
-          </Text>
         ) : problem ? (
           <Text variant="small" style={{ color: colors.destructive }} testID="vault-problem">
             {problem}
+          </Text>
+        ) : lost ? (
+          <Text variant="small" muted testID="vault-lost">
+            {VAULT_COPY.lostCreate}
           </Text>
         ) : null}
         <Button

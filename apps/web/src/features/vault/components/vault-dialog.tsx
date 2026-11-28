@@ -10,6 +10,8 @@ import {
   VAULT_NAME_MAX,
   vaultChange,
   vaultCreate,
+  vaultCreateAfter,
+  vaultDialogStart,
   vaultEditorTitle,
   vaultForm,
   vaultFormChanged,
@@ -130,7 +132,7 @@ export function VaultDialog({
     return { start, form: start };
   });
   const [pending, startTransition] = useTransition();
-  // A new item whose answer never came, as it was sent.
+  // A new item whose answer never came, as it was sent. It outlives the dialog closing.
   const [lost, setLost] = useState<VaultCreate | null>(null);
   const queryClient = useQueryClient();
   const editing = Boolean(item);
@@ -141,10 +143,10 @@ export function VaultDialog({
     setDraft((current) => ({ ...current, form: { ...current.form, ...patch } }));
 
   // Start from the item (or a blank one) each time the dialog opens. Secrets are never sent back.
+  // A new item still waiting on an answer comes back as sent, under the same id.
   const reset = useEffectEvent(() => {
-    const fresh = vaultForm(item ?? null);
-    setDraft({ start: fresh, form: fresh });
-    setLost(null);
+    const start = vaultDialogStart(item ?? null, lost);
+    if (start) setDraft(start);
   });
   useEffect(() => {
     if (open) reset();
@@ -162,21 +164,24 @@ export function VaultDialog({
       const change = item ? vaultChange(kind, start, form) : null;
       if (item && !change) return setOpen(false);
       const create = item ? null : vaultCreate(lost, kind, form, () => crypto.randomUUID());
-      // No answer (offline, or the server failing): it may have been saved, so it stays as sent.
-      let unanswered = false;
+      // What the server answered, if anything: a new item stays as sent, under its id, until the
+      // server has said what became of it (`vaultCreateAfter`).
+      let answer: { status?: number; code?: string } = {};
       const call = create
         ? api.vault.create(create)
         : api.vault.patch({ itemId: item!.id, ...change });
       const result = await attempt(
         call.catch((error: unknown) => {
-          unanswered = !(error instanceof ORPCError) || error.status >= 500;
+          if (error instanceof ORPCError) answer = { status: error.status, code: error.code };
           throw error;
         }),
       );
       if (!result.ok) {
-        setLost(create && unanswered ? create : null);
+        const kept = create ? vaultCreateAfter(lost, create, answer) : null;
+        const unanswered = answer.status === undefined || answer.status >= 500;
+        setLost(kept);
         toast.error("Couldn't save it", {
-          description: create && unanswered ? VAULT_COPY.lostCreate : result.error,
+          description: kept && unanswered ? VAULT_COPY.lostCreate : result.error,
         });
         return;
       }
