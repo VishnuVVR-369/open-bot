@@ -9,6 +9,7 @@ import {
   sendMessage,
   testLabel,
   uniqueName,
+  uniqueWord,
   waitForLastRun,
 } from "./helpers";
 
@@ -50,7 +51,8 @@ test("keep logins and cards in the vault without showing them again", async ({ p
     username: "octo@example.com",
     password,
   });
-  const loginRow = page.getByTestId("vault-item").filter({ hasText: login });
+  // By what stays in its name through the rename below.
+  const loginRow = page.getByTestId("vault-item").filter({ hasText: `GitHub ${marker}` });
   await expect(loginRow).toContainText("octo@example.com");
   await expect(loginRow).toContainText("github.com");
   await expect(loginRow).toContainText("Every teammate");
@@ -86,15 +88,59 @@ test("keep logins and cards in the vault without showing them again", async ({ p
   await expect(dialog.getByLabel("Password")).toHaveValue("");
   await dialog.getByRole("switch", { name: "Every teammate can use it" }).click();
   await dialog.getByRole("button", { name: owner }).click();
+  // Renamed elsewhere (the phone) while the dialog is open: the untouched name follows it, and
+  // saving sends only the access, so the rename stays.
+  const api = apiFor(page);
+  const itemId = (await api.vault.list()).find((entry) => entry.name === login)!.id;
+  // A test label, so the teardown still finds it once renamed.
+  const renamed = testLabel(`GitHub ${marker} (phone)`);
+  await api.vault.patch({ itemId, name: renamed });
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(renamed);
   await dialog.getByTestId("vault-save").click();
   await expect(dialog).toHaveCount(0);
   await expect(loginRow).toContainText(`Only ${owner}`);
+  await expect(loginRow).toContainText(renamed);
 
   // Deleting removes it.
   await cardRow.hover();
   await page.getByRole("button", { name: `Delete ${card}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(cardRow).toHaveCount(0);
+});
+
+test("a new login whose answer was lost comes back as sent, and is added once", async ({
+  page,
+}) => {
+  const name = testLabel(`Lost ${uniqueWord("shop")}`);
+  await page.goto("/vault");
+  await page.getByTestId("vault-logins").getByRole("button", { name: "Add login" }).click();
+  const dialog = page.getByTestId("vault-dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByLabel("Site").fill("lost.example.com");
+  await dialog.getByLabel("Username or email").fill("lost@example.com");
+  await dialog.getByLabel("Password").fill("pw-lost-secret");
+  // The create reaches the server, and its answer never comes back.
+  await page.route("**/api/rpc/vault/create", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await dialog.getByTestId("vault-save").click();
+  await expect(dialog.getByTestId("vault-save")).toHaveText("Try again");
+  await page.unroute("**/api/rpc/vault/create");
+
+  // Closed and opened again, it's as sent, locked, and says why.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByTestId("vault-logins").getByRole("button", { name: "Add login" }).click();
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(name);
+  await expect(dialog.getByLabel("Name", { exact: true })).toBeDisabled();
+  await expect(dialog.getByTestId("vault-lost")).toHaveText(
+    "Couldn't tell if it was saved. Try again: it won't be added twice.",
+  );
+  await dialog.getByTestId("vault-save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("vault-item").filter({ hasText: name })).toHaveCount(1);
+  expect((await apiFor(page).vault.list()).filter((item) => item.name === name)).toHaveLength(1);
 });
 
 test("give a teammate a monthly budget", async ({ page }) => {
@@ -112,11 +158,41 @@ test("give a teammate a monthly budget", async ({ page }) => {
   await budget.getByRole("button", { name: "Save budget" }).click();
   await expect(budget.getByRole("button", { name: "Save budget" })).toHaveCount(0);
   await expect(page.getByTestId("spent")).toContainText("$0 of $50");
-  await expect(budget).toContainText(`No card ${name} may use yet`);
+  // The note says when no card is open to them. The stack's vault may already hold a card every
+  // teammate may use, so what it should say comes from the vault itself.
+  const cardFor = (await apiFor(page).vault.list()).some(
+    (item) =>
+      item.kind === "card" && (item.teammateIds === null || item.teammateIds.includes(teammateId)),
+  );
+  const noCard = budget.getByText(`No card ${name} may use yet`);
+  if (cardFor) await expect(noCard).toHaveCount(0);
+  else await expect(noCard).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel("Monthly budget")).toHaveValue("50");
   await expect(page.getByLabel("Approve on its own up to")).toHaveValue("10");
+
+  // Changed elsewhere (the phone) while the form is open: what you haven't touched follows it,
+  // what you typed stays, and saving keeps both.
+  await budget.getByLabel("Approve on its own up to").fill("5");
+  await apiFor(page).teammates.setBudget({ teammateId, budget: 70, autoApprove: 10 });
+  await expect(page.getByLabel("Monthly budget")).toHaveValue("70");
+  await expect(page.getByLabel("Approve on its own up to")).toHaveValue("5");
+  await budget.getByRole("button", { name: "Save budget" }).click();
+  await expect(page.getByTestId("spent")).toContainText("$0 of $70");
+  await expect(budget.getByRole("button", { name: "Save budget" })).toHaveCount(0);
+
+  // Changed elsewhere to something else on the field you're typing in: shown, never overwritten
+  // unseen, and saving waits until you pick.
+  await budget.getByLabel("Monthly budget").fill("60");
+  await apiFor(page).teammates.setBudget({ teammateId, budget: 80, autoApprove: 10 });
+  const conflict = budget.getByTestId("budget-conflict");
+  await expect(conflict).toContainText("Changed elsewhere to $80 a month");
+  await expect(page.getByLabel("Monthly budget")).toHaveValue("60");
+  await expect(budget.getByRole("button", { name: "Save budget" })).toBeDisabled();
+  await conflict.getByRole("button", { name: "Keep mine" }).click();
+  await budget.getByRole("button", { name: "Save budget" }).click();
+  await expect(page.getByTestId("spent")).toContainText("$0 of $60");
 });
 
 test("the computer types a saved password only on its own site", async ({ page }) => {

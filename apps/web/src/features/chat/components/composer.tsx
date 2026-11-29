@@ -40,13 +40,11 @@ import { useDictation } from "@/lib/client/dictation";
 import { useAppState } from "@/features/app-shell";
 import type { TeammateSummary, ChatSummary, MessageView } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { COMPOSER_INPUT_ID, composerTakesFocus } from "../composer-focus";
 import { skillOptions, skillQueryAt, type SkillOption } from "../skill-options";
 import { useDraft } from "../use-draft";
 import { MentionMenu } from "./mention-menu";
 import { SkillMenu } from "./skill-menu";
-
-/** The message box's id, so a page that just opened a chat can put focus in it. */
-export const COMPOSER_INPUT_ID = "composer-input";
 
 export interface ComposerHandle {
   addFiles: (files: FileList | File[]) => void;
@@ -93,6 +91,11 @@ export function Composer({
     onError: (message) => toast.error("Couldn't dictate", { description: message }),
   });
   const isGroup = chat.kind === "group";
+
+  // A dialog that opened this chat (a new group) asked for the focus to land here.
+  useEffect(() => {
+    if (composerTakesFocus(chat.id)) textarea.current?.focus();
+  }, [chat.id]);
 
   // Grow with the text, up to a limit.
   useEffect(() => {
@@ -290,6 +293,7 @@ export function Composer({
           rows={1}
           aria-label="Message"
           id={COMPOSER_INPUT_ID}
+          data-chat-id={chat.id}
           data-testid="composer-input"
           placeholder={placeholder}
           onChange={(event) => {

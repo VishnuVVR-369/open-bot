@@ -1,6 +1,8 @@
 import { createApiClient } from "@open-bot/api";
 import { describe, expect, it } from "vitest";
+import { vaultCreateAfter, type VaultCreate } from "@open-bot/domain";
 import {
+  callAnswer,
   errorMessage,
   FileError,
   isGone,
@@ -121,6 +123,44 @@ describe("call errors", () => {
     expect(errorMessage(error)).toBe("Couldn't reach open-bot. Check your connection.");
     expect(isRetryable(error)).toBe(true);
     expect(errorMessage(new Error("fetched the wrong thing"))).toBe("Something went wrong.");
+  });
+});
+
+describe("what a failed call answered", () => {
+  const sent: VaultCreate = {
+    id: "id-1",
+    kind: "login",
+    name: "GitHub",
+    domain: "github.com",
+    teammateIds: null,
+    secret: { username: "octo" },
+  };
+
+  // A lost create, then Try again was signed out: the item had to keep its id.
+  it("reads the real client's failures so a lost item keeps its id until the server says", async () => {
+    const signedOut = await failure(() =>
+      json(401, {
+        json: { defined: false, code: "UNAUTHORIZED", status: 401, message: "Sign in." },
+      }),
+    );
+    expect(callAnswer(signedOut)).toEqual({ status: 401, code: "UNAUTHORIZED" });
+    expect(vaultCreateAfter(sent, sent, callAnswer(signedOut))).toBe(sent);
+
+    const updating = await failure(() =>
+      json(503, {
+        json: { defined: false, code: "SERVICE_UNAVAILABLE", status: 503, message: "Updating." },
+      }),
+    );
+    expect(vaultCreateAfter(null, sent, callAnswer(updating))).toBe(sent);
+
+    const offline = new TypeError("Network request failed");
+    expect(callAnswer(offline)).toEqual({});
+    expect(vaultCreateAfter(null, sent, callAnswer(offline))).toBe(sent);
+
+    const reused = await failure(() =>
+      json(409, { json: { defined: true, code: "CONFLICT", status: 409, message: "Used." } }),
+    );
+    expect(vaultCreateAfter(sent, sent, callAnswer(reused))).toBeNull();
   });
 });
 

@@ -100,6 +100,14 @@ function App() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="chats/[chatId]" options={{ title: "" }} />
               <Stack.Screen name="teammates/[teammateId]" options={{ title: "" }} />
+              <Stack.Screen
+                name="teammates/[teammateId]/edit"
+                options={{ title: "Edit profile" }}
+              />
+              <Stack.Screen
+                name="teammates/[teammateId]/duplicate"
+                options={{ title: "Duplicate" }}
+              />
               <Stack.Screen name="approvals/[approvalId]" options={{ title: "Approval" }} />
               <Stack.Screen name="screens/[screenId]" options={{ title: "Computer" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
@@ -127,6 +135,10 @@ function App() {
               <Stack.Screen name="memory/lessons" options={{ title: "Lessons" }} />
               <Stack.Screen name="memory/[memoryId]/index" options={{ title: "Memory" }} />
               <Stack.Screen name="memory/[memoryId]/history" options={{ title: "History" }} />
+              <Stack.Screen name="vault/index" options={{ title: "Vault" }} />
+              <Stack.Screen name="vault/new" options={{ title: "" }} />
+              <Stack.Screen name="vault/[itemId]" options={{ title: "" }} />
+              <Stack.Screen name="vault/budget/[teammateId]" options={{ title: "Budget" }} />
               <Stack.Screen name="share" options={{ title: "Share with a teammate" }} />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>

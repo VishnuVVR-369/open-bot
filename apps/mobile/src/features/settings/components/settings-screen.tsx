@@ -13,6 +13,7 @@ import {
   Globe,
   Info,
   KeyRound,
+  KeySquare,
   LockKeyhole,
   LogOut,
   Moon,
@@ -312,6 +313,15 @@ export default function Settings() {
               onPress={() => router.push("/approval-rules")}
               aside={<ChevronRight size={18} color={colors.mutedForeground} />}
               testID="settings-approval-rules"
+            />
+            <Separator inset={SETTINGS_INSET} />
+            <SettingsRow
+              icon={(color) => <KeySquare size={18} color={color} />}
+              title="Vault"
+              subtitle="Logins, cards and budgets teammates use. Opens with your fingerprint"
+              onPress={() => router.push("/vault")}
+              aside={<ChevronRight size={18} color={colors.mutedForeground} />}
+              testID="settings-vault"
             />
           </Card>
         </Section>
