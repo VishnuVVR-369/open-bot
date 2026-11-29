@@ -4,6 +4,7 @@ import {
   screenFrameSchema,
   screenViewSchema,
   screenOperationSchema,
+  takeoverDismissedSchema,
   typeOnScreenSchema,
 } from "../screens";
 
@@ -26,7 +27,7 @@ export const screensContract = {
 };
 
 export const takeoversContract = {
-  dismiss: base.input(z.object({ takeoverId: id })).output(ok),
+  dismiss: base.input(z.object({ takeoverId: id })).output(takeoverDismissedSchema),
   codeContext: base
     .input(z.object({ takeoverId: id }))
     .output(z.object({ screenId: id, site: z.string().nullable() })),

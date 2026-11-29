@@ -269,19 +269,22 @@ export function createRouter(deps: RouterDeps) {
           const screen = await screens.ensure(input.screenId, signal);
           if (!screens.codeAvailable(screen.id))
             throw new ORPCError("CONFLICT", { status: 409, message: "Code entry is in progress." });
-          return { previous: screen.lease.takeByUser(), holder: screen.lease.holder };
+          const previous = screen.lease.takeByUser();
+          // Read together with the holder, so the worker knows which events this answer is newer than.
+          return { previous, holder: screen.lease.holder, version: screens.leaseVersion };
         });
       }),
       release: os.leases.release.handler(async ({ input }) => {
         const screen = screens.get(input.screenId);
-        return {
-          released: screen
-            ? await screen.lease.releaseSafely(
-                input.reason ?? "handed_back",
-                input.clearCode === true,
-              )
-            : !screens.list().some((s) => s.id === input.screenId && isOwnerLease(s.lease)),
-        };
+        const released = screen
+          ? await screen.lease.releaseSafely(
+              input.reason ?? "handed_back",
+              input.clearCode === true,
+            )
+          : !screens.list().some((s) => s.id === input.screenId && isOwnerLease(s.lease));
+        // Read together, as for a take: the worker applies the answer before botd's event arrives.
+        const holder = screens.list().find((s) => s.id === input.screenId)?.lease ?? null;
+        return { released, holder, version: screens.leaseVersion };
       }),
       touch: os.leases.touch.handler(({ input }) => {
         const screen = screens.get(input.screenId);

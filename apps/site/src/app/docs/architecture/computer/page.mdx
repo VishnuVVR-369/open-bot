@@ -108,6 +108,8 @@ The worker reaches botd on port 7000 with `Authorization: Bearer <BOTD_TOKEN>` (
 The HTTP routes are `botdContract` (`packages/api/src/botd/contract.ts`), listed in [Internal APIs](/docs/reference/http-api#botd).
 botd serves it from `apps/botd/src/router.ts` and validates every request; the worker calls it through `ComputerClient` (`apps/worker/src/computer/client.ts`), which validates every answer and every event and skips an event that doesn't fit, with a warning.
 A route marked `wakesComputer` in the contract wakes the computer first and counts as activity in botd while it runs; status reads and the lifecycle's own calls never do.
+botd numbers its lease changes with a version (`LeaseVersion` in `packages/domain/src/computer/protocol.ts`): `boot` names its start and `seq` counts every change on any screen, so a screen started again never counts from zero.
+Lease events, the answers to a take-over and a hand-back, and health carry it, and the worker drops an event older than what its copy already includes ([Screens and takeover](/docs/flows/screens-and-takeover)).
 There are four websocket endpoints:
 
 | Path                 | Purpose                                                                                                        |
@@ -246,6 +248,7 @@ Vault secrets are typed with `xdotool type --file -`, reading from stdin rather 
     lease;
   }
   [];
+  leaseVersion?: { boot; seq }; // the last lease change the screens' leases include
   egress: {
     mode;
     agentOnline;

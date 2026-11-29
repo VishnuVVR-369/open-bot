@@ -1,5 +1,6 @@
 import { base, computer, id, ok } from "../base";
 import { screenOperationSchema, typeOnScreenSchema } from "@open-bot/domain";
+import { takeoverDismissedSchema } from "../../screens";
 import { z } from "zod";
 
 export const screensContract = {
@@ -58,5 +59,5 @@ export const takeoversContract = {
   dismiss: base
     .route({ method: "POST", path: "/internal/takeover/{takeoverId}/dismiss" })
     .input(z.object({ takeoverId: id }))
-    .output(ok),
+    .output(takeoverDismissedSchema),
 };

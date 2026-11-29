@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import type { CodeEntryResult, ScreenStatus } from "@open-bot/domain";
+import type { CodeEntryResult, LeaseVersion, ScreenStatus } from "@open-bot/domain";
 import type { CodeScreens } from "./code-screens";
 import type { LeaseChange } from "./lease";
 import { MAX_SLOTS, Screen, type ScreenDeps } from "./screens";
@@ -24,10 +25,14 @@ export interface ScreenManagerOptions {
  * time its teammate or you use it, and stops after a while unused; its browser profile stays on disk.
  */
 export class ScreenManager extends EventEmitter<{
-  lease: [string, LeaseChange];
+  lease: [string, LeaseChange, LeaseVersion];
   changed: [];
 }> {
   private readonly screens = new Map<string, Screen>();
+  /** Names this start of botd in lease versions. */
+  private readonly leaseBoot = randomUUID();
+  /** Counts lease changes on every screen, so a screen started again never counts from 0. */
+  private leaseSeq = 0;
   private readonly starting = new Map<string, Promise<Screen>>();
   private readonly startingWaiters = new Map<string, { count: number; abort: AbortController }>();
   private readonly maxRunning: number;
@@ -52,6 +57,11 @@ export class ScreenManager extends EventEmitter<{
     this.admissionMs = options.admissionMs ?? 120_000;
     this.idleMs = options.idleMs ?? 20 * 60_000;
     this.now = options.now ?? Date.now;
+  }
+
+  /** The last lease change on any screen: every lease read now includes it (`leaseVersionSchema`). */
+  get leaseVersion(): LeaseVersion {
+    return { boot: this.leaseBoot, seq: this.leaseSeq };
   }
 
   get(id: string): Screen | undefined {
@@ -241,8 +251,9 @@ export class ScreenManager extends EventEmitter<{
     this.screens.set(id, screen);
     this.deps.codeScreens?.attach(screen);
     screen.lease.on("change", (change) => {
+      this.leaseSeq++;
       this.touch(screen);
-      this.emit("lease", id, change);
+      this.emit("lease", id, change, this.leaseVersion);
       this.wake(id);
     });
     screen.downloads.onDone = () => this.wake(id);

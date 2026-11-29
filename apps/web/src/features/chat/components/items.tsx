@@ -17,7 +17,6 @@ import {
   type UserMessageItem,
   type WebSearchItem,
 } from "@open-bot/domain";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
   Bell,
@@ -48,8 +47,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { toast } from "sonner";
-import { TakeOverButton, useComputer } from "@/features/computer";
+import { DismissRequestButton, TakeOverButton, useComputer } from "@/features/computer";
 import {
   ApprovalIcon,
   ApprovalReview,
@@ -61,9 +59,6 @@ import {
 } from "@/features/approvals";
 import { CollapsibleText } from "./collapsible-text";
 import { MessageText } from "./message-text";
-import { Button } from "@/components/ui/button";
-import { attempt } from "@/lib/client/mutate";
-import { api, orpc } from "@/lib/client/rpc";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./markdown";
 
@@ -406,7 +401,6 @@ export function TakeoverRequestCard({
 }) {
   const { screen, online } = useComputer();
   const youHaveControl = screen(teammateId)?.activity === "you";
-  const queryClient = useQueryClient();
   if (item.resolution === "handed_back" || item.resolution === "dismissed") {
     return (
       <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -447,19 +441,7 @@ export function TakeoverRequestCard({
                 You can take over once the computer is back.
               </span>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={async () => {
-                const result = await attempt(
-                  api.takeovers.dismiss({ takeoverId: item.takeoverRequestId }),
-                );
-                if (!result.ok) toast.error(result.error);
-                await queryClient.invalidateQueries({ queryKey: orpc.app.state.key() });
-              }}
-            >
-              Dismiss
-            </Button>
+            <DismissRequestButton takeoverId={item.takeoverRequestId} />
           </>
         )}
       </div>

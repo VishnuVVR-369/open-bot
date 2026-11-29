@@ -60,8 +60,8 @@ export function createServer(deps: ServerDeps): {
       if (client.readyState === WebSocket.OPEN) client.send(message);
   };
 
-  screens.on("lease", (screenId, { holder, reason }) => {
-    broadcast({ type: "lease", screenId, holder, reason });
+  screens.on("lease", (screenId, { holder, reason }, version) => {
+    broadcast({ type: "lease", screenId, holder, reason, version });
     // Control connections only live while you hold the screen.
     if (!isOwnerLease(holder) || screens.get(screenId)?.lease.inputBlocked) {
       for (const bridge of controlBridges.get(screenId) ?? [])
@@ -122,6 +122,7 @@ export function createServer(deps: ServerDeps): {
                 type: "lease",
                 screenId: screen.id,
                 holder: screen.lease,
+                version: screens.leaseVersion,
               } satisfies ComputerEvent),
             );
           ws.send(

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { BotdError, createBotdClient, type BotdClient } from "@open-bot/api/botd";
+import { BOTD_SOCKETS, BotdError, createBotdClient, type BotdClient } from "@open-bot/api/botd";
 import type { ComputerHealth, PageCheckResult } from "@open-bot/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
 import type { EgressRouter } from "@open-bot/egress/router";
 import { ScreenLease } from "./lease";
 import { ComputeLifecycle } from "./lifecycle";
@@ -42,7 +43,7 @@ const CHECKED: PageCheckResult = {
   thumbnailDark: "",
 };
 
-function fakeScreen(id: string): Screen {
+function standInScreen(id: string): Screen {
   const lease = new ScreenLease();
   return {
     id,
@@ -62,11 +63,16 @@ async function start(
 ) {
   const running = new Map<string, Screen>();
   const log = vi.fn<(message: string) => void>();
-  const screens = Object.assign(new EventEmitter(), {
+  const version = { boot: "boot-1", seq: 0 };
+  // Not in the object below: `Object.assign` would read the getter once.
+  const emitter = Object.defineProperty(new EventEmitter(), "leaseVersion", {
+    get: () => ({ ...version }),
+  });
+  const screens = Object.assign(emitter, {
     get: (id: string) => running.get(id),
     list: () => [...running.values()].map((screen) => screen.status()),
     ensure: vi.fn(async (id: string) => {
-      const screen = running.get(id) ?? fakeScreen(id);
+      const screen = running.get(id) ?? standInScreen(id);
       running.set(id, screen);
       return screen;
     }),
@@ -96,7 +102,7 @@ async function start(
   cleanup.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const botd: BotdClient = createBotdClient({ url, token: TOKEN });
-  return { botd, url, screens, running, log };
+  return { botd, url, screens, running, log, version };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<BotdError> {
@@ -153,15 +159,75 @@ describe("botd contract", () => {
     expect(taken.holder).toMatchObject({ kind: "user" });
     expect(await botd.leases.touch({ screenId })).toMatchObject({ holder: { kind: "user" } });
     expect(await botd.computer.codeContext({ screenId })).toEqual({ site: "github.com" });
-    expect(await botd.leases.release({ screenId, reason: "user_idle" })).toEqual({
+    expect(await botd.leases.release({ screenId, reason: "user_idle" })).toMatchObject({
       released: true,
+      holder: null,
     });
     expect(await botd.leases.releaseRun({ runId: "run-1" })).toEqual({ released: false });
     expect(screens.releaseRun).toHaveBeenCalledWith("run-1");
     expect(await botd.screens.forget({ screenId })).toEqual({ ok: true });
     // A screen that isn't running holds nothing, so there is nothing to release.
-    expect(await botd.leases.release({ screenId })).toEqual({ released: true });
+    expect(await botd.leases.release({ screenId })).toMatchObject({ released: true, holder: null });
     expect(await botd.computer.codeContext({ screenId })).toEqual({ site: null });
+  });
+
+  it("numbers lease changes in its events, the snapshot on connecting, and the take's and hand-back's answers", async () => {
+    const { botd, url, screens, running, version } = await start();
+    const screenId = randomUUID();
+    await botd.screens.start({ screenId });
+    version.seq = 4;
+    const socket = new WebSocket(`${url.replace(/^http/, "ws")}${BOTD_SOCKETS.events}`, {
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    cleanup.push(async () => socket.terminate());
+    const events: unknown[] = [];
+    const health = new Promise<void>((resolve) =>
+      socket.on("message", (data) => {
+        const event = JSON.parse(data.toString()) as { type: string };
+        events.push(event);
+        if (event.type === "health") resolve();
+      }),
+    );
+    await health;
+    expect(events[0]).toEqual({
+      type: "lease",
+      screenId,
+      holder: null,
+      version: { boot: "boot-1", seq: 4 },
+    });
+
+    // The stand-in doesn't count changes itself: as the manager does, one change is one more.
+    running.get(screenId)!.lease.on("change", () => version.seq++);
+    const taken = await botd.leases.take({ screenId });
+    expect(taken.version).toEqual({ boot: "boot-1", seq: 5 });
+    // The hand-back's answer too, with who holds the screen after it, read in the same tick.
+    expect(await botd.leases.release({ screenId, reason: "handed_back" })).toEqual({
+      released: true,
+      holder: null,
+      version: { boot: "boot-1", seq: 6 },
+    });
+    expect(await botd.leases.release({ screenId: randomUUID(), reason: "handed_back" })).toEqual({
+      released: true,
+      holder: null,
+      version: { boot: "boot-1", seq: 6 },
+    });
+
+    const forwarded = new Promise<unknown>((resolve) =>
+      socket.once("message", (data) => resolve(JSON.parse(data.toString()))),
+    );
+    screens.emit(
+      "lease",
+      screenId,
+      { holder: null, previous: taken.holder, reason: "user_idle" },
+      { boot: "boot-1", seq: 7 },
+    );
+    expect(await forwarded).toEqual({
+      type: "lease",
+      screenId,
+      holder: null,
+      reason: "user_idle",
+      version: { boot: "boot-1", seq: 7 },
+    });
   });
 
   it("refuses to take a screen with 409 while a code is being typed there", async () => {
@@ -399,7 +465,7 @@ describe("botd contract", () => {
       previous: null,
     });
     // `reason` and `clearCode` were optional, and still are.
-    expect(await (await post("/lease/owner/release", { screenId })).json()).toEqual({
+    expect(await (await post("/lease/owner/release", { screenId })).json()).toMatchObject({
       released: true,
     });
     const refused = await post("/lifecycle/ensure", { owner: "worker" });

@@ -150,7 +150,7 @@ A path or input field is removed only once no deployed web app calls it.
 | `POST /internal/screens/:id/forget` ☀            | Stop a screen and delete its profile                      |
 | `POST /internal/screens/code` ☀                  | Type a one-time code; its errors never repeat the request |
 | `GET /internal/takeover/:id/code-context` ☀      | The screen and site a code for this takeover would go to  |
-| `POST /internal/takeover/:id/dismiss`            | Dismiss a teammate's request to take over                 |
+| `POST /internal/takeover/:id/dismiss`            | Dismiss a teammate's request; `dismissed: false` if taken |
 | `GET /internal/screen-operations/:id`, `/cancel` | How a code entry went, and cancelling one                 |
 
 ### Automations, tasks and skills
@@ -265,8 +265,8 @@ Routes marked ☀ work on the computer: the worker wakes the computer for them, 
 | `POST /screens/start` ☀         | Start a screen without using it                                                                              |
 | `POST /screens/forget` ☀        | Stop a screen and delete its profile                                                                         |
 | `POST /lease/run/release` ☀     | Release a run's lease when it ends                                                                           |
-| `POST /lease/owner/take` ☀      | Give you a screen's lease, preempting a run; `409` while a code is being typed                               |
-| `POST /lease/owner/release` ☀   | Release your lease (`handed_back`, `user_idle`, `user_disconnected`)                                         |
+| `POST /lease/owner/take` ☀      | Give you a screen's lease, preempting a run, with botd's lease version; `409` while a code is being typed    |
+| `POST /lease/owner/release` ☀   | Release your lease (`handed_back`, `user_idle`, `user_disconnected`), answering who holds it and the version |
 | `POST /lease/owner/touch` ☀     | Record your input                                                                                            |
 | `POST /pages/check` ☀           | `{ path }`: check a page in a headless browser; see [The checker](/docs/architecture/pages#the-checker)      |
 

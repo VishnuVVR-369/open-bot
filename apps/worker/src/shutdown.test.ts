@@ -173,6 +173,11 @@ describe("shutdown order", async () => {
     expect(at("model log announcer")).toBeLessThan(at("database"));
   });
 
+  it("finishes the checks of a released screen while the computer and the database are still there", () => {
+    for (const part of ["computer lifecycle", "computer", "database"])
+      expect(at("takeover checks"), part).toBeLessThan(at(part));
+  });
+
   it("pauses the computer before stopping the connections it pauses, and closes the database last", () => {
     for (const part of ["egress relay", "codex", "computer"])
       expect(at("computer lifecycle"), part).toBeLessThan(at(part));
