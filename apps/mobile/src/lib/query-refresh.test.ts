@@ -74,6 +74,7 @@ const queries = [
   [["run-memory", "a"], queryKeys.runMemory("a")],
   [["lessons", "a"], queryKeys.lessons("a")],
   [["proposal", "a"], queryKeys.proposal("a")],
+  [["teammate-profile", "a"], queryKeys.teammateProfile("a")],
   [["vault"], queryKeys.vault],
   [["spending", "a"], queryKeys.spending("a")],
   [["spending", "b"], queryKeys.spending("b")],
@@ -142,6 +143,8 @@ describe("shared event refresh migration", () => {
                                 ["chat", "a"],
                                 ["chat", "b"],
                                 ["proposal", "a"],
+                                // The profile you edit follows changes made elsewhere.
+                                ["teammate-profile", "a"],
                               ]
                             : [];
       expect(added).toEqual(expected.map((key) => JSON.stringify(key)));

@@ -101,6 +101,8 @@ Pass the id of a repeating schedule that is on (`select id, title from schedules
 It finds rows by id, since titles repeat, and checks that the newest run in the history is the one it just started.
 `maestro/memory.yaml` adds a shared memory, finds it by searching, edits it, restores its first revision from History and forgets it, then dismisses a teammate's suggested instructions from Home.
 Ask a teammate to suggest a change to its own instructions first, so Home lists it; run it with `maestro test maestro/memory.yaml`.
+`maestro/teammates.yaml` changes a teammate's job and discards it, changes it and saves, gives the job back, then duplicates the teammate as "Maestro copy" and archives the copy, so the team ends as it started.
+Pass the teammate's id (`select id, name from teammates where archived_at is null;` finds it): `maestro test -e TEAMMATE_ID=<id> maestro/teammates.yaml`.
 `maestro/vault.yaml` opens the vault past the fingerprint prompt with the phone's PIN, adds a made-up login, edits it, deletes it, and gives a teammate a budget and takes it away again.
 Pass a teammate with no budget, and the PIN if it isn't the emulator's 1111: `maestro test -e TEAMMATE=<name> -e PIN=<pin> maestro/vault.yaml`.
 The vault's screens block screenshots, so Maestro's of them come out black unless Metro runs with `EXPO_PUBLIC_ALLOW_SCREEN_CAPTURE=1`.

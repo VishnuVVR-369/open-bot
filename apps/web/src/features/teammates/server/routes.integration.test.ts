@@ -237,4 +237,139 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       answers.clear();
     }
   });
+
+  it("sends only the profile fields given, checking only those", async () => {
+    const path = `/internal/teammates/${ids.teammate}`;
+    answers.set(path, {
+      status: 200,
+      body: { teammateId: ids.teammate, revision: "next", workspaceSynced: true },
+    });
+    try {
+      await api.teammates.update({
+        teammateId: ids.teammate,
+        profile: { role: "Editor" },
+        revision: "r1",
+      });
+      expect(workerBodies.findLast((body) => body.path === path)?.body).toEqual({
+        changes: { role: "Editor" },
+        expected_revision: "r1",
+      });
+      // Nothing to change, or a field against the rules, never reaches the worker.
+      const sent = workerBodies.length;
+      for (const profile of [{}, { emoji: "🦊🐙" }, { color: "teal" }])
+        await expect(
+          api.teammates.update({ teammateId: ids.teammate, profile, revision: "r1" }),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(workerBodies).toHaveLength(sent);
+    } finally {
+      answers.clear();
+    }
+  });
+
+  it("duplicates under the client's copy id, and says an id taken is a conflict", async () => {
+    const path = `/internal/teammates/${ids.teammate}/duplicate`;
+    const copyId = randomUUID();
+    answers.set(path, {
+      status: 200,
+      body: { teammateId: copyId, chatId: randomUUID(), memoryCopied: false },
+    });
+    try {
+      const ask = { teammateId: ids.teammate, name: "Scout 2", copyMemory: true, copyId };
+      expect(await api.teammates.duplicate(ask)).toMatchObject({
+        teammateId: copyId,
+        memoryCopied: false,
+      });
+      expect(workerBodies.findLast((body) => body.path === path)?.body).toEqual({
+        name: "Scout 2",
+        copyMemory: true,
+        copyId,
+      });
+      // A client from before copy ids still duplicates.
+      await api.teammates.duplicate({
+        teammateId: ids.teammate,
+        name: "Scout 3",
+        copyMemory: false,
+      });
+      expect(workerBodies.findLast((body) => body.path === path)?.body).toEqual({
+        name: "Scout 3",
+        copyMemory: false,
+      });
+      const message = "That id is already another teammate's. Duplicate again with a new one.";
+      answers.set(path, { status: 409, body: { error: message } });
+      await expect(api.teammates.duplicate(ask)).rejects.toMatchObject({
+        code: "CONFLICT",
+        status: 409,
+        message,
+      });
+    } finally {
+      answers.clear();
+    }
+  });
+
+  it("reads a teammate's profile to edit, with a revision only the profile changes", async () => {
+    const s = await import("@open-bot/db");
+    const db = database.db;
+    const [row] = await db.select().from(s.teammates).where(eq(s.teammates.id, ids.teammate));
+    const read = await api.teammates.profile({ teammateId: ids.teammate });
+    expect(read).toEqual({
+      teammateId: ids.teammate,
+      profile: {
+        name: row!.name,
+        role: row!.role,
+        instructions: row!.instructions,
+        color: row!.color,
+        emoji: row!.emoji,
+        autonomy: row!.autonomy,
+      },
+      revision: s.teammateRevision(row!),
+    });
+    try {
+      // Its budget, the lead and a lesson change the row, not what you edit.
+      await db
+        .update(s.teammates)
+        .set({ monthlyBudgetCents: 5000, isLead: !row!.isLead, lessonsChangedAt: new Date() })
+        .where(eq(s.teammates.id, ids.teammate));
+      expect((await api.teammates.profile({ teammateId: ids.teammate })).revision).toBe(
+        read.revision,
+      );
+      await db
+        .update(s.teammates)
+        .set({ instructions: `${row!.instructions}\nCite sources.` })
+        .where(eq(s.teammates.id, ids.teammate));
+      const changed = await api.teammates.profile({ teammateId: ids.teammate });
+      expect(changed.revision).not.toBe(read.revision);
+      expect(changed.profile.instructions).toBe(`${row!.instructions}\nCite sources.`);
+
+      // A save sends the whole profile and that revision to the worker, which checks it.
+      const path = `/internal/teammates/${ids.teammate}`;
+      answers.set(path, {
+        status: 200,
+        body: { teammateId: ids.teammate, revision: "next", workspaceSynced: true },
+      });
+      await api.teammates.update({
+        teammateId: ids.teammate,
+        profile: { ...changed.profile, role: "Editor" },
+        revision: changed.revision,
+      });
+      expect(workerBodies.findLast((body) => body.path === path)?.body).toEqual({
+        changes: { ...changed.profile, role: "Editor" },
+        expected_revision: changed.revision,
+      });
+
+      // Archived, or never there: not found.
+      await db
+        .update(s.teammates)
+        .set({ archivedAt: new Date() })
+        .where(eq(s.teammates.id, ids.teammate));
+      for (const teammateId of [ids.teammate, randomUUID()])
+        await expect(api.teammates.profile({ teammateId })).rejects.toMatchObject({
+          code: "NOT_FOUND",
+          message: "That teammate no longer exists or is archived.",
+        });
+    } finally {
+      answers.clear();
+      const { id: _id, createdAt: _created, updatedAt: _updated, ...rest } = row!;
+      await db.update(s.teammates).set(rest).where(eq(s.teammates.id, ids.teammate));
+    }
+  });
 });

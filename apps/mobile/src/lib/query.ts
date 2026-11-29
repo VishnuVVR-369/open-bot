@@ -73,6 +73,8 @@ export const queryKeys = {
   runMemory: (runId: string) => ["memory", "forRun", runId] as const,
   lessons: (teammateId: string) => ["teammates", "lessons", teammateId] as const,
   proposal: (teammateId: string) => ["proposals", "pending", teammateId] as const,
+  // The "teammates" event, sent for every change to a teammate's profile, refreshes it.
+  teammateProfile: (teammateId: string) => ["teammates", "profile", teammateId] as const,
   // The "vault" event refreshes the list; "purchases" (a purchase, or a budget saved) every
   // teammate's spending. Leaving the vault forgets both (`forgetVault` in the vault feature).
   allVault: ["vault"] as const,
