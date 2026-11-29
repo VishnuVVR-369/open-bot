@@ -8,6 +8,7 @@ import {
   CalendarClock,
   FileText,
   House,
+  KeySquare,
   ListTodo,
   MessageSquare,
   MessagesSquare,
@@ -76,6 +77,12 @@ const PAGES: AppPlace[] = [
     href: "/memory",
     icon: Brain,
     keywords: "remember facts preferences lessons suggestions forget history",
+  },
+  {
+    title: "Vault",
+    href: "/vault",
+    icon: KeySquare,
+    keywords: "logins passwords cards payment budget spending purchases",
   },
   {
     title: "Settings",

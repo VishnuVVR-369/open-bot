@@ -47,6 +47,7 @@ import { HeaderButton } from "@/features/home/components/header-actions";
 import { InstructionsProposalSection } from "@/features/teammates/components/instructions-proposal";
 import { TeammateManage } from "@/features/teammates/components/teammate-manage";
 import { useArchiving } from "@/features/teammates/archiving";
+import { TeammateSpending } from "@/features/vault/components/teammate-spending";
 import { ago, lastActive } from "@/lib/time";
 import { useSafeBottom } from "@/lib/use-safe-bottom";
 import { radius, space, useColors } from "@/theme";
@@ -407,6 +408,8 @@ export default function TeammateScreen() {
         </Section>
 
         <TeammateMemory teammateId={teammate.id} name={teammate.name} />
+
+        <TeammateSpending teammateId={teammate.id} name={teammate.name} />
 
         {theirs.length > 0 && (
           <Section title="Conversations">

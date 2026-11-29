@@ -341,7 +341,7 @@ function TeammateEditor({ view, gone: archived }: { view: TeammateProfileView; g
           />
         </Field>
         <Text variant="small" muted style={styles.inset}>
-          {`${name} uses the new profile from the next message. Skills, spending and importing teammates are in open-bot on a computer.`}
+          {`${name} uses the new profile from the next message. Budgets are in the vault; skills and importing teammates are in open-bot on a computer.`}
         </Text>
       </ScrollView>
 

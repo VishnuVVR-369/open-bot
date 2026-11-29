@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { TeammateAvatar } from "@/components/teammate-avatar";
-import { COMPOSER_INPUT_ID } from "@/features/chat";
+import { focusComposer } from "@/features/chat";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,8 +30,8 @@ export function NewGroupDialog({ teammates }: { teammates: TeammateSummary[] }) 
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
-  // Set when the dialog closes because the group was made, and the app moves to its chat.
-  const created = useRef(false);
+  // The group's chat, when the dialog closes because it was made and the app moves to it.
+  const created = useRef<string | null>(null);
 
   const full = selected.length >= MAX_GROUP_TEAMMATES;
 
@@ -52,7 +52,7 @@ export function NewGroupDialog({ teammates }: { teammates: TeammateSummary[] }) 
         toast.error(result.error);
         return;
       }
-      created.current = true;
+      created.current = result.data.chatId;
       setOpen(false);
       setTitle("");
       setSelected([]);
@@ -65,7 +65,7 @@ export function NewGroupDialog({ teammates }: { teammates: TeammateSummary[] }) 
       open={open}
       onOpenChange={(next) => {
         // A group made after the dialog was already closed mustn't change the next close.
-        if (next) created.current = false;
+        if (next) created.current = null;
         setOpen(next);
       }}
     >
@@ -77,14 +77,15 @@ export function NewGroupDialog({ teammates }: { teammates: TeammateSummary[] }) 
       <DialogContent
         className="sm:max-w-md"
         onCloseAutoFocus={(event) => {
-          // The new chat is open by now (it renders with the close), so focus goes to its message
-          // box rather than back to the sidebar's button, which would close the @mention menu of
-          // anything typed there meanwhile. Focus you already moved stays where it is.
-          if (!created.current) return;
-          created.current = false;
+          // Focus goes to the new chat's message box rather than back to the sidebar's button,
+          // which would close the @mention menu of anything typed there meanwhile. The chat may
+          // not be on screen yet (the one being left can be), so its box takes the focus as it
+          // appears. Focus you already moved stays where it is.
+          const chatId = created.current;
+          if (!chatId) return;
+          created.current = null;
           event.preventDefault();
-          if (document.activeElement === document.body)
-            document.getElementById(COMPOSER_INPUT_ID)?.focus();
+          if (document.activeElement === document.body) focusComposer(chatId);
         }}
       >
         <DialogHeader>

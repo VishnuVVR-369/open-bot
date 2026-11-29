@@ -61,6 +61,18 @@ export function isUnauthorized(error: unknown): boolean {
 }
 
 /**
+ * What the server answered to a failed call, its HTTP status and error code, or neither when no
+ * answer came.
+ */
+export function callAnswer(error: unknown): { status?: number; code?: string } {
+  const call = callError(error);
+  return {
+    ...(typeof call?.status === "number" ? { status: call.status } : {}),
+    ...(typeof call?.code === "string" ? { code: call.code } : {}),
+  };
+}
+
+/**
  * Whether trying again could work: the connection dropped or the server failed. A request the
  * server turned down (signed out, gone, not allowed) fails the same way every time.
  */
