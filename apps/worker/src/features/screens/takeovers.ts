@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   teammates,
   screenTakeovers,
@@ -10,7 +10,7 @@ import {
 import {
   isOwnerLease,
   isRunActive,
-  leaseVersionKnown,
+  leaseVersionBefore,
   type ComputerHealth,
   type LeaseHolder,
   type LeaseVersion,
@@ -30,59 +30,19 @@ import {
   handBackEndedOperations,
   operationNeedsOwner,
 } from "./screen-operations";
+import {
+  continuationId,
+  groupNote,
+  groupReason,
+  ownerHolds,
+  returnNote,
+  type TakeoverRow,
+} from "./takeover-returns";
 
 const REQUEST_WAIT_MS = 10 * 60_000;
 
-/** One continuation per interrupted run within the same return, even with several requests. */
-function continuationId(returnId: string, runId: string): string {
-  const bytes = createHash("sha256").update(`${returnId}:${runId}`).digest().subarray(0, 16);
-  bytes[6] = (bytes[6]! & 15) | 80;
-  bytes[8] = (bytes[8]! & 63) | 128;
-  const hex = bytes.toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 export type TakeoverWaitResult =
   { status: "handed_back"; note: string | null } | { status: "dismissed" } | { status: "pending" };
-
-const AUTO_NOTES: Record<Exclude<TakeoverEndReason, "handed_back">, string> = {
-  user_idle: "Control came back automatically after 10 minutes without input from the user.",
-  user_disconnected: "Control came back automatically because the user's screen view disconnected.",
-};
-
-/**
- * What the teammate hears about how its screen came back. A note you saved with a hand-back botd
- * refused (a computer on another version answers 404) stays yours when control then comes back on
- * its own, so it is delivered with the reason.
- */
-function returnNote(note: string | null, reason: TakeoverEndReason): string | null {
-  if (reason === "handed_back") return note;
-  if (!note) return AUTO_NOTES[reason];
-  return `${AUTO_NOTES[reason]} Before that, they tried to hand it back with this note: ${note}`;
-}
-
-type TakeoverRow = typeof screenTakeovers.$inferSelect;
-
-/** Oldest first, so the same takeovers are read in the same order every time. */
-function byCreation(a: TakeoverRow, b: TakeoverRow): number {
-  return a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
-}
-
-/**
- * The note of takeovers that share a screen and come back together. A hand-back saves its note on
- * every active takeover of the screen, so the note belongs to all of them: one without a note is a
- * request that joined after it was saved, and must not hide it. Each save writes every active row,
- * so the newest row with a note holds the newest save; that one wins if notes ever differ, since
- * the owner replaced the older one.
- */
-function groupNote(rows: TakeoverRow[]): string | null {
-  return rows.toSorted(byCreation).findLast((row) => row.note)?.note ?? null;
-}
-
-/** Whether you hold the screen, as botd says in `health`. */
-function ownerHolds(health: ComputerHealth, screenId: string): boolean {
-  return isOwnerLease(health.screens.find((s) => s.id === screenId)?.lease ?? null);
-}
 
 /**
  * botd said you let a screen go, and nothing has settled its takeovers since: the reason botd gave
@@ -97,13 +57,6 @@ interface Release {
 export interface TakeoverOptions {
   /** How long the check after botd says you let a screen go waits for an action in flight there. */
   releaseCheckWaitMs?: number;
-}
-
-/** Why takeovers ended together came back: one update ends them all with the same reason. */
-function groupReason(rows: TakeoverRow[]): TakeoverEndReason {
-  return (
-    rows.find((row) => row.endReason && row.endReason !== "handed_back")?.endReason ?? "handed_back"
-  );
 }
 
 /**
@@ -221,6 +174,8 @@ export class TakeoverService {
    * reason, so the teammate hears control came back, and this take-over starts a new one instead of
    * joining them. Not when you still held the screen as botd took it for you: the release was older
    * than a take-over since. Nor when botd made the release after this take-over: that is the check's.
+   * A release from another start of botd than the take-over's is before it, or botd restarted since:
+   * either way the takeovers it ended are over.
    */
   private async finishReleasedBefore(
     screenId: string,
@@ -229,7 +184,7 @@ export class TakeoverService {
   ): Promise<void> {
     const release = this.released.get(screenId);
     if (!release || isOwnerLease(previous)) return;
-    if (release.version && version && !leaseVersionKnown(release.version, version)) return;
+    if (release.version && version && leaseVersionBefore(version, release.version)) return;
     await this.finishActive(screenId, release);
   }
 
@@ -504,7 +459,18 @@ export class TakeoverService {
           await withScreenLock(this.ctx, screenId, async () => {
             // Noted before botd is asked, so botd's answer includes it.
             const release = this.released.get(screenId);
-            if (!ownerHolds(await this.ctx.computer.fetchHealth({ fresh: true }), screenId)) {
+            let health: ComputerHealth;
+            try {
+              health = await this.ctx.computer.fetchHealth({ fresh: true });
+            } catch (error) {
+              // The next check asks again; the other screens and the returns don't wait for it.
+              this.ctx.log.warn("could not ask the computer who holds a screen", {
+                screenId,
+                error: errorMessage(error),
+              });
+              return;
+            }
+            if (!ownerHolds(health, screenId)) {
               // With the reason botd gave, when the check of its release couldn't run.
               await this.finishActive(screenId, release ?? {});
               return;
@@ -546,9 +512,16 @@ export class TakeoverService {
           if (!(error instanceof ScreenBusy)) throw error;
         }
       }
-      const health = await this.ctx.computer.fetchHealth();
-      await this.adoptHeldScreens(health);
-      await this.notifyPausedScreens(health);
+      let health: ComputerHealth | null = null;
+      try {
+        health = await this.ctx.computer.fetchHealth();
+      } catch (error) {
+        this.ctx.log.warn("could not read the computer's screens", { error: errorMessage(error) });
+      }
+      if (health) {
+        await this.adoptHeldScreens(health);
+        await this.notifyPausedScreens(health);
+      }
     }
     // Once a takeover ended, its screen passed the safety check on the way back.
     await handBackEndedOperations(this.ctx.db);

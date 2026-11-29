@@ -323,6 +323,15 @@ describe("ComputerClient", () => {
       expect(computer.lease(SCREEN)).toBeNull();
       expect(ofScreen()).toEqual([[SCREEN, null, owner, "run_idle", version(7)]]);
     });
+
+    it("forgets your lease on a screen botd stopped while you held it", async () => {
+      const { computer, send, applied, ofScreen } = await tookOver();
+      // Archiving the teammate stops its screen, which isn't a lease change: health is still at 5.
+      send({ type: "health", health: { ...HEALTH, screens: [], leaseVersion: version(5) } });
+      await applied();
+      expect(computer.lease(SCREEN)).toBeNull();
+      expect(ofScreen()).toEqual([[SCREEN, null, owner, "run_idle", version(5)]]);
+    });
   });
 
   it("never reads a run's lease from a computer on the old names as free or as another holder", async () => {

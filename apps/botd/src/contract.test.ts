@@ -43,7 +43,7 @@ const CHECKED: PageCheckResult = {
   thumbnailDark: "",
 };
 
-function fakeScreen(id: string): Screen {
+function standInScreen(id: string): Screen {
   const lease = new ScreenLease();
   return {
     id,
@@ -72,7 +72,7 @@ async function start(
     get: (id: string) => running.get(id),
     list: () => [...running.values()].map((screen) => screen.status()),
     ensure: vi.fn(async (id: string) => {
-      const screen = running.get(id) ?? fakeScreen(id);
+      const screen = running.get(id) ?? standInScreen(id);
       running.set(id, screen);
       return screen;
     }),
@@ -196,7 +196,7 @@ describe("botd contract", () => {
       version: { boot: "boot-1", seq: 4 },
     });
 
-    // The fake doesn't count changes itself: as the manager does, one change is one more.
+    // The stand-in doesn't count changes itself: as the manager does, one change is one more.
     running.get(screenId)!.lease.on("change", () => version.seq++);
     const taken = await botd.leases.take({ screenId });
     expect(taken.version).toEqual({ boot: "boot-1", seq: 5 });

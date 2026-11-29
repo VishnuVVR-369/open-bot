@@ -14,6 +14,7 @@ import {
   type LeaseHolder,
   type LeaseReleaseReason,
   type LeaseVersion,
+  leaseVersionBefore,
   leaseVersionKnown,
   type PageCheckError,
   type PageCheckResult,
@@ -150,10 +151,12 @@ export class ComputerClient extends EventEmitter<{
         this.setLease(event.screenId, event.holder, event.reason ?? "acquired", event.version);
       } else if (event.type === "health") {
         const version = event.health.leaseVersion;
-        // A screen that stopped holds nothing.
+        // A screen that stopped holds nothing. Stopping one isn't a lease change, so health at the
+        // version this copy knows already means it stopped since; only an older snapshot doesn't.
         const running = new Set(event.health.screens.map((screen) => screen.id));
         for (const screenId of [...this.leases.keys()])
-          if (!running.has(screenId)) this.setLease(screenId, null, "run_idle", version);
+          if (!running.has(screenId))
+            this.setLease(screenId, null, "run_idle", version, { stopped: true });
         const health = this.withNewerLeases(event.health);
         const changed = JSON.stringify(this.lastHealth) !== JSON.stringify(health);
         this.lastHealth = health;
@@ -268,15 +271,23 @@ export class ComputerClient extends EventEmitter<{
     };
   }
 
-  /** Applies a lease change, unless `version` says this copy already includes it or newer. */
+  /**
+   * Applies a lease change, unless `version` says this copy already includes it or newer. `stopped`:
+   * the screen stopped, which botd doesn't number, so only a version older than the copy's is stale.
+   */
   private setLease(
     screenId: string,
     holder: LeaseHolder,
     reason: LeaseChangeReason,
     version?: LeaseVersion,
+    { stopped = false } = {},
   ) {
     if (version) {
-      if (leaseVersionKnown(version, this.leaseVersions.get(screenId))) return;
+      const known = this.leaseVersions.get(screenId);
+      const stale = stopped
+        ? known !== undefined && leaseVersionBefore(version, known)
+        : leaseVersionKnown(version, known);
+      if (stale) return;
       this.leaseVersions.set(screenId, version);
     }
     const previous = this.lease(screenId);

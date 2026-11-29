@@ -194,6 +194,14 @@ export function leaseVersionKnown(version: LeaseVersion, known: LeaseVersion | u
   return known !== undefined && version.boot === known.boot && version.seq <= known.seq;
 }
 
+/**
+ * Whether botd made the lease change at `version` before the one at `than`: the same start of botd,
+ * and earlier. Changes from different starts aren't ordered by their numbers, so this says no.
+ */
+export function leaseVersionBefore(version: LeaseVersion, than: LeaseVersion): boolean {
+  return version.boot === than.boot && version.seq < than.seq;
+}
+
 export const computerHealthSchema = z.object({
   ok: z.boolean(),
   bootedAt: z.string(),

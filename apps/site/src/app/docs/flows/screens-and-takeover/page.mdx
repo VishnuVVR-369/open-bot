@@ -127,6 +127,7 @@ It sends the version with each `lease` event, with the snapshot on connecting, w
 The worker's copy of who holds each screen keeps the newest version it has seen of each, and drops an event, or a screen's lease in a health snapshot, that is no newer.
 So the late "you let go" never shows the screen free while you hold it, and never ends your new takeover.
 A change from another start of botd is always news.
+A screen stopping (its teammate archived, or a helper's task done) is no lease change and gets no number, so a health snapshot that leaves the screen out frees it unless the snapshot is older than the copy.
 The worker applies those two answers to its copy right away, so the page shows the screen yours, or free, without waiting for the event.
 Without that, a hand-back whose event came late left the copy saying you still held the screen: the page, reading it again after the hand-back, showed your controls again and opened a control connection botd refused.
 A botd from before the numbering answers a hand-back without a version, and the worker leaves that change to its event.
@@ -136,10 +137,11 @@ When botd says you let go of a screen without a hand-back in flight, the worker 
 It ends the takeovers only if you still don't hold the screen, with botd's reason.
 
 - If botd can't be asked (it doesn't answer, or the computer disconnected meanwhile), the worker warns and ends them on botd's word, with its reason: a late event is only possible while botd answers.
+- If botd doesn't answer the 30-second check about one screen, the check warns and goes on with the others and the deliveries, and asks again next time.
 - If the screen is still busy after the wait (a code typing there), the release stays noted, and the worker's 30-second check, which also asks botd itself, ends them with botd's reason.
   A worker restart loses the note, and the check then ends them without it.
 - If you take over again before the check's turn (the take-over was already waiting for the screen, or you pressed it a moment after the release), the take-over ends those takeovers first, with botd's reason, and starts a new one, so the teammate hears that control came back.
-  It doesn't when botd still held the screen for you as it took it over again, or when botd's version says the release came after the take-over: those are the check's.
+  It doesn't when botd still held the screen for you as it took it over again, or when botd's version says the release came after the take-over in the same start of botd: those are the check's.
 - If you hand back before the check's turn, botd has nothing left to release, and the teammate hears why control came back, with your note.
 - At shutdown the worker starts no new check and waits for the ones running; a release it didn't check is ended by the next start's 30-second check, since botd no longer holds the screen for you.
 
