@@ -6,7 +6,7 @@ import { rpcEnabled, rpcHarness, failure } from "../../testing/rpc";
 
 describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   const h = rpcHarness();
-  const { db, files, uploads, worker, newTeammate, racedWhileLocked } = h;
+  const { db, files, lockedFolders, uploads, worker, newTeammate, racedWhileLocked } = h;
 
   /** A finished upload, as the phone makes one before adding it to a folder. */
   async function uploaded(name: string, text: string) {
@@ -151,5 +151,38 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     ]);
     const texts = added.map((entry) => Buffer.from(files.get(entry.path)!, "base64").toString());
     expect(texts.sort()).toEqual(["first", "second"]);
+  });
+
+  it("files: says so when the computer's own permissions refuse a change, and a gone file is deleted", async () => {
+    const locked = "/home/bot/shared/locked";
+    files.set(`${locked}/inner.txt`, "aGk=");
+    lockedFolders.add(locked);
+    try {
+      expect(await failure(worker.files.remove({ path: `${locked}/inner.txt` }))).toEqual({
+        status: 403,
+        message: "The computer doesn't allow deleting that.",
+      });
+      expect(
+        await failure(worker.files.put({ dir: locked, name: "new.txt", dataBase64: "aGk=" })),
+      ).toEqual({
+        status: 403,
+        message: "The computer doesn't allow adding files to that folder.",
+      });
+      const uploadId = await uploaded("refused.txt", "refused");
+      expect(await failure(worker.files.add({ uploadId, dir: locked }))).toEqual({
+        status: 403,
+        message: "The computer doesn't allow adding files to that folder.",
+      });
+      // Refused, not copied: once the folder allows it, the same upload goes in.
+      lockedFolders.delete(locked);
+      expect(await worker.files.add({ uploadId, dir: locked })).toEqual({
+        path: `${locked}/refused.txt`,
+      });
+    } finally {
+      lockedFolders.delete(locked);
+    }
+    // Deleting what's already gone, like a retry after a lost answer, is done rather than failed.
+    await worker.files.remove({ path: `${locked}/inner.txt` });
+    expect(await worker.files.remove({ path: `${locked}/inner.txt` })).toEqual({ ok: true });
   });
 });

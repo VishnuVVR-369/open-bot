@@ -4,7 +4,7 @@ import { isNull } from "drizzle-orm";
 import type { Context } from "../../context";
 import { sanitizeFileName, type UploadService } from "../uploads";
 import { WorkerError } from "../../core/errors";
-import { isMissingPath } from "../../codex/files";
+import { isMissingPath, isPermissionDenied } from "../../codex/files";
 
 export class FileError extends WorkerError {}
 
@@ -36,6 +36,21 @@ export function freeFileName(name: string, taken: ReadonlySet<string>): string {
   let fileName = name;
   for (let i = 2; taken.has(fileName); i += 1) fileName = `${stem} (${i})${ext}`;
   return fileName;
+}
+
+const CANT_DELETE = "The computer doesn't allow deleting that.";
+const CANT_ADD = "The computer doesn't allow adding files to that folder.";
+const CANT_CHANGE = "The computer doesn't allow changing that file.";
+
+/**
+ * Turns the computer refusing a change by its own permissions into a refusal that says so, for
+ * the owner to read; any other failure passes through as it was.
+ */
+function refused(message: string) {
+  return (error: unknown): never => {
+    if (isPermissionDenied(error)) throw new FileError(403, message);
+    throw error;
+  };
 }
 
 /** The owner's view of the computer's files, through Codex's file system API. */
@@ -94,7 +109,7 @@ export class FileService {
   async write(file: string, dataBase64: string): Promise<void> {
     const path = safePath(file);
     const client = await this.ctx.codex.ready();
-    await client.request("fs/writeFile", { path, dataBase64 });
+    await client.request("fs/writeFile", { path, dataBase64 }).catch(refused(CANT_CHANGE));
   }
 
   /** Add a file to a folder under a name that isn't taken; returns where it went. */
@@ -108,7 +123,7 @@ export class FileService {
       await lockUntilCommit(tx, LOCKS.folder(dir));
       const path = await this.freePath(dir, name, active);
       const client = await this.ctx.codex.ready();
-      await client.request("fs/writeFile", { path, dataBase64 });
+      await client.request("fs/writeFile", { path, dataBase64 }).catch(refused(CANT_ADD));
       return path;
     });
   }
@@ -125,7 +140,9 @@ export class FileService {
     return this.uploads.copyTo(uploadId, dir, async (upload) => {
       const path = await this.freePath(dir, upload.name, active);
       const client = await this.ctx.codex.ready();
-      await client.request("fs/copy", { sourcePath: upload.path, destinationPath: path });
+      await client
+        .request("fs/copy", { sourcePath: upload.path, destinationPath: path })
+        .catch(refused(CANT_ADD));
       return path;
     });
   }
@@ -145,7 +162,9 @@ export class FileService {
         if (!isMissingPath(error)) throw error;
         if (!standingFolder(dir, active))
           throw new FileError(404, "That folder isn't there anymore.");
-        await client.request("fs/createDirectory", { path: dir, recursive: true });
+        await client
+          .request("fs/createDirectory", { path: dir, recursive: true })
+          .catch(refused(CANT_ADD));
         return [];
       },
     );
@@ -167,6 +186,10 @@ export class FileService {
     const problem = undeletablePath(path, await this.activeSlugs());
     if (problem) throw new FileError(403, problem);
     const client = await this.ctx.codex.ready();
-    await client.request("fs/remove", { path, recursive: true });
+    await client.request("fs/remove", { path, recursive: true }).catch((error: unknown) => {
+      // Already gone (a retry after a lost answer, or a teammate deleted it): what was asked is done.
+      if (isMissingPath(error)) return;
+      refused(CANT_DELETE)(error);
+    });
   }
 }

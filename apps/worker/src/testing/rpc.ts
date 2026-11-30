@@ -60,11 +60,19 @@ export function rpcHarness() {
     COMPUTER_PATHS.shared,
     COMPUTER_PATHS.downloads,
   ]);
+  // Folders the computer's own permissions keep the worker out of (made by root, say).
+  const lockedFolders = new Set<string>();
+  const locked = (path: string | undefined) =>
+    path !== undefined &&
+    [...lockedFolders].some((folder) => path === folder || path.startsWith(`${folder}/`));
+  const CHANGES = new Set(["fs/createDirectory", "fs/writeFile", "fs/remove", "fs/copy"]);
   const codexRequest = vi.fn(
     async (
       method: string,
       params: { path: string; dataBase64?: string; sourcePath?: string; destinationPath?: string },
     ) => {
+      if (CHANGES.has(method) && locked(params.destinationPath ?? params.path))
+        throw new RpcError(-32603, "Permission denied (os error 13)");
       if (method === "fs/createDirectory") folders.add(params.path);
       // As Codex 0.162.1 answers: a folder is there when it was made or a file is inside it.
       if (method === "fs/readDirectory") {
@@ -82,7 +90,13 @@ export function rpcHarness() {
       if (method === "fs/getMetadata") return { modifiedAtMs: Date.UTC(2026, 10, 8) };
       if (method === "fs/readFile") return { dataBase64: files.get(params.path) };
       if (method === "fs/writeFile") files.set(params.path, params.dataBase64!);
-      if (method === "fs/remove") files.delete(params.path);
+      if (method === "fs/remove") {
+        const inside = [...files.keys()].filter((path) => path.startsWith(`${params.path}/`));
+        if (!files.has(params.path) && !folders.has(params.path) && inside.length === 0)
+          throw new RpcError(-32603, "No such file or directory (os error 2)");
+        for (const path of [params.path, ...inside]) files.delete(path);
+        folders.delete(params.path);
+      }
       if (method === "fs/copy") {
         const data = files.get(params.sourcePath!);
         if (data === undefined)
@@ -296,6 +310,7 @@ export function rpcHarness() {
     pool,
     db,
     files,
+    lockedFolders,
     uploads,
     codexRequest,
     codexStatus,
