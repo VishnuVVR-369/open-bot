@@ -90,6 +90,12 @@ The API answers a GET only for a procedure whose route says GET, and none does, 
 It reads no further than the limit, answers `{ path }`, and gives a taken name a number, so the browser sends it once rather than retrying.
 Deleting a file is the `files.remove` procedure.
 
+The phone puts a file into a folder in two steps, so a flaky connection never leaves a half file or a second copy.
+It uploads the bytes as an attachment (`PUT /api/uploads/:uploadId`, below), then calls `files.add` with the upload's id and the folder.
+The worker copies the upload into the folder under a free name and records the path on the upload (`uploads.copied_to`), so a repeat answers that path again.
+Both ways hold the folder's advisory lock (`LOCKS.folder` in `packages/db/src/locks.ts`) while they pick a free name, so two files with one name never land on the same one.
+A copied upload is cleaned up an hour later.
+
 `PUT /api/uploads/:uploadId` accepts raw attachment bytes with the owner's session.
 The browser and the phone upload the same way, with `uploadWithRetries` in `packages/api/src/uploads.ts`: one id for every attempt, and before sending again it asks `uploads.status` whether the last attempt arrived.
 The metadata headers are `UPLOAD_HEADERS` in the same file; see [Saving the message](/docs/flows/chat-turn#saving-the-message) for attachment acceptance and cleanup.
@@ -191,12 +197,13 @@ The task routes:
 
 ### Files
 
-| Route                                                | Purpose                                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /internal/files/list`, `/internal/files/read` ☀ | Browse and read files under `/home/bot`; a folder that isn't there yet lists as empty |
-| `POST /internal/files/write`, `/put`, `/remove` ☀    | Write, add and delete. Folders the computer needs and active workspaces are kept.     |
-| `PUT /internal/uploads/:id` ☀                        | A message attachment, as raw bytes; a retry with the same id stores it once           |
-| `GET /internal/uploads/:id`                          | How an upload went                                                                    |
+| Route                                                | Purpose                                                                                |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /internal/files/list`, `/internal/files/read` ☀ | Browse and read files under `/home/bot`; a folder that isn't there yet lists as empty  |
+| `POST /internal/files/write`, `/put`, `/remove` ☀    | Write, add and delete. Folders the computer needs and active workspaces are kept.      |
+| `POST /internal/files/add` ☀                         | Copy a finished upload into a folder under a free name; a repeat returns the same path |
+| `PUT /internal/uploads/:id` ☀                        | A message attachment, as raw bytes; a retry with the same id stores it once            |
+| `GET /internal/uploads/:id`                          | How an upload went                                                                     |
 
 `PUT /internal/uploads/:id` is the one route outside the contract, so a large file streams through instead of being parsed; it is in `apps/worker/src/http.ts`, and uploads themselves in `apps/worker/src/features/uploads/service.ts`.
 

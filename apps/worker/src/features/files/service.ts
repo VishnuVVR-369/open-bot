@@ -1,8 +1,8 @@
-import { teammates } from "@open-bot/db";
+import { LOCKS, lockUntilCommit, teammates } from "@open-bot/db";
 import { COMPUTER_PATHS, undeletablePath } from "@open-bot/domain";
 import { isNull } from "drizzle-orm";
 import type { Context } from "../../context";
-import { sanitizeFileName } from "../uploads";
+import { sanitizeFileName, type UploadService } from "../uploads";
 import { WorkerError } from "../../core/errors";
 import { isMissingPath } from "../../codex/files";
 
@@ -30,7 +30,10 @@ export function freeFileName(name: string, taken: ReadonlySet<string>): string {
 
 /** The owner's view of the computer's files, through Codex's file system API. */
 export class FileService {
-  constructor(private readonly ctx: Pick<Context, "codex" | "db">) {}
+  constructor(
+    private readonly ctx: Pick<Context, "codex" | "db">,
+    private readonly uploads: Pick<UploadService, "copyTo">,
+  ) {}
 
   /**
    * A folder's visible entries, with when each was last changed. A folder that isn't there yet
@@ -87,12 +90,39 @@ export class FileService {
   /** Add a file to a folder under a name that isn't taken; returns where it went. */
   async put(folder: string, name: string, dataBase64: string): Promise<string> {
     const dir = safePath(folder);
+    return this.ctx.db.transaction(async (tx) => {
+      await lockUntilCommit(tx, LOCKS.folder(dir));
+      const path = await this.freePath(dir, name);
+      const client = await this.ctx.codex.ready();
+      await client.request("fs/writeFile", { path, dataBase64 });
+      return path;
+    });
+  }
+
+  /**
+   * Add a finished upload (`PUT /api/uploads/<id>`) to a folder under a name that isn't taken, as
+   * the phone does: the upload is retried until it's whole, then copied here once, so adding it
+   * again after a lost answer returns the same path.
+   */
+  async addUpload(uploadId: string, folder: string): Promise<string> {
+    const dir = safePath(folder);
+    return this.uploads.copyTo(uploadId, dir, async (upload) => {
+      const path = await this.freePath(dir, upload.name);
+      const client = await this.ctx.codex.ready();
+      await client.request("fs/copy", { sourcePath: upload.path, destinationPath: path });
+      return path;
+    });
+  }
+
+  /** Where a file named `name` can go in `dir` without replacing one. */
+  private async freePath(dir: string, name: string): Promise<string> {
     const client = await this.ctx.codex.ready();
-    const { entries } = await client.request("fs/readDirectory", { path: dir });
+    const { entries } = await client.request("fs/readDirectory", { path: dir }).catch((error) => {
+      if (isMissingPath(error)) throw new FileError(404, "That folder isn't there anymore.");
+      throw error;
+    });
     const taken = new Set(entries.map((entry) => entry.fileName));
-    const path = `${dir}/${freeFileName(sanitizeFileName(name), taken)}`;
-    await client.request("fs/writeFile", { path, dataBase64 });
-    return path;
+    return `${dir}/${freeFileName(sanitizeFileName(name), taken)}`;
   }
 
   /** Remove a file or folder, except folders the system needs, like a teammate's workspace. */

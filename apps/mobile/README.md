@@ -106,6 +106,8 @@ Pass the teammate's id (`select id, name from teammates where archived_at is nul
 `maestro/vault.yaml` opens the vault past the fingerprint prompt with the phone's PIN, adds a made-up login, edits it, deletes it, and gives a teammate a budget and takes it away again.
 Pass a teammate with no budget, and the PIN if it isn't the emulator's 1111: `maestro test -e TEAMMATE=<name> -e PIN=<pin> maestro/vault.yaml`.
 The vault's screens block screenshots, so Maestro's of them come out black unless Metro runs with `EXPO_PUBLIC_ALLOW_SCREEN_CAPTURE=1`.
+`maestro/files.yaml` browses the computer's files, checks a teammate's workspace can't be deleted, uploads a photo into `shared`, opens it, saves it to Downloads and deletes it, against a signed-in development app with the computer on.
+Push one photo to the phone first, as the flow's header says, then run `maestro test maestro/files.yaml`.
 These flows need an on-screen keyboard, such as Gboard: with a keyboardless test input method (agent-device installs one), `hideKeyboard` presses Back instead, and an editor asks to discard what was typed.
 Switch back with `adb shell ime set com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`.
 To check sharing, send a share with `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'https://example.com'" dev.openbot.mobile.dev`.
@@ -202,6 +204,6 @@ adb shell am broadcast -f 0x20 -a dev.openbot.egress.DEBUG_WAKE -p dev.openbot.m
 - `src/lib`: API, auth, query-client, stream, preferences and device infrastructure. `api.ts` is the typed API client (the session cookie lives in SecureStore, `auth.ts`), `query.ts` holds procedure-path query keys and consumes the API's shared event refresh map, `realtime.tsx` and `live-stream.ts` manage the live stream, and `lock.ts` handles the fingerprint lock on open and after five minutes away. Feature hooks live beside their feature rather than in a central query-hook file.
 - `src/push`: notification channels, rendering pushes (also while the app is closed, in `background.ts`), Approve and Deny, purchase Review and inline Reply.
 - `src/theme`: the palette, light and dark, and color mixing.
-- `modules/egress`: the phone connection (see above). `modules/passkey`: Android Credential Manager for passkeys. `modules/secure-screen`: FLAG_SECURE for the vault's screens, with no permission and no screenshot listener. `modules/share-intent`: receiving shares from other apps. `modules/sms-consent`: Android's SMS User Consent, which passes only an unambiguous code to JavaScript.
+- `modules/egress`: the phone connection (see above). `modules/passkey`: Android Credential Manager for passkeys. `modules/secure-screen`: FLAG_SECURE for the vault's screens, with no permission and no screenshot listener. `modules/downloads`: saving a file from the computer into the phone's Downloads through the media store, with no permission. `modules/share-intent`: receiving shares from other apps. `modules/sms-consent`: Android's SMS User Consent, which passes only an unambiguous code to JavaScript.
 - `plugins/`: config plugins for release signing, the status bar icon, and the native theme (alerts and the text cursor use the app's palette and fonts).
 - `maestro/`: the Maestro UI flows run by `pnpm test:mobile-ui` from the repository root.

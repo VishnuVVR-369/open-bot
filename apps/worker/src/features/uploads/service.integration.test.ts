@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { testDatabase, testDatabaseServer } from "@open-bot/db/testing";
 import { teammates, chats, messages, runs, uploads, LOCKS, lockUntilCommit } from "@open-bot/db";
 import {
+  COPIED_TTL_MS,
   INCOMPLETE_TTL_MS,
   UNUSED_TTL_MS,
   UploadError,
@@ -185,6 +186,65 @@ describe.skipIf(!url)("uploads with Postgres", () => {
       .set({ updatedAt: new Date(Date.now() - INCOMPLETE_TTL_MS + 60_000) })
       .where(eq(uploads.id, recent.id));
     expect(await service.cleanup()).toBe(0);
+  });
+
+  it("copies a finished upload into a folder once, however often it's added", async () => {
+    const upload = await service.put(file("a scan of the lease", "lease.pdf"));
+    const copy = vi.fn(
+      async ({ name }: { path: string; name: string }) => `/home/bot/shared/${name}`,
+    );
+    const path = await service.copyTo(upload.id, "/home/bot/shared", copy);
+    expect(path).toBe("/home/bot/shared/lease.pdf");
+    expect(copy).toHaveBeenCalledWith({ path: upload.attachment!.path, name: "lease.pdf" });
+    // The answer was lost and the phone adds it again: the same file, not a second copy.
+    expect(await service.copyTo(upload.id, "/home/bot/shared", copy)).toBe(path);
+    expect(copy).toHaveBeenCalledTimes(1);
+    // Two adds at the same moment still copy once.
+    const other = await service.put(file("a second scan", "lease-2.pdf"));
+    const both = await Promise.all([
+      service.copyTo(other.id, "/home/bot/shared", copy),
+      service.copyTo(other.id, "/home/bot/shared", copy),
+    ]);
+    expect(both).toEqual(["/home/bot/shared/lease-2.pdf", "/home/bot/shared/lease-2.pdf"]);
+    expect(copy).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses to copy an upload that isn't there or didn't finish, and retries a failed copy", async () => {
+    const copy = vi.fn(async () => "/home/bot/shared/x.jpg");
+    await expect(service.copyTo(randomUUID(), "/home/bot/shared", copy)).rejects.toMatchObject({
+      status: 404,
+      message: "That upload isn't here anymore. Upload the file again.",
+    });
+    const broken = file("never finished", "broken.jpg");
+    files.state.failNextWrite = true;
+    await service.put(broken).catch(() => {});
+    await expect(service.copyTo(broken.id, "/home/bot/shared", copy)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(copy).not.toHaveBeenCalled();
+    // The computer went away mid-copy: nothing is recorded, so adding it again copies it.
+    const upload = await service.put(file("a photo", "x.jpg"));
+    copy.mockRejectedValueOnce(new Error("computer went away"));
+    await expect(service.copyTo(upload.id, "/home/bot/shared", copy)).rejects.toThrow("went away");
+    expect(await service.copyTo(upload.id, "/home/bot/shared", copy)).toBe(
+      "/home/bot/shared/x.jpg",
+    );
+  });
+
+  it("cleans up an upload an hour after it was copied into a folder", async () => {
+    const copied = await service.put(file("added to a folder", "copied.jpg"));
+    const kept = await service.put(file("not added anywhere", "kept.jpg"));
+    await service.copyTo(copied.id, "/home/bot/shared", async () => "/home/bot/shared/copied.jpg");
+    const hourAgo = new Date(Date.now() - COPIED_TTL_MS - 60_000);
+    await db
+      .update(uploads)
+      .set({ updatedAt: hourAgo })
+      .where(inArray(uploads.id, [copied.id, kept.id]));
+    expect(await service.cleanup()).toBe(1);
+    expect(await service.status(copied.id)).toBeNull();
+    expect(files.files.has(copied.attachment!.path)).toBe(false);
+    // One not copied anywhere waits a day for a message to use it.
+    expect(await service.status(kept.id)).not.toBeNull();
   });
 
   it("keeps a file that arrived by email or Telegram as a checked upload under a new id", async () => {

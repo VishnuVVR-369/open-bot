@@ -251,6 +251,53 @@ test.describe("the phone's API", () => {
     expect(unfinished.error).toMatchObject({ code: "BAD_REQUEST" });
   });
 
+  test("adds an upload to a folder once, and says what it can't delete", async ({ page }) => {
+    const data = Buffer.from("Lease signed 2026-11-30\n");
+    const fileName = testSlug(`${crypto.randomUUID().slice(0, 5)}.txt`);
+    const id = crypto.randomUUID();
+    expect((await upload(id, data, fileName)).status).toBe(200);
+    const added = await api.files.add({ uploadId: id, dir: "/home/bot/shared" });
+    expect(added).toEqual({ path: `/home/bot/shared/${fileName}` });
+    try {
+      // The answer was lost and the phone adds it again: the same file, not a second copy.
+      expect(await api.files.add({ uploadId: id, dir: "/home/bot/shared" })).toEqual(added);
+      const listing = await api.files.list({ path: "/home/bot/shared" });
+      const named = listing.entries.filter((entry) => entry.name.startsWith(fileName.slice(0, -4)));
+      expect(named.map((entry) => entry.path)).toEqual([added.path]);
+      const download = await fetch(
+        `${baseURL}/api/files/download?path=${encodeURIComponent(added.path)}`,
+        { headers: { cookie } },
+      );
+      expect(Buffer.from(await download.arrayBuffer())).toEqual(data);
+
+      const missing = await safe(
+        api.files.add({ uploadId: crypto.randomUUID(), dir: "/home/bot/shared" }),
+      );
+      expect(missing.error).toMatchObject({
+        code: "NOT_FOUND",
+        message: "That upload isn't here anymore. Upload the file again.",
+      });
+      // What the phone shows when the computer refuses a delete: its own words.
+      const name = uniqueName("Tess");
+      await createTeammate(page, name);
+      const { slug } = (await api.teammates.list()).find((candidate) => candidate.name === name)!;
+      const workspace = await safe(api.files.remove({ path: `/home/bot/bots/${slug}` }));
+      expect(workspace.error).toMatchObject({
+        code: "FORBIDDEN",
+        message: "That's a teammate's workspace. Archive them first.",
+      });
+      const shared = await safe(api.files.remove({ path: "/home/bot/shared" }));
+      expect(shared.error).toMatchObject({
+        code: "FORBIDDEN",
+        message: "That folder is part of how the computer works.",
+      });
+    } finally {
+      await api.files.remove({ path: added.path });
+    }
+    const after = await api.files.list({ path: "/home/bot/shared" });
+    expect(after.entries.some((entry) => entry.path === added.path)).toBe(false);
+  });
+
   test("tells every device a chat was read", async ({ page }) => {
     const { chatId, runId } = await teammateWithReply(page);
     await db.query("update chats set read_at = now() - interval '1 minute' where id = $1", [

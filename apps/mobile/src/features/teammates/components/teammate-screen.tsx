@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import {
   CalendarClock,
   ChevronRight,
+  FolderOpen,
   Hand,
   Mail,
   MessageCircle,
@@ -39,6 +40,7 @@ import { useTeammates } from "@/features/teammates/hooks";
 import { useChats, useNewDirectChat } from "@/features/chat/hooks";
 import { screenHref } from "@/features/computer/screens";
 import { AutomationSection } from "@/features/automations/components/automation-section";
+import { workspaceHref } from "@/features/files/folders";
 import { TeammateMemory } from "@/features/memory/components/teammate-memory";
 import { TaskSection } from "@/features/tasks/components/task-section";
 import { useTasks } from "@/features/tasks/hooks";
@@ -155,6 +157,7 @@ function Row({
   aside,
   onPress,
   first,
+  testID,
 }: {
   leading: ReactNode;
   title: string;
@@ -162,6 +165,7 @@ function Row({
   aside?: ReactNode;
   onPress: () => void;
   first: boolean;
+  testID?: string;
 }) {
   const colors = useColors();
   return (
@@ -173,6 +177,7 @@ function Row({
         styles.row,
         !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
       ]}
+      testID={testID}
     >
       {leading}
       <View style={{ flex: 1, gap: 2 }}>
@@ -403,6 +408,18 @@ export default function TeammateScreen() {
                   : `${ruleCount} ${ruleCount === 1 ? "rule" : "rules"}: ${teammate.name} doesn't ask about these`
               }
               onPress={() => router.push("/approval-rules")}
+            />
+            <Row
+              first={false}
+              leading={
+                <View style={[styles.icon, { backgroundColor: colors.subtle }]}>
+                  <FolderOpen size={18} color={colors.foreground} />
+                </View>
+              }
+              title="Workspace"
+              subtitle={`${teammate.name}'s folder on the computer, with the files they keep`}
+              onPress={() => router.push(workspaceHref(teammate.slug))}
+              testID="profile-workspace"
             />
           </Card>
         </Section>

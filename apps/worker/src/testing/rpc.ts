@@ -23,6 +23,7 @@ import { VaultService } from "../features/vault";
 import { EmailService } from "../features/email";
 import { SettingsService } from "../features/settings";
 import { FileService } from "../features/files";
+import { UploadService, type UploadFiles } from "../features/uploads";
 import { ModelAccess } from "../features/model-access";
 import { PushService } from "../features/notifications";
 import { SessionRegistry } from "../runs/registry";
@@ -60,7 +61,10 @@ export function rpcHarness() {
     COMPUTER_PATHS.downloads,
   ]);
   const codexRequest = vi.fn(
-    async (method: string, params: { path: string; dataBase64?: string }) => {
+    async (
+      method: string,
+      params: { path: string; dataBase64?: string; sourcePath?: string; destinationPath?: string },
+    ) => {
       if (method === "fs/createDirectory") folders.add(params.path);
       // As Codex 0.162.1 answers: a folder is there when it was made or a file is inside it.
       if (method === "fs/readDirectory") {
@@ -79,6 +83,12 @@ export function rpcHarness() {
       if (method === "fs/readFile") return { dataBase64: files.get(params.path) };
       if (method === "fs/writeFile") files.set(params.path, params.dataBase64!);
       if (method === "fs/remove") files.delete(params.path);
+      if (method === "fs/copy") {
+        const data = files.get(params.sourcePath!);
+        if (data === undefined)
+          throw new RpcError(-32603, "No such file or directory (os error 2)");
+        files.set(params.destinationPath!, data);
+      }
       return {};
     },
   );
@@ -113,6 +123,13 @@ export function rpcHarness() {
       reauthenticate: vi.fn(async () => codexStatus),
     },
   } as unknown as Context;
+  // Uploads write to the same stand-in files as Codex, so a finished upload can be copied.
+  const uploadFiles: UploadFiles = {
+    write: async (path, data) => void files.set(path, data.toString("base64")),
+    read: async (path) => Buffer.from(files.get(path) ?? "", "base64"),
+    remove: async (path) => void files.delete(path),
+  };
+  const uploads = new UploadService(db, uploadFiles, ctx.log);
   const schedules = new ScheduleService(ctx);
   const skills = new SkillService(ctx);
   const triggers = new TriggerService(ctx);
@@ -172,10 +189,10 @@ export function rpcHarness() {
       cancel: vi.fn(async () => operation),
       context: vi.fn(async () => ({ screenId: ID, site: "example.com" })),
     },
-    files: new FileService(ctx),
+    files: new FileService(ctx, uploads),
     pages: pageService,
     vault: new VaultService(ctx, approvalService),
-    uploads: { status: vi.fn(async () => null) },
+    uploads,
     schedules,
     push: new PushService(ctx),
     fcm: {
@@ -279,6 +296,7 @@ export function rpcHarness() {
     pool,
     db,
     files,
+    uploads,
     codexRequest,
     codexStatus,
     ctx,

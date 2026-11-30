@@ -248,6 +248,11 @@ export const uploads = pgTable(
     /** Hex SHA-256 of the file, as the sender computed it. */
     sha256: text("sha256").notNull(),
     status: text("status").$type<UploadStatus>().notNull(),
+    /**
+     * Where `files.add` put a copy of the finished upload in a folder on the computer, so adding
+     * it again (a retry after a lost answer) answers the same file instead of making another.
+     */
+    copiedTo: text("copied_to"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -27,6 +27,7 @@ It imports the shared contract in `packages/api` and the chat logic it shares wi
 | Phone connection    | `apps/mobile/modules/egress`                                                  | A Kotlin foreground service, FCM wake handling and the pairing credential. The protocol core is in `modules/egress/core`    |
 | Other native pieces | `apps/mobile/modules/passkey`, `secure-screen`, `share-intent`, `sms-consent` | Android Credential Manager, keeping the vault out of screenshots (FLAG_SECURE), receiving shared text, and SMS User Consent |
 | Run progress        | `apps/mobile/modules/run-progress`                                            | The ongoing notification for a running teammate, drawn natively with Android 16's progress style                            |
+| Downloads           | `apps/mobile/modules/downloads`                                               | Saving a file from the computer into the phone's Downloads through the media store, with no storage permission              |
 | Config plugins      | `apps/mobile/plugins`                                                         | Release signing, the status bar icon and the native theme                                                                   |
 | Config              | `apps/mobile/app.config.ts`                                                   | One Expo config for two variants, picked by `APP_VARIANT`                                                                   |
 
@@ -82,14 +83,14 @@ A new feature adds its procedure-path keys in `queryKeys` and its event semantic
 
 A few things are plain HTTP on the web app, because they carry bytes or streams, with the session cookie in the header:
 
-| Route                                    | Used for                                                                                                 | Mobile code                                                   |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `GET /api/stream`                        | The live stream                                                                                          | `src/lib/live-stream.ts`, `src/lib/realtime.tsx`              |
-| `PUT /api/uploads/<id>`                  | Attachments, as raw bytes with name, type, size and SHA-256 headers, so a retry with the same id is safe | `src/features/chat/uploads.ts`, `packages/api/src/uploads.ts` |
-| `GET /api/files/download`                | Files on the computer, shown or saved                                                                    | `src/features/files/files.ts`                                 |
-| `GET /api/artifacts/<id>`                | The last screenshot of a screen while the computer is offline                                            | `src/features/computer/components/last-frames.tsx`            |
-| `GET /api/pages/versions/<id>/thumbnail` | Page card pictures, in light or dark                                                                     | `src/features/pages/pages.ts`                                 |
-| `GET /api/desktop/token`                 | A short-lived token for the screen viewer                                                                | `src/features/computer/components/screen-view.tsx`            |
+| Route                                    | Used for                                                                                                                        | Mobile code                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `GET /api/stream`                        | The live stream                                                                                                                 | `src/lib/live-stream.ts`, `src/lib/realtime.tsx`               |
+| `PUT /api/uploads/<id>`                  | Attachments and files for a folder, as raw bytes with name, type, size and SHA-256 headers, so a retry with the same id is safe | `src/features/files/uploads.ts`, `packages/api/src/uploads.ts` |
+| `GET /api/files/download`                | Files on the computer, shown, shared or saved to Downloads                                                                      | `src/features/files/files.ts`                                  |
+| `GET /api/artifacts/<id>`                | The last screenshot of a screen while the computer is offline                                                                   | `src/features/computer/components/last-frames.tsx`             |
+| `GET /api/pages/versions/<id>/thumbnail` | Page card pictures, in light or dark                                                                                            | `src/features/pages/pages.ts`                                  |
+| `GET /api/desktop/token`                 | A short-lived token for the screen viewer                                                                                       | `src/features/computer/components/screen-view.tsx`             |
 
 ## Live updates
 
@@ -230,12 +231,14 @@ After that the work runs in `EgressService`, a `specialUse` foreground service, 
 | Run progress lint   | `./gradlew :run-progress:lintRelease` in `android`        | Any lint warning in the module, such as a call newer than minSdk                          |
 | Secure screen       | `./gradlew :secure-screen:testDebugUnitTest` in `android` | FLAG_SECURE on the window, through a rotation, under Robolectric on API 29 and 34         |
 | Secure screen lint  | `./gradlew :secure-screen:lintRelease` in `android`       | Any lint warning in the module                                                            |
+| Downloads           | `./gradlew :downloads:testDebugUnitTest` in `android`     | Saving into Downloads, a taken name, and a failed copy leaving nothing, on API 29 and 34  |
+| Downloads lint      | `./gradlew :downloads:lintRelease` in `android`           | Any lint warning in the module                                                            |
 | Device flows        | `pnpm test:mobile-ui`                                     | Maestro flows in `apps/mobile/maestro`, against a local stack                             |
 | Worker side of push | `pnpm test:integration`                                   | FCM fan-out and retry-safe uploads against a disposable database                          |
 
 CI has two Android jobs in `.github/workflows/ci.yml`, one per variant.
-Each runs `expo prebuild`, builds a debug APK, runs the run progress and secure screen modules' unit tests, and checks the merged manifest.
-The normal variant also runs `:app:lintVitalRelease`, `:run-progress:lintRelease` and `:secure-screen:lintRelease`, which fail on any lint warning in those modules.
+Each runs `expo prebuild`, builds a debug APK, runs the run progress, secure screen and downloads modules' unit tests, and checks the merged manifest.
+The normal variant also runs `:app:lintVitalRelease`, `:run-progress:lintRelease`, `:secure-screen:lintRelease` and `:downloads:lintRelease`, which fail on any lint warning in those modules.
 Expo's module plugin turns lint's `abortOnError` off, so the module's `build.gradle` turns it back on: its code runs in the FCM service on every Android from minSdk 29, and a call newer than that (`NewApi`) would crash there.
 Its Robolectric tests run on API 29 and 33.
 A separate job runs the Kotlin core tests.

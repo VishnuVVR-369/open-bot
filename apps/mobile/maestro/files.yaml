@@ -1,0 +1,115 @@
+appId: dev.openbot.mobile.dev
+name: Browse the computer's files, upload a photo into shared, open, save and delete it
+# Run against a signed-in development app with the computer on, and one photo on the phone:
+#   adb push <photo>.png /sdcard/Pictures/maestro-files.png
+#   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/maestro-files.png
+#   maestro test maestro/files.yaml
+# The photo is uploaded into shared under the name the picker gives it, so the flow finds it by
+# the row's kind (an image) rather than its name, and deletes it at the end.
+---
+- runFlow:
+    file: flows/open-link.yaml
+    env:
+      LINK: openbot://files
+- extendedWaitUntil:
+    visible:
+      id: files-screen
+    timeout: 20000
+# The top folder: no upload there, and a teammate's workspace can't be deleted.
+- extendedWaitUntil:
+    visible: "shared, folder"
+    timeout: 60000
+- assertNotVisible:
+    id: files-upload
+- tapOn: "bots, folder" # vocabulary: allow (the folder's real name)
+- extendedWaitUntil:
+    visible:
+      id: crumbs
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: folder-row
+    timeout: 20000
+- longPressOn:
+    id: folder-row
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: file-menu-blocked
+    timeout: 5000
+- assertNotVisible:
+    id: file-menu-delete
+- back
+# The crumb back to the top pops this folder rather than stacking another.
+- tapOn:
+    id: crumb-0
+- extendedWaitUntil:
+    visible: "shared, folder"
+    timeout: 10000
+- assertNotVisible:
+    id: crumbs
+
+# Upload a photo into shared.
+- tapOn: "shared, folder"
+- extendedWaitUntil:
+    visible:
+      id: files-upload
+    timeout: 20000
+- tapOn:
+    id: files-upload
+- tapOn:
+    id: upload-photos
+# Android's photo picker: the newest photo is first.
+- extendedWaitUntil:
+    visible: "Photo taken on.*"
+    timeout: 10000
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+- runFlow:
+    when:
+      visible: Add
+    commands:
+      - tapOn: Add
+- extendedWaitUntil:
+    visible:
+      id: uploads
+    timeout: 10000
+# Once the listing has it, the upload leaves the list.
+- extendedWaitUntil:
+    notVisible:
+      id: uploads
+    timeout: 60000
+- assertVisible: ".*Image · just now.*"
+
+# Open it in the viewer and save a copy to the phone's Downloads.
+- tapOn: ".*Image · just now.*"
+- extendedWaitUntil:
+    visible:
+      id: file-options
+    timeout: 20000
+- tapOn:
+    id: file-options
+- tapOn:
+    id: file-menu-save
+- extendedWaitUntil:
+    visible: "Saved to Downloads as .*"
+    timeout: 20000
+- back
+
+# Delete it, after confirming.
+- extendedWaitUntil:
+    visible: ".*Image · just now.*"
+    timeout: 10000
+- longPressOn: ".*Image · just now.*"
+- tapOn:
+    id: file-menu-delete
+- extendedWaitUntil:
+    visible: Delete
+    timeout: 5000
+- tapOn:
+    text: Delete
+    index: 0
+- extendedWaitUntil:
+    notVisible: ".*Image · just now.*"
+    timeout: 20000

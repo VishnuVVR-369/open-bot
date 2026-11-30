@@ -1,8 +1,11 @@
 import { fileKind } from "@open-bot/domain";
 import { Directory, File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import Downloads from "../../../modules/downloads";
 import { sessionCookie } from "../../lib/auth";
 import { APP_URL } from "../../lib/config";
 import { FileError } from "../../lib/errors";
+import { downloadProblem } from "./folders";
 
 /** A file on the computer, as the web serves it to you. */
 export function fileUrl(path: string, inline = true): string {
@@ -59,19 +62,48 @@ export async function readTextFile(path: string): Promise<string> {
 }
 
 /**
- * Downloads a file to the phone's cache and opens it in an app that can show it (a PDF viewer,
- * a spreadsheet app). Each file gets its own folder, so the name stays the same.
+ * Downloads a file from the computer to the phone's cache. Each file gets its own folder, so the
+ * name stays the same, and fetching it again replaces the last copy. A failure is a `FileError`
+ * that says why in words (`downloadProblem`), as each of these helpers throws.
  */
-export async function openInApp(path: string, name = fileName(path)): Promise<void> {
+export async function downloadToCache(path: string, name = fileName(path)): Promise<File> {
   const folder = new Directory(Paths.cache, "files", encodeURIComponent(path).slice(-120));
-  if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
-  const target = new File(folder, name);
-  const file = await File.downloadFileAsync(fileUrl(path, false), target, {
-    headers: await fileHeaders(),
-    idempotent: true,
-  });
+  try {
+    if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
+    return await File.downloadFileAsync(fileUrl(path, false), new File(folder, name), {
+      headers: await fileHeaders(),
+      idempotent: true,
+    });
+  } catch (error) {
+    throw new FileError(0, downloadProblem(error));
+  }
+}
+
+/** Opens a file in an app on the phone that can show it (a PDF viewer, a spreadsheet app). */
+export async function openInApp(path: string, name = fileName(path)): Promise<void> {
+  const file = await downloadToCache(path, name);
   const mimeType = mimeOf(name);
   if (!(await file.canPreview({ mimeType })))
-    throw new Error("No app on this phone can open this kind of file.");
+    throw new FileError(0, "No app on this phone can open this kind of file.");
   await file.preview({ title: name, mimeType });
+}
+
+/** Offers a file to another app through Android's share sheet: a chat, email, Drive. */
+export async function shareFile(path: string, name = fileName(path)): Promise<void> {
+  const file = await downloadToCache(path, name);
+  if (!(await Sharing.isAvailableAsync())) throw new FileError(0, "This phone can't share files.");
+  await Sharing.shareAsync(file.uri, { mimeType: mimeOf(name), dialogTitle: name });
+}
+
+/**
+ * Keeps a copy of a file in the phone's Downloads, and answers the name it got there (Android
+ * numbers one that's taken).
+ */
+export async function saveToPhone(path: string, name = fileName(path)): Promise<string> {
+  const file = await downloadToCache(path, name);
+  try {
+    return await Downloads.save(file.uri, name, mimeOf(name));
+  } catch {
+    throw new FileError(0, "Couldn't save it in Downloads. Check the phone has space.");
+  }
 }

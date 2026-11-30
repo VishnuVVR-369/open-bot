@@ -9,6 +9,7 @@ import { LastFrames } from "@/features/computer/components/last-frames";
 import { ScreenCard, type ScreenAction } from "@/features/computer/components/screen-card";
 import { ConnectionNotice } from "@/features/computer/components/connection-notice";
 import { PathChip } from "@/features/computer/components/path-chip";
+import { FolderLink } from "@/features/files/components/file-rows";
 import { ListRow, Separator } from "@/components/list-row";
 import { Card, Section } from "@/components/section";
 import { Empty, LoadError, Loading } from "@/components/states";
@@ -182,6 +183,16 @@ export default function Computer() {
           <LastFrames screens={offline} />
         </Section>
       )}
+      <Section title="Files">
+        <Card>
+          <FolderLink
+            title="Files"
+            subtitle="Browse, upload and save what teammates keep on the computer"
+            onPress={() => router.push("/files")}
+            testID="computer-files"
+          />
+        </Card>
+      </Section>
     </ScrollView>
   );
 }

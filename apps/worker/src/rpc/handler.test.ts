@@ -159,6 +159,8 @@ describe("worker internal API transport", () => {
         "codex.logout",
         "codex.setAuthSource",
         "connections.test",
+        // Copies an upload into a folder on the computer.
+        "files.add",
         "files.list",
         "files.put",
         "files.read",

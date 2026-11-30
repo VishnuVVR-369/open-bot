@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { teammates as teammateRows } from "@open-bot/db";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -5,7 +6,16 @@ import { rpcEnabled, rpcHarness, failure } from "../../testing/rpc";
 
 describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   const h = rpcHarness();
-  const { db, files, worker, newTeammate } = h;
+  const { db, files, uploads, worker, newTeammate, racedWhileLocked } = h;
+
+  /** A finished upload, as the phone makes one before adding it to a folder. */
+  async function uploaded(name: string, text: string) {
+    const data = Buffer.from(text);
+    const sha256 = createHash("sha256").update(data).digest("hex");
+    const id = randomUUID();
+    await uploads.put({ id, name, mime: "text/plain", size: data.length, sha256, data });
+    return id;
+  }
 
   it("files: lists, reads, never overwrites, and keeps what the system needs", async () => {
     const listing = await worker.files.list({ path: "/home/bot/shared" });
@@ -51,5 +61,54 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       status: 500,
       message: "Not a directory (os error 20)",
     });
+  });
+
+  it("files: adds an upload to a folder once, under a name that isn't taken", async () => {
+    await worker.files.write({ path: "/home/bot/shared/todo.md", dataBase64: "" });
+    const uploadId = await uploaded("todo.md", "from the phone");
+    const added = await worker.files.add({ uploadId, dir: "/home/bot/shared/" });
+    expect(added).toEqual({ path: "/home/bot/shared/todo (2).md" });
+    expect(Buffer.from(files.get(added.path)!, "base64").toString()).toBe("from the phone");
+    // The answer was lost and the phone adds it again: the same file, not "todo (3).md".
+    expect(await worker.files.add({ uploadId, dir: "/home/bot/shared" })).toEqual(added);
+    expect(files.has("/home/bot/shared/todo (3).md")).toBe(false);
+    await worker.files.remove({ path: added.path });
+  });
+
+  it("files: says why an upload can't be added", async () => {
+    const uploadId = await uploaded("plan.txt", "the plan");
+    expect(
+      await failure(worker.files.add({ uploadId: randomUUID(), dir: "/home/bot/shared" })),
+    ).toEqual({ status: 404, message: "That upload isn't here anymore. Upload the file again." });
+    expect(await failure(worker.files.add({ uploadId, dir: "/home/bot/shared/gone" }))).toEqual({
+      status: 404,
+      message: "That folder isn't there anymore.",
+    });
+    expect(await failure(worker.files.add({ uploadId, dir: "/etc" }))).toEqual({
+      status: 400,
+      message: "Path must be inside /home/bot",
+    });
+    expect(await failure(worker.files.add({ uploadId, dir: "/home/bot/.codex" }))).toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("files: two files with one name added to a folder at once both keep theirs", async () => {
+    const first = await uploaded("receipt.txt", "first");
+    const second = await uploaded("receipt.txt", "second");
+    const added = await racedWhileLocked(
+      "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      () => [
+        worker.files.add({ uploadId: first, dir: "/home/bot/shared" }),
+        worker.files.add({ uploadId: second, dir: "/home/bot/shared" }),
+      ],
+      ["folder:/home/bot/shared"],
+    );
+    expect(added.map((entry) => entry.path).sort()).toEqual([
+      "/home/bot/shared/receipt (2).txt",
+      "/home/bot/shared/receipt.txt",
+    ]);
+    const texts = added.map((entry) => Buffer.from(files.get(entry.path)!, "base64").toString());
+    expect(texts.sort()).toEqual(["first", "second"]);
   });
 });

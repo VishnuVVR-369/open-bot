@@ -115,6 +115,7 @@ function App() {
               <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
               <Stack.Screen name="search" options={{ title: "Search", animation: "fade" }} />
               <Stack.Screen name="file" options={{ title: "" }} />
+              <Stack.Screen name="files/index" options={{ title: "Files" }} />
               <Stack.Screen name="approval-rules" options={{ title: "Always allowed" }} />
               <Stack.Screen name="phone-connection" options={{ title: "Phone connection" }} />
               <Stack.Screen name="pages/[pageId]" options={{ title: "" }} />
