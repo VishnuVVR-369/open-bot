@@ -1,10 +1,7 @@
 import type { PickedFile } from "./uploads";
 
-/** The most files one message can carry. */
-export const MAX_ATTACHMENTS = 20;
-
-/** Where you attach from: a new photo, your photos, or your files. */
-export type AttachSource = "camera" | "photos" | "files";
+/** Where you pick files from on the phone: a new photo, your photos, or your files. */
+export type PickSource = "camera" | "photos" | "files";
 
 /** A file from the document picker, which may not know its type or size. */
 export function pickedDocument(asset: {

@@ -15,3 +15,14 @@ export class WorkerError extends Error {
     super(message);
   }
 }
+
+/**
+ * The computer didn't wake, or Codex on it couldn't be reached: a request that needs it can't
+ * run now, and trying again later can work. The owner's apps say the computer is away.
+ */
+export class ComputerUnreachable extends WorkerError {
+  constructor(message: string, cause: unknown) {
+    super(503, message);
+    this.cause = cause;
+  }
+}

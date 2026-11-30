@@ -73,7 +73,11 @@ vi.mock("@/lib/haptics", () => ({
 }));
 // The real attachments hook, which the app imports through the `@/` alias the tests don't have.
 vi.mock("@/features/chat/use-attachments", () => import("../use-attachments"));
-vi.mock("../uploads", () => ({ uploadAttachment: state.upload }));
+vi.mock("../../files/uploads", () => ({ uploadAttachment: state.upload }));
+vi.mock(
+  "@/features/files/components/pick-sheet",
+  () => import("../../files/components/pick-sheet"),
+);
 vi.mock("@/theme", () => ({
   fonts: { sans: "sans" },
   radius: { xl: 10, lg: 8 },

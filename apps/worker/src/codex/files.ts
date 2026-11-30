@@ -9,3 +9,12 @@ import { errorMessage } from "../logger";
 export function isMissingPath(error: unknown): boolean {
   return /no such file or directory/i.test(errorMessage(error));
 }
+
+/**
+ * Whether a call to Codex's file API failed because the computer's own permissions refuse it,
+ * like a file something made as root: "Permission denied (os error 13)", or "Operation not
+ * permitted (os error 1)". Asking again won't change the answer.
+ */
+export function isPermissionDenied(error: unknown): boolean {
+  return /permission denied|operation not permitted/i.test(errorMessage(error));
+}

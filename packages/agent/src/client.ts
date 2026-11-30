@@ -4,6 +4,7 @@ import type { ServerNotification, ServerRequest } from "./protocol";
 import type {
   ListMcpServerStatusParams,
   ListMcpServerStatusResponse,
+  FsCopyParams,
   FsCreateDirectoryParams,
   FsGetMetadataParams,
   FsGetMetadataResponse,
@@ -51,6 +52,7 @@ export interface Methods {
   "fs/createDirectory": [FsCreateDirectoryParams, unknown];
   "fs/getMetadata": [FsGetMetadataParams, FsGetMetadataResponse];
   "fs/remove": [FsRemoveParams, unknown];
+  "fs/copy": [FsCopyParams, unknown];
   "skills/list": [SkillsListParams, SkillsListResponse];
   "mcpServerStatus/list": [ListMcpServerStatusParams, ListMcpServerStatusResponse];
 }

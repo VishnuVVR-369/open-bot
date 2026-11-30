@@ -2,15 +2,19 @@ import { fileKind } from "@open-bot/domain";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { ExternalLink } from "lucide-react-native";
+import { EllipsisVertical, ExternalLink } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Markdown } from "@/components/markdown";
 import { LoadError, Loading } from "@/components/states";
 import { Text } from "@/components/text";
 import { errorMessage } from "@/lib/errors";
+import { haptics } from "@/lib/haptics";
+import { HeaderButton } from "@/features/home/components/header-actions";
+import { saveEntry, shareEntry } from "@/features/files/actions";
+import { FileMenu, type FileAction } from "@/features/files/components/file-menu";
 import { fileHeaders, fileName, fileUrl, openInApp, readTextFile } from "@/features/files/files";
 import { queryKeys } from "@/lib/query";
 import { fonts, radius, space, useColors } from "@/theme";
@@ -201,7 +205,11 @@ export default function FileScreen() {
   const name = params.name || fileName(path);
   const kind = fileKind(name);
   const [opening, setOpening] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // PDFs and other files have Open in the page itself.
+  const showsHere = kind !== "pdf" && kind !== "other";
 
   async function open() {
     setOpening(true);
@@ -215,25 +223,48 @@ export default function FileScreen() {
     }
   }
 
+  async function act(action: FileAction) {
+    if (action === "open-in-app") return open();
+    setWorking(true);
+    try {
+      if (action === "share") await shareEntry(path, name);
+      else if (action === "save") await saveEntry(path, name);
+    } finally {
+      setWorking(false);
+    }
+  }
+
   return (
     <View style={{ flex: 1, paddingBottom: insets.bottom }}>
       <Stack.Screen
         options={{
           title: name,
           headerRight: () =>
-            kind === "pdf" || kind === "other" ? null : opening ? (
-              <ActivityIndicator size="small" color={colors.mutedForeground} />
+            opening || working ? (
+              <View style={styles.headerButton}>
+                <ActivityIndicator size="small" color={colors.mutedForeground} />
+              </View>
             ) : (
-              <Pressable
-                onPress={() => void open()}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Open in another app"
+              <HeaderButton
+                label={`Options for ${name}`}
+                onPress={() => {
+                  haptics.tap();
+                  setMenu(true);
+                }}
+                testID="file-options"
               >
-                <ExternalLink size={20} color={colors.foreground} />
-              </Pressable>
+                <EllipsisVertical size={22} color={colors.foreground} />
+              </HeaderButton>
             ),
         }}
+      />
+      <FileMenu
+        open={menu}
+        title={name}
+        isDirectory={false}
+        actions={showsHere ? ["open-in-app", "share", "save"] : ["share", "save"]}
+        onClose={() => setMenu(false)}
+        onAction={(action) => void act(action)}
       />
       {kind === "image" ? (
         <ImagePreview path={path} />
@@ -242,7 +273,7 @@ export default function FileScreen() {
       ) : (
         <OpenElsewhere name={name} opening={opening} problem={problem} onOpen={() => void open()} />
       )}
-      {problem && kind !== "pdf" && kind !== "other" && (
+      {problem && showsHere && (
         <Text variant="small" style={[styles.problem, { color: colors.destructive }]}>
           {problem}
         </Text>
@@ -252,6 +283,8 @@ export default function FileScreen() {
 }
 
 const styles = StyleSheet.create({
+  // The spinner takes the menu button's place, at its size.
+  headerButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   center: {
     flex: 1,
     alignItems: "center",

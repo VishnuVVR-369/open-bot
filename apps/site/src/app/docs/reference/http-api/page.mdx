@@ -39,6 +39,7 @@ A call may send up to 8 MB, which the biggest input, a 2 MB teammate file, fits 
 | `modelLogs`                                        | Model logs: runs, requests, tools, usage and retention                     |
 
 `files.list`, `telegram.status`, `push.status` and `settings.rateLimits` ask the worker, and fail with status 503 while it can't be reached, which the browser shows as offline.
+A procedure that needs the computer also fails with 503 when the computer doesn't wake or Codex on it can't be reached (`ComputerUnreachable` in `apps/worker/src/core/errors.ts`), which the apps show as the computer being away.
 
 ### Files, streams and tokens
 
@@ -89,6 +90,14 @@ The API answers a GET only for a procedure whose route says GET, and none does, 
 `PUT /api/files/upload?dir=` puts a file into a folder on the computer, as the raw request body with its URI-encoded name in `x-upload-name`, up to 40 MB.
 It reads no further than the limit, answers `{ path }`, and gives a taken name a number, so the browser sends it once rather than retrying.
 Deleting a file is the `files.remove` procedure.
+
+The phone puts a file into a folder in two steps, so a flaky connection never leaves a half file or a second copy.
+It uploads the bytes as an attachment (`PUT /api/uploads/:uploadId`, below), then calls `files.add` with the upload's id and the folder.
+The worker copies the upload into the folder under a free name and records the path on the upload (`uploads.copied_to`), so a repeat answers that path again.
+Both ways hold the folder's advisory lock (`LOCKS.folder` in `packages/db/src/locks.ts`) while they pick a free name, so two files with one name never land on the same one.
+A copied upload is cleaned up an hour later.
+An upload that is gone, didn't finish, or went to another folder answers `STATE_CONFLICT`, and the phone uploads the file again under a new id; a folder that was removed answers `NOT_FOUND`.
+A folder the computer keeps but hasn't made yet, such as a new teammate's workspace before their first run, is made for the first file.
 
 `PUT /api/uploads/:uploadId` accepts raw attachment bytes with the owner's session.
 The browser and the phone upload the same way, with `uploadWithRetries` in `packages/api/src/uploads.ts`: one id for every attempt, and before sending again it asks `uploads.status` whether the last attempt arrived.
@@ -191,12 +200,13 @@ The task routes:
 
 ### Files
 
-| Route                                                | Purpose                                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /internal/files/list`, `/internal/files/read` ☀ | Browse and read files under `/home/bot`; a folder that isn't there yet lists as empty |
-| `POST /internal/files/write`, `/put`, `/remove` ☀    | Write, add and delete. Folders the computer needs and active workspaces are kept.     |
-| `PUT /internal/uploads/:id` ☀                        | A message attachment, as raw bytes; a retry with the same id stores it once           |
-| `GET /internal/uploads/:id`                          | How an upload went                                                                    |
+| Route                                                | Purpose                                                                                |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /internal/files/list`, `/internal/files/read` ☀ | Browse and read files under `/home/bot`; a folder that isn't there yet lists as empty  |
+| `POST /internal/files/write`, `/put`, `/remove` ☀    | Write, add and delete. Folders the computer needs and active workspaces are kept.      |
+| `POST /internal/files/add` ☀                         | Copy a finished upload into a folder under a free name; a repeat returns the same path |
+| `PUT /internal/uploads/:id` ☀                        | A message attachment or a file for a folder, as raw bytes; a retry stores it once      |
+| `GET /internal/uploads/:id`                          | How an upload went                                                                     |
 
 `PUT /internal/uploads/:id` is the one route outside the contract, so a large file streams through instead of being parsed; it is in `apps/worker/src/http.ts`, and uploads themselves in `apps/worker/src/features/uploads/service.ts`.
 

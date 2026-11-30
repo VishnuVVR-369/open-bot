@@ -15,6 +15,9 @@ export function filesRoutes(files: FileService) {
     put: os.files.put.handler(async ({ input }) => ({
       path: await files.put(input.dir, input.name, input.dataBase64),
     })),
+    add: os.files.add.handler(async ({ input }) => ({
+      path: await files.addUpload(input.uploadId, input.dir),
+    })),
     remove: os.files.remove.handler(async ({ input }) => {
       await files.remove(input.path);
       return ok;

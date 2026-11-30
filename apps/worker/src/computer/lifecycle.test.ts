@@ -216,8 +216,8 @@ it("says why a wake failed without a failed query's parameters", async () => {
     }),
   });
   const failed = await lifecycle.run("file", async () => {}).catch((error: unknown) => error);
-  expect(failed).toBeInstanceOf(Error);
-  expect((failed as Error).message).toBe("Computer wake failed: deadlock detected");
+  // A 503, so the owner's apps say the computer is away rather than that something broke.
+  expect(failed).toMatchObject({ status: 503, message: "Computer wake failed: deadlock detected" });
   lifecycle.stop();
 });
 

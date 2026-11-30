@@ -6,20 +6,33 @@ import { releasePhoneConnection, signingOutDuring } from "./phone-egress";
 import { clearPresence } from "./presence";
 import { queryClient } from "./query";
 
+const signOutListeners = new Set<() => void>();
+
+/**
+ * Something kept for this sign-in outside the query cache, like files still uploading, to stop
+ * and forget when you sign out. Answers a function that stops listening.
+ */
+export function onSignOut(listener: () => void): () => void {
+  signOutListeners.add(listener);
+  return () => void signOutListeners.delete(listener);
+}
+
 /**
  * Sign out. Run progress goes first, at once: nothing for the account you leave draws again, and
- * the phone no longer holds this sign-in (`holdsSignIn`). Then the outbox, when you chose to sign
- * out: what you wrote and hadn't sent is forgotten, so nothing goes out for the account you left
- * (an attempt already running may still land, as it would have a moment earlier). A session that
- * ended by itself (`keepUnsent`: expired, or revoked elsewhere) keeps it, since those are the very
- * messages the outbox is for; it stops sending with the session, sends again when the same account
- * signs back in, and is dropped if another one does (`keepOnlyUser`). Then the phone connection: its service
- * stops and its credential is forgotten, then its pairing is revoked while the session still
- * works. Then notifications to this phone stop (that needs the session too), the session ends,
- * which clears its cookie from SecureStore, and everything cached is forgotten.
+ * the phone no longer holds this sign-in (`holdsSignIn`); so does anything kept with `onSignOut`.
+ * Then the outbox, when you chose to sign out: what you wrote and hadn't sent is forgotten, so
+ * nothing goes out for the account you left (an attempt already running may still land, as it
+ * would have a moment earlier). A session that ended by itself (`keepUnsent`: expired, or revoked
+ * elsewhere) keeps it, since those are the very messages the outbox is for; it stops sending with
+ * the session, sends again when the same account signs back in, and is dropped if another one does
+ * (`keepOnlyUser`). Then the phone connection: its service stops and its credential is forgotten,
+ * then its pairing is revoked while the session still works. Then notifications to this phone stop
+ * (that needs the session too), the session ends, which clears its cookie from SecureStore, and
+ * everything cached is forgotten.
  */
 export function signOut({ keepUnsent = false }: { keepUnsent?: boolean } = {}): Promise<void> {
   forgetRunProgress();
+  for (const listener of signOutListeners) listener();
   // No pairing may start, or finish, across a sign-out (lib/phone-egress.ts).
   return signingOutDuring(async () => {
     if (!keepUnsent)

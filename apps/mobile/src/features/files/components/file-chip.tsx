@@ -12,7 +12,7 @@ import { Text } from "@/components/text";
 import { fileName } from "@/features/files/files";
 import { radius, space, useColors } from "@/theme";
 
-const ICONS = {
+export const FILE_ICONS = {
   image: FileImage,
   pdf: FileText,
   markdown: FileText,
@@ -24,7 +24,7 @@ const ICONS = {
 /** A file on the computer, by name. Tap it to see it. */
 export function FileChip({ path, name = fileName(path) }: { path: string; name?: string }) {
   const colors = useColors();
-  const Icon = ICONS[fileKind(name)];
+  const Icon = FILE_ICONS[fileKind(name)];
   return (
     <Pressable
       onPress={() => router.push({ pathname: "/file", params: { path, name } })}

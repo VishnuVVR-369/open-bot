@@ -497,7 +497,7 @@ const server = createHttpServer({
   approvals,
   takeovers,
   screenOperations,
-  files: new FileService(ctx),
+  files: new FileService(ctx, uploads),
   schedules,
   skills,
   triggers,

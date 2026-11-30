@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { posix } from "node:path";
 import {
   messages,
   runs,
@@ -15,7 +16,7 @@ import {
   MAX_UPLOAD_LABEL,
   type UploadStatus,
 } from "@open-bot/domain";
-import { and, eq, inArray, lt, notExists, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, notExists, or, sql } from "drizzle-orm";
 import type { Context } from "../../context";
 import { errorMessage } from "../../logger";
 import { WorkerError } from "../../core/errors";
@@ -83,6 +84,10 @@ const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex")
 export const INCOMPLETE_TTL_MS = 60 * 60_000;
 /** Finished uploads no message ever used are removed after this long. */
 export const UNUSED_TTL_MS = 24 * 60 * 60_000;
+/** Uploads copied into a folder are removed after this long; the copy stays. */
+export const COPIED_TTL_MS = 60 * 60_000;
+
+const UPLOAD_GONE = "That upload isn't here anymore. Upload the file again.";
 
 /**
  * Attachments written exactly once per upload id: a retry writes the same path again (harmless)
@@ -206,15 +211,52 @@ export class UploadService {
     return attachment;
   }
 
+  /**
+   * Put a copy of a finished upload in a folder on the computer (`copy` picks a free name there and
+   * copies it), once: adding the same upload again answers the file it made the first time, so a
+   * retry after a lost answer never makes a second copy. Holds the folder too, so two files added
+   * to it at once never pick the same free name. An upload that's gone, didn't finish, or was
+   * added to another folder is a state conflict (409): only a fresh upload can be added.
+   */
+  async copyTo(
+    id: string,
+    folder: string,
+    copy: (upload: { path: string; name: string }) => Promise<string>,
+  ): Promise<string> {
+    const [row] = await this.db.select().from(uploads).where(eq(uploads.id, id));
+    if (!row) throw new UploadError(409, UPLOAD_GONE);
+    return this.db.transaction(async (tx) => {
+      await lockUntilCommit(tx, LOCKS.upload(row.path), LOCKS.folder(folder));
+      const [current] = await tx.select().from(uploads).where(eq(uploads.id, id));
+      if (!current) throw new UploadError(409, UPLOAD_GONE);
+      if (current.status !== "complete")
+        throw new UploadError(409, "That upload didn't finish. Upload the file again.");
+      if (current.copiedTo) {
+        if (posix.dirname(current.copiedTo) === folder) return current.copiedTo;
+        throw new UploadError(409, "That upload went to another folder. Upload the file again.");
+      }
+      const path = await copy({ path: current.path, name: current.name });
+      await tx
+        .update(uploads)
+        .set({ copiedTo: path, updatedAt: new Date() })
+        .where(eq(uploads.id, id));
+      return path;
+    });
+  }
+
   async status(id: string): Promise<UploadView | null> {
     const [row] = await this.db.select().from(uploads).where(eq(uploads.id, id));
     return row ? view(row) : null;
   }
 
-  /** Removes uploads that never finished, and finished ones no message or run uses. */
+  /**
+   * Removes uploads that never finished, finished ones no message or run uses, and, sooner, ones
+   * already copied into a folder (`copyTo`), which only wait long enough to answer a retry.
+   */
   async cleanup(now = Date.now()): Promise<number> {
     const incomplete = new Date(now - INCOMPLETE_TTL_MS);
     const unused = new Date(now - UNUSED_TTL_MS);
+    const copied = new Date(now - COPIED_TTL_MS);
     const attached = sql`jsonb_build_array(jsonb_build_object('path', ${uploads.path}))`;
     // A message you sent, or a run that started without one (an email).
     const inMessage = this.db
@@ -229,7 +271,10 @@ export class UploadService {
       and(inArray(uploads.status, ["writing", "failed"]), lt(uploads.updatedAt, incomplete)),
       and(
         eq(uploads.status, "complete"),
-        lt(uploads.updatedAt, unused),
+        or(
+          lt(uploads.updatedAt, unused),
+          and(isNotNull(uploads.copiedTo), lt(uploads.updatedAt, copied)),
+        ),
         notExists(inMessage),
         notExists(inRun),
       ),

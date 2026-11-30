@@ -15,7 +15,7 @@ import {
 } from "@/lib/outbox";
 import { queryClient, queryKeys } from "@/lib/query";
 import { sessionGone } from "@/lib/session";
-import { uploadAttachment } from "../uploads";
+import { uploadAttachment } from "@/features/files/uploads";
 import { pendingMessages, unsentByChat, type PendingMessage } from "./pending";
 import { createOutboxSender } from "./sender";
 
