@@ -261,6 +261,7 @@ If the computer stays offline or doesn't wake in time, the folder says it can't 
 Tap a file to open it in the viewer the chat uses.
 Its menu, or holding the row, opens it in another app, shares it through Android's share sheet, saves a copy to the phone's Downloads, or deletes it.
 Saving needs no permission: the app writes into Downloads through Android's media store (`modules/downloads`), and a name already there gets a number.
+The saved file keeps its name: its type comes from its extension, so Android never adds one of its own (`data.json` stays `data.json`).
 Delete asks first, in the web's words, and is missing for what the computer refuses to delete, such as a folder it needs or an active teammate's workspace, with the reason in the menu.
 If the computer still refuses, the alert gives its reason.
 
@@ -268,6 +269,8 @@ Upload, in the header of any folder but the top one, takes photos, the camera or
 Each file goes up the way an attachment does (`PUT /api/uploads/<id>`, safe to retry), then `files.add` copies it into the folder under a free name.
 Uploads go one at a time with progress, keep going when you leave the folder, and show again when you come back; a failed one can be retried or removed.
 `files.add` is safe to repeat: a retry after a lost answer returns the file it already made, rather than a second copy.
+If the upload can't be added anymore (it was cleaned up), Retry sends the file again under a new id.
+A new teammate's workspace is made on the computer at their first run; adding a file to it before then makes it, while a folder someone removed stays removed and the upload says so.
 Signing out drops any uploads still waiting.
 
 ## Vault

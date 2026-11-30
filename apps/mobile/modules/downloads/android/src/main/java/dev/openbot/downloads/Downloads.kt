@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.IOException
 
@@ -16,7 +17,8 @@ import java.io.IOException
  */
 class Downloads(private val resolver: ContentResolver, private val collection: Uri = DOWNLOADS) {
   /** Copies [source] into Downloads as [name], and answers the name Android gave it. */
-  fun save(source: File, name: String, mime: String): String {
+  fun save(source: File, name: String): String {
+    val mime = mimeTypeOf(name)
     if (!source.isFile) throw IOException("The file to save isn't on the phone anymore.")
     val pending = ContentValues().apply {
       put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -46,5 +48,17 @@ class Downloads(private val resolver: ContentResolver, private val collection: U
 
   companion object {
     val DOWNLOADS: Uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+
+    /**
+     * The type Android itself gives [name]'s extension. The media store adds an extension to a
+     * name whose own doesn't match the type it's given ("data.json" as text/plain is saved as
+     * "data.json.txt"), so the type comes from the name, and a name Android has no type for is
+     * saved as plain bytes, which keeps it as it is.
+     */
+    fun mimeTypeOf(name: String): String {
+      val extension = name.substringAfterLast('.', "").lowercase()
+      return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+        ?: "application/octet-stream"
+    }
   }
 }

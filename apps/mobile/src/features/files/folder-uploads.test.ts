@@ -124,6 +124,25 @@ describe("uploading into a folder", () => {
     expect(deps.upload).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the file again under a new id when its upload can't be added anymore", async () => {
+    const gone = "That upload isn't here anymore. Upload the file again.";
+    const add = vi
+      .fn<FolderUploadDeps["add"]>()
+      .mockRejectedValueOnce(callError(409, "STATE_CONFLICT", gone))
+      .mockResolvedValueOnce({ path: "/home/bot/shared/photo.jpg" });
+    const { deps, uploads, settled } = setup({ add });
+    uploads.start("/home/bot/shared", [photo]);
+    await settled();
+    const [failed] = uploads.snapshot();
+    expect(failed).toMatchObject({ phase: "failed", uploaded: false, error: gone });
+    expect(deps.sleep).not.toHaveBeenCalled();
+    uploads.retry(failed!.key);
+    await settled();
+    expect(uploads.snapshot()[0]).toMatchObject({ phase: "done" });
+    expect(deps.upload.mock.calls.map(([, options]) => options.uploadId)).toEqual(["id-2", "id-3"]);
+    expect(add.mock.calls.map(([uploadId]) => uploadId)).toEqual(["id-2", "id-3"]);
+  });
+
   it("says the computer is away when it stays unreachable", async () => {
     const add = vi.fn(async () => {
       throw callError(503, "SERVICE_UNAVAILABLE", "The operation did not respond in time.");

@@ -207,12 +207,18 @@ describe.skipIf(!url)("uploads with Postgres", () => {
     ]);
     expect(both).toEqual(["/home/bot/shared/lease-2.pdf", "/home/bot/shared/lease-2.pdf"]);
     expect(copy).toHaveBeenCalledTimes(2);
+    // The id pins the folder: adding it somewhere else needs a fresh upload.
+    await expect(service.copyTo(upload.id, "/home/bot/bots", copy)).rejects.toMatchObject({
+      status: 409,
+      message: "That upload went to another folder. Upload the file again.",
+    });
+    expect(copy).toHaveBeenCalledTimes(2);
   });
 
   it("refuses to copy an upload that isn't there or didn't finish, and retries a failed copy", async () => {
     const copy = vi.fn(async () => "/home/bot/shared/x.jpg");
     await expect(service.copyTo(randomUUID(), "/home/bot/shared", copy)).rejects.toMatchObject({
-      status: 404,
+      status: 409,
       message: "That upload isn't here anymore. Upload the file again.",
     });
     const broken = file("never finished", "broken.jpg");

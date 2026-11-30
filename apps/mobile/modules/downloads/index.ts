@@ -7,8 +7,9 @@ import { requireNativeModule } from "expo";
 interface Downloads {
   /**
    * Copies a file the app holds (a `file://` URI in its cache) into Downloads as `name`, and
-   * answers the name it got there: Android numbers a name that's taken, "notes (1).md".
+   * answers the name it got there: Android numbers a name that's taken, "notes (1).md". Its type
+   * comes from the name's extension, so Android never renames it to match another type.
    */
-  save(source: string, name: string, mime: string): Promise<string>;
+  save(source: string, name: string): Promise<string>;
 }
 export default requireNativeModule<Downloads>("OpenBotDownloads");

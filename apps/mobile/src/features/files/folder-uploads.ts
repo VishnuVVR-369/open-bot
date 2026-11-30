@@ -1,5 +1,5 @@
 import { cantAttach, type UploadAnswer } from "@open-bot/api";
-import { isRetryable } from "../../lib/errors";
+import { isRetryable, isStateConflict } from "../../lib/errors";
 import { fileActionError } from "./folders";
 import type { PickedFile } from "./uploads";
 
@@ -14,7 +14,10 @@ export interface FolderUpload {
   /** The folder on the computer it goes to. */
   dir: string;
   file: PickedFile;
-  /** One id for every attempt, so neither step ever makes a second copy. */
+  /**
+   * One id for every attempt, so neither step ever makes a second copy. Replaced only when the
+   * server says that upload can't be added anymore.
+   */
   uploadId: string;
   phase: FolderUploadPhase;
   /** How much of the file has been sent, 0 to 1. */
@@ -78,6 +81,18 @@ export function createFolderUploads(deps: FolderUploadDeps) {
       } catch (error) {
         const delay = ADD_DELAYS_MS[attempt];
         if (signal.aborted) return;
+        if (isStateConflict(error)) {
+          // The upload can't be added anymore (cleaned up, or it never finished): Retry sends the
+          // file again under a new id, rather than asking for the same one forever.
+          patch(item.key, {
+            phase: "failed",
+            error: fileActionError(error),
+            uploaded: false,
+            uploadId: deps.newId(),
+            progress: 0,
+          });
+          return;
+        }
         if (delay === undefined || !isRetryable(error)) {
           patch(item.key, { phase: "failed", error: fileActionError(error) });
           return;

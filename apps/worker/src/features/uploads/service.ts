@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { posix } from "node:path";
 import {
   messages,
   runs,
@@ -85,6 +86,8 @@ export const INCOMPLETE_TTL_MS = 60 * 60_000;
 export const UNUSED_TTL_MS = 24 * 60 * 60_000;
 /** Uploads copied into a folder are removed after this long; the copy stays. */
 export const COPIED_TTL_MS = 60 * 60_000;
+
+const UPLOAD_GONE = "That upload isn't here anymore. Upload the file again.";
 
 /**
  * Attachments written exactly once per upload id: a retry writes the same path again (harmless)
@@ -212,7 +215,8 @@ export class UploadService {
    * Put a copy of a finished upload in a folder on the computer (`copy` picks a free name there and
    * copies it), once: adding the same upload again answers the file it made the first time, so a
    * retry after a lost answer never makes a second copy. Holds the folder too, so two files added
-   * to it at once never pick the same free name.
+   * to it at once never pick the same free name. An upload that's gone, didn't finish, or was
+   * added to another folder is a state conflict (409): only a fresh upload can be added.
    */
   async copyTo(
     id: string,
@@ -220,15 +224,17 @@ export class UploadService {
     copy: (upload: { path: string; name: string }) => Promise<string>,
   ): Promise<string> {
     const [row] = await this.db.select().from(uploads).where(eq(uploads.id, id));
-    if (!row) throw new UploadError(404, "That upload isn't here anymore. Upload the file again.");
+    if (!row) throw new UploadError(409, UPLOAD_GONE);
     return this.db.transaction(async (tx) => {
       await lockUntilCommit(tx, LOCKS.upload(row.path), LOCKS.folder(folder));
       const [current] = await tx.select().from(uploads).where(eq(uploads.id, id));
-      if (!current)
-        throw new UploadError(404, "That upload isn't here anymore. Upload the file again.");
+      if (!current) throw new UploadError(409, UPLOAD_GONE);
       if (current.status !== "complete")
         throw new UploadError(409, "That upload didn't finish. Upload the file again.");
-      if (current.copiedTo) return current.copiedTo;
+      if (current.copiedTo) {
+        if (posix.dirname(current.copiedTo) === folder) return current.copiedTo;
+        throw new UploadError(409, "That upload went to another folder. Upload the file again.");
+      }
       const path = await copy({ path: current.path, name: current.name });
       await tx
         .update(uploads)

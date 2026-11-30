@@ -8,6 +8,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -81,6 +82,13 @@ class DownloadsTest {
 
   @Before fun setUp() {
     store = Robolectric.setupContentProvider(StandInMediaStore::class.java, AUTHORITY)
+    // The types Android gives these extensions, whichever of them Robolectric already knows.
+    shadowOf(MimeTypeMap.getSingleton()).apply {
+      addExtensionMimeTypeMapping("pdf", "application/pdf")
+      addExtensionMimeTypeMapping("json", "application/json")
+      addExtensionMimeTypeMapping("md", "text/markdown")
+      addExtensionMimeTypeMapping("zip", "application/zip")
+    }
   }
 
   /** What `Downloads` writes into entry [id] lands in [written]; `failing` breaks halfway. */
@@ -101,7 +109,7 @@ class DownloadsTest {
   @Test fun copiesTheFileIntoDownloadsAndShowsItWhenItsWhole() {
     streamFor(1)
     val name = Downloads(context.contentResolver, collection)
-      .save(source("report.pdf", "%PDF-1.7"), "report.pdf", "application/pdf")
+      .save(source("report.pdf", "%PDF-1.7"), "report.pdf")
     assertEquals("report.pdf", name)
     assertArrayEquals("%PDF-1.7".toByteArray(), written[1]!!.toByteArray())
     val row = store.rows[1]!!
@@ -111,19 +119,31 @@ class DownloadsTest {
     assertEquals(0, row.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
   }
 
+  @Test fun givesEachFileTheTypeOfItsOwnExtensionSoAndroidKeepsItsName() {
+    streamFor(1)
+    streamFor(2)
+    streamFor(3)
+    val downloads = Downloads(context.contentResolver, collection)
+    downloads.save(source("data.json", "{}"), "data.json")
+    downloads.save(source("NOTES.MD", "# hi"), "NOTES.MD")
+    downloads.save(source("trip.itinerary", "day 1"), "trip.itinerary")
+    val types = store.rows.values.map { it.getAsString(MediaStore.MediaColumns.MIME_TYPE) }
+    assertEquals(listOf("application/json", "text/markdown", "application/octet-stream"), types)
+  }
+
   @Test fun answersTheNameAndroidGaveWhenTheNameIsTaken() {
     streamFor(1)
     streamFor(2)
     val downloads = Downloads(context.contentResolver, collection)
-    downloads.save(source("notes.md", "one"), "notes.md", "text/markdown")
-    assertEquals("notes (1).md", downloads.save(source("notes.md", "two"), "notes.md", "text/markdown"))
+    downloads.save(source("notes.md", "one"), "notes.md")
+    assertEquals("notes (1).md", downloads.save(source("notes.md", "two"), "notes.md"))
   }
 
   @Test fun leavesNothingBehindWhenTheCopyFails() {
     streamFor(1, failing = true)
     assertThrows(IOException::class.java) {
       Downloads(context.contentResolver, collection)
-        .save(source("big.zip", "zip"), "big.zip", "application/zip")
+        .save(source("big.zip", "zip"), "big.zip")
     }
     assertTrue(store.rows.isEmpty())
   }
@@ -131,7 +151,7 @@ class DownloadsTest {
   @Test fun refusesAFileThatIsntThereAnymore() {
     assertThrows(IOException::class.java) {
       Downloads(context.contentResolver, collection)
-        .save(File(context.cacheDir, "gone.txt"), "gone.txt", "text/plain")
+        .save(File(context.cacheDir, "gone.txt"), "gone.txt")
     }
     assertTrue(store.rows.isEmpty())
   }

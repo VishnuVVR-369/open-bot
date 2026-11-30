@@ -102,7 +102,7 @@ export async function shareFile(path: string, name = fileName(path)): Promise<vo
 export async function saveToPhone(path: string, name = fileName(path)): Promise<string> {
   const file = await downloadToCache(path, name);
   try {
-    return await Downloads.save(file.uri, name, mimeOf(name));
+    return await Downloads.save(file.uri, name);
   } catch {
     throw new FileError(0, "Couldn't save it in Downloads. Check the phone has space.");
   }

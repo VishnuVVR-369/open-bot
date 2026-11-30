@@ -11,7 +11,9 @@ export const filesContract = {
   /**
    * Add a finished upload (`PUT /api/uploads/<uploadId>`, see `uploadWithRetries`) to a folder,
    * under a name that isn't taken there; answers where it went. Adding the same upload again
-   * answers the same path, so the phone can retry after a lost answer. The browser sends bytes
+   * answers the same path, so the phone can retry after a lost answer. Fails with
+   * `STATE_CONFLICT` when only a fresh upload can be added (this one is gone, didn't finish, or
+   * went to another folder) and `NOT_FOUND` when the folder was removed. The browser sends bytes
    * straight to a folder with `PUT /api/files/upload` instead.
    */
   add: base

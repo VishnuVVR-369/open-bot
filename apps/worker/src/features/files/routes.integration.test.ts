@@ -44,6 +44,26 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     expect(await failure(worker.files.list({ path: "/home/bot/.codex" }))).toMatchObject({
       status: 403,
     });
+    // Other spellings of a path are made canonical before any check, or refused.
+    for (const path of ["/home/bot//.codex/auth.json", "/home/bot/.codex/", "/home/bot//.codex"])
+      expect(await failure(worker.files.read({ path }))).toMatchObject({ status: 403 });
+    for (const path of ["/home/bot/./.codex/auth.json", "/home/bot/shared/.", "/home/bot/../etc"])
+      expect(await failure(worker.files.read({ path }))).toEqual({
+        status: 400,
+        message: "Invalid path",
+      });
+    expect(await failure(worker.files.read({ path: "home/bot/shared/notes.md" }))).toMatchObject({
+      status: 400,
+    });
+    expect(await failure(worker.files.remove({ path: "/home/bot//shared/" }))).toEqual({
+      status: 403,
+      message: "That folder is part of how the computer works.",
+    });
+    // Only `.codex` itself is private, not a folder whose name starts the same way.
+    expect(await worker.files.list({ path: "/home/bot/.codex-notes" })).toEqual({
+      path: "/home/bot/.codex-notes",
+      entries: [],
+    });
     const created = await newTeammate("Hopper", "admiral");
     const [row] = await db.select().from(teammateRows).where(eq(teammateRows.id, created.id));
     expect(
@@ -79,7 +99,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     const uploadId = await uploaded("plan.txt", "the plan");
     expect(
       await failure(worker.files.add({ uploadId: randomUUID(), dir: "/home/bot/shared" })),
-    ).toEqual({ status: 404, message: "That upload isn't here anymore. Upload the file again." });
+    ).toEqual({ status: 409, message: "That upload isn't here anymore. Upload the file again." });
     expect(await failure(worker.files.add({ uploadId, dir: "/home/bot/shared/gone" }))).toEqual({
       status: 404,
       message: "That folder isn't there anymore.",
@@ -91,6 +111,27 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     expect(await failure(worker.files.add({ uploadId, dir: "/home/bot/.codex" }))).toMatchObject({
       status: 403,
     });
+  });
+
+  it("files: a teammate's workspace that isn't there yet is made for the first file added", async () => {
+    const created = await newTeammate("Lovelace", "analyst");
+    const [row] = await db.select().from(teammateRows).where(eq(teammateRows.id, created.id));
+    const workspace = `/home/bot/bots/${row!.slug}`;
+    // A new teammate who hasn't run yet: their workspace lists as empty, and adding to it works.
+    expect(await worker.files.list({ path: workspace })).toEqual({ path: workspace, entries: [] });
+    const uploadId = await uploaded("brief.md", "the brief");
+    expect(await worker.files.add({ uploadId, dir: workspace })).toEqual({
+      path: `${workspace}/brief.md`,
+    });
+    expect(
+      await worker.files.put({ dir: "/home/bot/shared/uploads", name: "a.txt", dataBase64: "" }),
+    ).toEqual({ path: "/home/bot/shared/uploads/a.txt" });
+    // A folder that isn't one the computer keeps isn't brought back by adding to it.
+    expect(
+      await failure(
+        worker.files.put({ dir: "/home/bot/bots/gone", name: "a.txt", dataBase64: "" }),
+      ),
+    ).toEqual({ status: 404, message: "That folder isn't there anymore." });
   });
 
   it("files: two files with one name added to a folder at once both keep theirs", async () => {
