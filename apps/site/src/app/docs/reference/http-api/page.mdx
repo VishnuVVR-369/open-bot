@@ -95,6 +95,8 @@ It uploads the bytes as an attachment (`PUT /api/uploads/:uploadId`, below), the
 The worker copies the upload into the folder under a free name and records the path on the upload (`uploads.copied_to`), so a repeat answers that path again.
 Both ways hold the folder's advisory lock (`LOCKS.folder` in `packages/db/src/locks.ts`) while they pick a free name, so two files with one name never land on the same one.
 A copied upload is cleaned up an hour later.
+An upload that is gone, didn't finish, or went to another folder answers `STATE_CONFLICT`, and the phone uploads the file again under a new id; a folder that was removed answers `NOT_FOUND`.
+A folder the computer keeps but hasn't made yet, such as a new teammate's workspace before their first run, is made for the first file.
 
 `PUT /api/uploads/:uploadId` accepts raw attachment bytes with the owner's session.
 The browser and the phone upload the same way, with `uploadWithRetries` in `packages/api/src/uploads.ts`: one id for every attempt, and before sending again it asks `uploads.status` whether the last attempt arrived.

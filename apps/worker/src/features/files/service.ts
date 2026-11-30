@@ -100,11 +100,13 @@ export class FileService {
   /** Add a file to a folder under a name that isn't taken; returns where it went. */
   async put(folder: string, name: string, dataBase64: string): Promise<string> {
     const dir = safePath(folder);
-    // Woken first, so a slow wake doesn't hold a connection and the folder for its whole length.
+    // Woken and read first, so a slow wake doesn't hold a connection and the folder for its whole
+    // length, and nothing inside the transaction asks the pool for a second connection.
     await this.ctx.codex.ready();
+    const active = await this.activeSlugs();
     return this.ctx.db.transaction(async (tx) => {
       await lockUntilCommit(tx, LOCKS.folder(dir));
-      const path = await this.freePath(dir, name);
+      const path = await this.freePath(dir, name, active);
       const client = await this.ctx.codex.ready();
       await client.request("fs/writeFile", { path, dataBase64 });
       return path;
@@ -119,8 +121,9 @@ export class FileService {
   async addUpload(uploadId: string, folder: string): Promise<string> {
     const dir = safePath(folder);
     await this.ctx.codex.ready();
+    const active = await this.activeSlugs();
     return this.uploads.copyTo(uploadId, dir, async (upload) => {
-      const path = await this.freePath(dir, upload.name);
+      const path = await this.freePath(dir, upload.name, active);
       const client = await this.ctx.codex.ready();
       await client.request("fs/copy", { sourcePath: upload.path, destinationPath: path });
       return path;
@@ -131,14 +134,16 @@ export class FileService {
    * Where a file named `name` can go in `dir` without replacing one. A folder that belongs on the
    * computer but isn't there yet (a new teammate's workspace before their first run) is made;
    * any other missing folder was removed, so adding to it fails rather than bringing it back.
+   * It runs inside a transaction that holds the folder, so the active teammates (`active`) are
+   * read before it: a second pooled connection taken here could wait on callers holding the rest.
    */
-  private async freePath(dir: string, name: string): Promise<string> {
+  private async freePath(dir: string, name: string, active: string[]): Promise<string> {
     const client = await this.ctx.codex.ready();
     const entries = await client.request("fs/readDirectory", { path: dir }).then(
       (listing) => listing.entries,
       async (error: unknown) => {
         if (!isMissingPath(error)) throw error;
-        if (!standingFolder(dir, await this.activeSlugs()))
+        if (!standingFolder(dir, active))
           throw new FileError(404, "That folder isn't there anymore.");
         await client.request("fs/createDirectory", { path: dir, recursive: true });
         return [];
