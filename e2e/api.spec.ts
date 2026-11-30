@@ -273,8 +273,9 @@ test.describe("the phone's API", () => {
       const missing = await safe(
         api.files.add({ uploadId: crypto.randomUUID(), dir: "/home/bot/shared" }),
       );
+      // Only a fresh upload can be added: the phone sends the file again under a new id.
       expect(missing.error).toMatchObject({
-        code: "NOT_FOUND",
+        code: "STATE_CONFLICT",
         message: "That upload isn't here anymore. Upload the file again.",
       });
       // What the phone shows when the computer refuses a delete: its own words.
