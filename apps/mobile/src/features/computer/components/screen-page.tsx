@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { isOwnerLease } from "@open-bot/domain";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { CloudOff, Moon, Scan } from "lucide-react-native";
+import { CloudOff, Moon, Scan, WifiOff } from "lucide-react-native";
 import { useCallback, useContext, useEffect, useReducer, useRef, useState } from "react";
 import { Alert, Keyboard, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -138,7 +138,14 @@ export default function ScreenPage() {
   const actions = screenActions(owner, state);
 
   // What the screen shows while there's no stream to show.
-  const placeholder = !screen.online ? (
+  // Offline, the phone can't tell how the computer is, so it doesn't guess.
+  const placeholder = !online ? (
+    <ScreenMessage
+      icon={<WifiOff size={26} color={surface.ink} />}
+      title="You're offline"
+      body="The screen shows again once you're back."
+    />
+  ) : !screen.online ? (
     <ScreenMessage
       icon={<CloudOff size={26} color={surface.ink} />}
       title="Can't reach the computer"

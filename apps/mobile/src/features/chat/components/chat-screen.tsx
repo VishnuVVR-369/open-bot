@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { EllipsisVertical, MessageCircle } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
@@ -15,6 +15,8 @@ import { JumpToLatest } from "@/features/chat/components/jump-to-latest";
 import { RunBlock } from "@/features/chat/components/run-block";
 import { TimeStamp } from "@/features/chat/components/time-stamp";
 import { PendingMessageView } from "@/features/chat/components/pending-message";
+import { UnloadedChat } from "@/features/chat/components/unloaded-chat";
+import type { PendingMessage } from "@/features/chat/outbox/pending";
 import { UserMessage } from "@/features/chat/components/user-message";
 import { ConnectionNotice } from "@/features/computer/components/connection-notice";
 import { LoadError, Loading, NotFound } from "@/components/states";
@@ -42,6 +44,7 @@ import { useChatListScroll } from "@/features/chat/use-chat-list-scroll";
 import { useChatRunTarget } from "@/features/chat/use-chat-run-target";
 import { useKeepTop } from "@/features/chat/use-keep-top";
 import { useKeyboardHeight } from "@/lib/use-keyboard";
+import { useOnReconnect } from "@/lib/network";
 import { space, useColors } from "@/theme";
 
 /** A conversation with a teammate (or a group), live while you're looking at it. */
@@ -74,6 +77,10 @@ export default function ChatScreen() {
   const team = roster ?? members;
   const { keepTop, rendered, pinnedChild } = useKeepTop();
   const scroll = useChatListScroll(chatId, runParam);
+  // What couldn't load while the phone was offline loads once it's back.
+  useOnReconnect(() => {
+    if (error) void refetch();
+  });
 
   const isGroup = chat?.kind === "group";
   const teammate = !isGroup ? members[0] : undefined;
@@ -200,20 +207,24 @@ export default function ChatScreen() {
         {loading ? (
           <Loading />
         ) : gone ? (
-          <NotFound
-            icon={MessageCircle}
-            title="This chat is unavailable"
-            body="It may have been deleted, or the link may be wrong."
-            action="Go to Chats"
-            onAction={() => router.navigate("/chats")}
-          />
+          <Unloaded pending={outbox.pending}>
+            <NotFound
+              icon={MessageCircle}
+              title="This chat is unavailable"
+              body="It may have been deleted, or the link may be wrong."
+              action="Go to Chats"
+              onAction={() => router.navigate("/chats")}
+            />
+          </Unloaded>
         ) : error || !chat ? (
-          <LoadError
-            title="Couldn't load this chat"
-            error={error}
-            onRetry={() => void refetch()}
-            onBack={goBack}
-          />
+          <Unloaded pending={outbox.pending}>
+            <LoadError
+              title="Couldn't load this chat"
+              error={error}
+              onRetry={() => void refetch()}
+              onBack={goBack}
+            />
+          </Unloaded>
         ) : (
           <KeepTopContext.Provider value={keepTop}>
             <FlatList
@@ -308,6 +319,17 @@ export default function ChatScreen() {
       )}
     </View>
   );
+}
+
+/** Why a chat isn't shown, with what you wrote for it and haven't sent, when there's any. */
+function Unloaded({
+  pending,
+  children,
+}: {
+  pending: readonly PendingMessage[];
+  children: ReactNode;
+}) {
+  return pending.length > 0 ? <UnloadedChat notice={children} pending={pending} /> : children;
 }
 
 /** Back where you came from, or to the chats when the chat was opened straight from a link. */

@@ -1,6 +1,7 @@
 import type { MessageView, SendMessageInput, UploadAnswer } from "@open-bot/api";
 import {
   beginAttempt,
+  sendStarted,
   endAttempt,
   failMessages,
   fileUploaded,
@@ -160,11 +161,12 @@ export function createOutboxSender(deps: SenderDeps) {
       }
       const answer = await deps
         .upload(file, signal)
-        .catch((): UploadAnswer => ({ kind: "failed", message: "", unreachable: true }));
+        .catch((): UploadAnswer => ({ kind: "failed", message: "", retryLater: "unreachable" }));
       if (answer.kind !== "complete") return uploadFailure(answer, file.name);
       fileUploaded(item.clientId, file.uploadId, answer.attachment);
       attachments.push(answer.attachment);
     }
+    sendStarted(item.clientId);
     const timeout = new AbortController();
     const abort = () => timeout.abort();
     signal.addEventListener("abort", abort, { once: true });

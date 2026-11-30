@@ -1,6 +1,6 @@
 import type { TeammateSummary } from "@open-bot/api";
 import { useEffect, useRef, useState } from "react";
-import { View, type TextInputInstance } from "react-native";
+import { StyleSheet, View, type TextInputInstance } from "react-native";
 import { Button } from "@/components/button";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/text";
@@ -70,7 +70,7 @@ export function EditPendingSheet({
       focusOnShow={input}
       testID="pending-edit-sheet"
     >
-      <View style={{ gap: space(3) }}>
+      <View style={styles.body}>
         <TextField
           ref={input}
           value={text}
@@ -89,3 +89,7 @@ export function EditPendingSheet({
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({
+  body: { paddingHorizontal: space(5), paddingTop: space(1), gap: space(3) },
+});

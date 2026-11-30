@@ -25,18 +25,31 @@ export const PendingMessageView = memo(function PendingMessageView({
   pending,
   members,
   isGroup,
+  editable = true,
 }: {
   pending: PendingMessage;
   members: TeammateSummary[];
   isGroup: boolean;
+  /** Whether its words may change here: only where the chat is loaded, to work out its mentions. */
+  editable?: boolean;
 }) {
   const colors = useColors();
-  const { item, status, canEdit, canDelete } = pending;
+  const { item, status, canDelete, showStatus } = pending;
+  const canEdit = pending.canEdit && editable;
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const slow = useAfter(status === "sending", QUIET_MS);
-  const text = status === "sending" && !slow ? null : pendingText(status, item.error);
   const failed = status === "failed";
+  // Refused, it says so in two words with the icon, and why on its own lines under them: a
+  // wrapped line beside the icon would leave the icon far from its words.
+  const text =
+    !showStatus || (status === "sending" && !slow)
+      ? null
+      : failed
+        ? "Not sent"
+        : pendingText(status, item.error);
+  // The words for the screen reader, even where the line isn't drawn.
+  const spoken = pendingText(status, item.error);
   const tone = failed ? colors.destructive : colors.mutedForeground;
 
   const remove = () => {
@@ -50,7 +63,7 @@ export const PendingMessageView = memo(function PendingMessageView({
         onPress={canEdit || canDelete ? () => setMenuOpen(true) : undefined}
         disabled={!canEdit && !canDelete}
         accessibilityRole="button"
-        accessibilityLabel={`${item.text}. ${text ?? "Sending"}`}
+        accessibilityLabel={`${item.text}. ${spoken ?? "Sending"}`}
         accessibilityHint={canEdit ? "Edit or delete it before it's sent" : undefined}
         style={styles.body}
       >
@@ -79,6 +92,11 @@ export const PendingMessageView = memo(function PendingMessageView({
             {text}
           </Text>
         </View>
+      )}
+      {failed && item.error && (
+        <Text variant="caption" style={[styles.reason, { color: tone }]} numberOfLines={4}>
+          {item.error}
+        </Text>
       )}
       {failed && (
         <View style={styles.actions}>
@@ -231,6 +249,7 @@ const styles = StyleSheet.create({
     paddingRight: space(1),
   },
   statusText: { flexShrink: 1, textAlign: "right" },
+  reason: { maxWidth: "85%", paddingRight: space(1), textAlign: "right", marginTop: -space(1) },
   actions: { flexDirection: "row", gap: space(5), paddingRight: space(1) },
   action: { minHeight: 32, justifyContent: "center" },
 });

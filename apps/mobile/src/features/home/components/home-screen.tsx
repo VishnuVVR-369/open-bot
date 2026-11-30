@@ -25,6 +25,7 @@ import { usePages } from "@/features/pages/hooks";
 import { useTasks } from "@/features/tasks/hooks";
 import { useTeammates } from "@/features/teammates/hooks";
 import { useChats } from "@/features/chat/hooks";
+import { useUnsent } from "@/features/chat/outbox/use-outbox";
 import { takePasswordResetRequest } from "@/lib/password";
 import { usePullToRefresh } from "@/lib/use-pull-to-refresh";
 import { space, useColors } from "@/theme";
@@ -42,6 +43,8 @@ export default function HomeScreen() {
     () => approvals.data?.filter((approval) => approval.status === "pending") ?? null,
     [approvals.data],
   );
+  const unsent = useUnsent();
+  const refusedChats = [...unsent.values()].filter((summary) => summary.failed).length;
   const { awaySince } = usePresence();
   // Signed in with a passkey from "Forgot password?": straight on to setting a new one.
   useEffect(() => {
@@ -93,7 +96,7 @@ export default function HomeScreen() {
             {greeting(data.user.name, new Date().getHours())}
           </Text>
           <Text muted style={{ fontSize: 16, lineHeight: 22 }} testID="home-status">
-            {statusLine(data, allTeammates, computerOffline, pending?.length)}
+            {statusLine(data, allTeammates, computerOffline, pending?.length, refusedChats)}
           </Text>
         </View>
         <ComputerOfflineNotice />

@@ -61,8 +61,8 @@ const itemSchema = z.object({
   /** When you wrote it, on the phone's clock. */
   createdAt: z.string(),
   /**
-   * A send was tried: the server may have it, so it can no longer change, and only a refusal
-   * (`failed`) lets it be deleted.
+   * The message itself was sent at least once (not only its files): the server may have it, so it
+   * can no longer change, and only a refusal (`failed`) lets it be deleted.
    */
   attempted: z.boolean(),
   attempts: z.number().int().nonnegative(),
@@ -233,12 +233,12 @@ export async function enqueueMessage(message: NewOutboxMessage): Promise<OutboxI
 }
 
 /**
- * Change a message's words (and so its mentions) before any attempt to send it. False once one
- * started, since the server may have it as it was.
+ * Change a message's words (and so its mentions) while it isn't being sent and never was. False
+ * during an attempt (it goes as it was) or once it was sent (the server may have it as it was).
  */
 export function editMessage(clientId: string, change: { text: string; mentions: string[] }) {
   const item = state.items.find((entry) => entry.clientId === clientId);
-  if (!item || item.attempted) return false;
+  if (!item || item.attempted || state.sending.has(clientId)) return false;
   const items = changeItem(clientId, (entry) => ({ ...entry, ...change }));
   checkRoom(items);
   update({ items });
@@ -246,8 +246,8 @@ export function editMessage(clientId: string, change: { text: string; mentions: 
 }
 
 /**
- * Delete a message that won't be sent: never tried, or refused. One being sent, or whose last
- * attempt got no answer, may be on the server already, so it stays.
+ * Delete a message that won't be sent: never sent (perhaps a file of it didn't upload), or
+ * refused. One being sent, or sent without an answer, may be on the server already, so it stays.
  */
 export function deleteMessage(clientId: string): boolean {
   const item = state.items.find((entry) => entry.clientId === clientId);
@@ -273,16 +273,24 @@ export function retryMessage(clientId: string): boolean {
   return true;
 }
 
-/** The sender starts an attempt: from now the message may reach the server. */
+/**
+ * The sender starts an attempt: its files upload first, and nothing can change it until the
+ * attempt ends. Only the send itself (`sendStarted`) can put it on the server.
+ */
 export function beginAttempt(clientId: string): OutboxItem | null {
   const item = state.items.find((entry) => entry.clientId === clientId);
   if (!item || item.failed || state.sending.has(clientId)) return null;
-  const next = { ...item, attempted: true };
-  update({
-    items: changeItem(clientId, () => next),
-    sending: new Set([...state.sending, clientId]),
-  });
-  return next;
+  update({ sending: new Set([...state.sending, clientId]) }, false);
+  return item;
+}
+
+/**
+ * The message itself is being sent: from now the server may have it, so its words are fixed and
+ * only a refusal lets it go. A file that didn't upload stops an attempt before this, so such a
+ * message stays yours to edit or delete.
+ */
+export function sendStarted(clientId: string) {
+  update({ items: changeItem(clientId, (item) => ({ ...item, attempted: true })) });
 }
 
 /** One of a message's files is uploaded: a later attempt sends it as is. */

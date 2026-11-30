@@ -19,6 +19,11 @@ export interface PendingMessage {
   canEdit: boolean;
   /** It can be dropped: never tried, or refused. */
   canDelete: boolean;
+  /**
+   * It shows where it stands under it. A run of messages in one chat that stand the same way says
+   * so once, under the last of them; a refused one always says why.
+   */
+  showStatus: boolean;
 }
 
 /** The outbox's messages with where each stands, in the order written. */
@@ -28,7 +33,7 @@ export function pendingMessages(
   online: boolean,
 ): PendingMessage[] {
   const refusedChats = new Set<string>();
-  return items.map((item) => {
+  const result = items.map((item) => {
     const inFlight = sending.has(item.clientId);
     const status: PendingStatus = item.failed
       ? "failed"
@@ -47,8 +52,17 @@ export function pendingMessages(
       status,
       canEdit: !item.attempted && !inFlight,
       canDelete: !inFlight && (!item.attempted || item.failed),
+      showStatus: true,
     };
   });
+  const next = new Map<string, PendingMessage>();
+  for (let index = result.length - 1; index >= 0; index -= 1) {
+    const entry = result[index]!;
+    const after = next.get(entry.item.chatId);
+    if (entry.status !== "failed" && after?.status === entry.status) entry.showStatus = false;
+    next.set(entry.item.chatId, entry);
+  }
+  return result;
 }
 
 export interface UnsentSummary {
@@ -71,6 +85,24 @@ export function unsentByChat(items: readonly OutboxItem[]): Map<string, UnsentSu
     });
   }
   return result;
+}
+
+/**
+ * When a chat was last active, counting what you wrote and haven't sent: a chat you just wrote in
+ * moves to the top of the list with the time you wrote, as it will once the message is sent.
+ */
+export function lastActive(lastActivityAt: string, unsent: UnsentSummary | undefined): string {
+  const written = unsent?.latest.createdAt;
+  return written && Date.parse(written) > Date.parse(lastActivityAt) ? written : lastActivityAt;
+}
+
+/** What signing out asks, saying first that it deletes what hasn't been sent yet. */
+export function signOutWarning(unsent: number): string {
+  const notifications = "This phone stops getting notifications until you sign in again.";
+  if (unsent === 0) return notifications;
+  const messages =
+    unsent === 1 ? "1 message you wrote hasn't" : `${unsent} messages you wrote haven't`;
+  return `${messages} been sent yet. Signing out deletes ${unsent === 1 ? "it" : "them"}. ${notifications}`;
 }
 
 /** The line a pending message shows under it, or null to show nothing (yet). */

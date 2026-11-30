@@ -215,7 +215,7 @@ describe("sending through the outbox", () => {
     state.upload.mockResolvedValueOnce({
       kind: "failed",
       message: "The upload didn't go through. Check your connection.",
-      unreachable: true,
+      retryLater: "unreachable",
     });
     await pick("flaky.txt");
     await type("Here");

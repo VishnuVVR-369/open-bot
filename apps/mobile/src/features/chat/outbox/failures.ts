@@ -14,6 +14,8 @@ export type AttemptFailure =
   | { kind: "signedOut" };
 
 const UNREACHABLE = "Couldn't reach open-bot. Trying again.";
+/** The server's own words for its failure are an internal detail, not something to act on. */
+const SERVER_FAILED = "open-bot had a problem. Trying again.";
 
 /**
  * Sort a failed `chats.send`. No answer at all (offline, the connection dropped, our timeout)
@@ -25,7 +27,7 @@ export function sendFailure(error: unknown): AttemptFailure {
   const { status } = callAnswer(error);
   if (status === undefined) return { kind: "retry", message: UNREACHABLE };
   if (status >= 500 || status === 408 || status === 429)
-    return { kind: "retry", message: errorMessage(error, "open-bot had a problem. Trying again.") };
+    return { kind: "retry", message: SERVER_FAILED };
   return {
     kind: "failed",
     message: errorMessage(error, "open-bot refused this message."),
@@ -39,7 +41,9 @@ export function uploadFailure(
   name: string,
 ): AttemptFailure {
   if (answer.kind === "signedOut") return { kind: "signedOut" };
-  if (answer.kind === "retry" || answer.unreachable) return { kind: "retry", message: UNREACHABLE };
+  if (answer.kind === "retry" || answer.retryLater === "server")
+    return { kind: "retry", message: SERVER_FAILED };
+  if (answer.retryLater === "unreachable") return { kind: "retry", message: UNREACHABLE };
   return { kind: "failed", message: `${name}: ${answer.message}`, wholeChat: false };
 }
 

@@ -157,9 +157,11 @@ describe("the outbox store", () => {
     const first = await outbox.enqueueMessage(message("a", "one"));
     const second = await outbox.enqueueMessage(message("a", "two"));
     expect(outbox.editMessage(first.clientId, { text: "uno", mentions: ["t1"] })).toBe(true);
-    expect(outbox.beginAttempt(first.clientId)).toMatchObject({ text: "uno", attempted: true });
+    expect(outbox.beginAttempt(first.clientId)).toMatchObject({ text: "uno" });
+    // Being sent (its files first), it goes as it is.
     expect(outbox.editMessage(first.clientId, { text: "changed", mentions: [] })).toBe(false);
     expect(outbox.deleteMessage(first.clientId)).toBe(false);
+    outbox.sendStarted(first.clientId);
     // Unanswered, it may be on the server: it still can't change or go.
     outbox.retryLater(first.clientId, 5_000, "Couldn't reach open-bot.");
     expect(outbox.deleteMessage(first.clientId)).toBe(false);
@@ -170,6 +172,17 @@ describe("the outbox store", () => {
     expect(outbox.deleteMessage(second.clientId)).toBe(true);
     expect(outbox.getOutbox().items).toEqual([]);
     expect(disk.files.remove).toHaveBeenCalledWith(first.clientId);
+  });
+
+  it("keeps a message whose file didn't upload yours to change or delete", async () => {
+    const outbox = await launch();
+    const first = await outbox.enqueueMessage(message("a", "with a file"));
+    outbox.beginAttempt(first.clientId);
+    // The upload ran out of tries before the message was sent: the server can't have it.
+    outbox.retryLater(first.clientId, 5_000, "Couldn't reach open-bot.");
+    expect(outbox.editMessage(first.clientId, { text: "changed", mentions: [] })).toBe(true);
+    expect(outbox.getOutbox().items[0]).toMatchObject({ text: "changed", attempted: false });
+    expect(outbox.deleteMessage(first.clientId)).toBe(true);
   });
 
   it("moves a sent message to its chat's delivered ones in the same change", async () => {

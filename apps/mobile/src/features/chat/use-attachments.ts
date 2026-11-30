@@ -59,7 +59,7 @@ export function useAttachments(
       if (pending.controller.signal.aborted) return;
       if (answer.kind === "complete")
         update(pending.key, { state: "done", attachment: answer.attachment, progress: 1 });
-      else if (answer.kind === "failed" && answer.unreachable)
+      else if (answer.kind === "failed" && answer.retryLater === "unreachable")
         update(pending.key, { state: "waiting", progress: 0 });
       else
         update(pending.key, {

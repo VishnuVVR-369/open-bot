@@ -126,7 +126,19 @@ describe("uploading with retries", () => {
     expect(await uploadWithRetries(t)).toEqual({
       kind: "failed",
       message: "The upload didn't go through. Check your connection.",
-      unreachable: true,
+      retryLater: "unreachable",
+    });
+    expect(sent).toHaveLength(MAX_ATTEMPTS);
+  });
+
+  it("says the server kept failing, not the connection, when it did answer", async () => {
+    const failing = { status: 500, body: JSON.stringify({ error: "connect ECONNREFUSED" }) };
+    const { t, sent } = transport(Array.from({ length: MAX_ATTEMPTS }, () => failing));
+    // What the server said is an internal detail; the words are about the file, not the network.
+    expect(await uploadWithRetries(t)).toEqual({
+      kind: "failed",
+      message: "open-bot couldn't take the file right now. Try again in a moment.",
+      retryLater: "server",
     });
     expect(sent).toHaveLength(MAX_ATTEMPTS);
   });

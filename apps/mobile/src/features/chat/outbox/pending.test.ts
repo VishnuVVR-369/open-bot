@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { OutboxItem } from "../../../lib/outbox";
 import { backoff, sendFailure, uploadFailure } from "./failures";
-import { editedMentions, pendingMessages, pendingText, unsentByChat } from "./pending";
+import {
+  editedMentions,
+  lastActive,
+  pendingMessages,
+  pendingText,
+  signOutWarning,
+  unsentByChat,
+} from "./pending";
 
 const item = (clientId: string, chatId: string, change: Partial<OutboxItem> = {}): OutboxItem => ({
   clientId,
@@ -50,6 +57,29 @@ describe("where an unsent message stands", () => {
     );
   });
 
+  it("says where a run of messages stands once, under the last of them in its chat", () => {
+    const items = [
+      item("a1", "a"),
+      item("b1", "b"),
+      item("a2", "a"),
+      item("c1", "c", { attempted: true, failed: true, error: "No." }),
+      item("c2", "c", { attempted: true, failed: true, error: "No." }),
+      item("c3", "c"),
+      item("c4", "c"),
+    ];
+    const shown = pendingMessages(items, new Set(), false);
+    expect(shown.map((entry) => [entry.item.clientId, entry.showStatus])).toEqual([
+      ["a1", false],
+      ["b1", true],
+      ["a2", true],
+      // Each refused one says why; what waits behind them says so once.
+      ["c1", true],
+      ["c2", true],
+      ["c3", false],
+      ["c4", true],
+    ]);
+  });
+
   it("sums up each chat for the chat list", () => {
     const summary = unsentByChat([
       item("a1", "a"),
@@ -58,6 +88,32 @@ describe("where an unsent message stands", () => {
     ]);
     expect(summary.get("a")).toMatchObject({ count: 2, failed: false, latest: { clientId: "a2" } });
     expect(summary.get("b")).toMatchObject({ count: 1, failed: true });
+  });
+
+  it("moves a chat you just wrote in to the top of the list", () => {
+    const unsent = unsentByChat([item("a1", "a", { createdAt: "2026-11-30T10:05:00.000Z" })]);
+    expect(lastActive("2026-11-30T09:00:00.000Z", unsent.get("a"))).toBe(
+      "2026-11-30T10:05:00.000Z",
+    );
+    // A reply that came after it wins, and a chat with nothing unsent keeps its own time.
+    expect(lastActive("2026-11-30T11:00:00.000Z", unsent.get("a"))).toBe(
+      "2026-11-30T11:00:00.000Z",
+    );
+    expect(lastActive("2026-11-30T09:00:00.000Z", undefined)).toBe("2026-11-30T09:00:00.000Z");
+  });
+});
+
+describe("signing out", () => {
+  it("says first that it deletes what hasn't been sent", () => {
+    expect(signOutWarning(0)).toBe(
+      "This phone stops getting notifications until you sign in again.",
+    );
+    expect(signOutWarning(1)).toBe(
+      "1 message you wrote hasn't been sent yet. Signing out deletes it. This phone stops getting notifications until you sign in again.",
+    );
+    expect(signOutWarning(3)).toMatch(
+      /^3 messages you wrote haven't been sent yet\. Signing out deletes them\./,
+    );
   });
 });
 
@@ -85,6 +141,11 @@ describe("sorting failures", () => {
     expect(sendFailure(new DOMException("Aborted", "AbortError")).kind).toBe("retry");
     for (const status of [500, 502, 503, 408, 429])
       expect(sendFailure(answer(status, "X", "Busy", false)).kind).toBe("retry");
+    // A server's words for its own failure are internal: the line under the message is plain.
+    expect(sendFailure(answer(500, "INTERNAL", "connect ECONNREFUSED 127.0.0.1:7070"))).toEqual({
+      kind: "retry",
+      message: "open-bot had a problem. Trying again.",
+    });
   });
 
   it("stops at the server's refusal, the whole chat when the chat is gone", () => {
@@ -107,9 +168,14 @@ describe("sorting failures", () => {
   });
 
   it("keeps an upload that ran out of tries, and stops at one the server refused", () => {
-    expect(uploadFailure({ kind: "failed", message: "x", unreachable: true }, "a.txt").kind).toBe(
-      "retry",
-    );
+    expect(
+      uploadFailure({ kind: "failed", message: "x", retryLater: "unreachable" }, "a.txt"),
+    ).toEqual({ kind: "retry", message: "Couldn't reach open-bot. Trying again." });
+    // The server answered, so it's not the connection: say so, without its internal words.
+    expect(uploadFailure({ kind: "failed", message: "x", retryLater: "server" }, "a.txt")).toEqual({
+      kind: "retry",
+      message: "open-bot had a problem. Trying again.",
+    });
     expect(uploadFailure({ kind: "failed", message: "Too big." }, "a.txt")).toEqual({
       kind: "failed",
       message: "a.txt: Too big.",

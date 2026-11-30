@@ -106,6 +106,8 @@ Pass the teammate's id (`select id, name from teammates where archived_at is nul
 `maestro/vault.yaml` opens the vault past the fingerprint prompt with the phone's PIN, adds a made-up login, edits it, deletes it, and gives a teammate a budget and takes it away again.
 Pass a teammate with no budget, and the PIN if it isn't the emulator's 1111: `maestro test -e TEAMMATE=<name> -e PIN=<pin> maestro/vault.yaml`.
 The vault's screens block screenshots, so Maestro's of them come out black unless Metro runs with `EXPO_PUBLIC_ALLOW_SCREEN_CAPTURE=1`.
+`maestro/outbox.yaml` turns airplane mode on, writes three messages in a chat, edits the first and deletes the second, kills and opens the app again (past App lock with the PIN), and checks they're still waiting, then turns airplane mode off and waits for both to be sent.
+Pass a direct chat: `maestro test -e CHAT_ID=<chat id> maestro/outbox.yaml`; it turns airplane mode off however it ends.
 These flows need an on-screen keyboard, such as Gboard: with a keyboardless test input method (agent-device installs one), `hideKeyboard` presses Back instead, and an editor asks to discard what was typed.
 Switch back with `adb shell ime set com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`.
 To check sharing, send a share with `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'https://example.com'" dev.openbot.mobile.dev`.

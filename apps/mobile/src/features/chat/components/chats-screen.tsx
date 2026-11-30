@@ -38,6 +38,7 @@ import { queryKeys } from "@/lib/query";
 import { useChats } from "@/features/chat/hooks";
 import type { UnsentSummary } from "@/features/chat/outbox/pending";
 import { useUnsent } from "@/features/chat/outbox/use-outbox";
+import { lastActive } from "@/features/chat/outbox/pending";
 import { UnsentLine, unsentLabel } from "@/features/chat/components/unsent-line";
 import { useComputerOffline } from "@/features/computer/hooks";
 import { useTeammates } from "@/features/teammates/hooks";
@@ -108,6 +109,7 @@ function ChatRow({
   const subtitle = plainText(chatSubtitle(chat, teammate, teammates));
   // Who it's about leads the second line, as "Kit: …" does in a preview.
   const speaker = teammate && namedForTopic(chat, teammate) ? teammate.name : null;
+  const when = ago(lastActive(chat.lastActivityAt, unsent));
   return (
     <Pressable
       onPress={() => router.push(`/chats/${chat.id}`)}
@@ -123,7 +125,7 @@ function ChatRow({
         live,
         chat.unread ? "unread" : null,
         subtitle,
-        ago(chat.lastActivityAt),
+        when,
       ]
         .filter(Boolean)
         .join(", ")}
@@ -172,7 +174,7 @@ function ChatRow({
             muted={!chat.unread}
             style={[styles.when, chat.unread && { fontWeight: "600" }]}
           >
-            {ago(chat.lastActivityAt)}
+            {when}
           </Text>
         </View>
         <View style={styles.titleRow}>
@@ -240,9 +242,15 @@ export default function Chats() {
     });
   }, [navigation, colors.foreground]);
   const { refreshing, onRefresh } = usePullToRefresh(chats.refetch);
+  // A chat you just wrote in moves up at once, even before what you wrote is sent.
   const sorted = useMemo(
-    () => [...(chats.data ?? [])].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt)),
-    [chats.data],
+    () =>
+      [...(chats.data ?? [])].sort((a, b) =>
+        lastActive(b.lastActivityAt, unsent.get(b.id)).localeCompare(
+          lastActive(a.lastActivityAt, unsent.get(a.id)),
+        ),
+      ),
+    [chats.data, unsent],
   );
   const shown = useMemo(() => sorted.filter((chat) => matches(chat, filter)), [sorted, filter]);
   // Only offer the filters that would show something.

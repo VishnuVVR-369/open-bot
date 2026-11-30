@@ -266,7 +266,7 @@ describe("the outbox sender", () => {
       .mockResolvedValueOnce({
         kind: "failed",
         message: "The upload didn't go through. Check your connection.",
-        unreachable: true,
+        retryLater: "unreachable",
       });
     await sender.start("u1");
     await flush();

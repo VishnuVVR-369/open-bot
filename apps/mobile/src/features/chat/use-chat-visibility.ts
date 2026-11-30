@@ -90,8 +90,9 @@ export function useChatVisibility(
     };
   }, [chatId, finished, historyVersion, caughtUp, markRead]);
 
+  // A failed refresh shows as the chat's error, with its own Retry: the caller has nothing to add.
   return useCallback(async () => {
     if (refresh.current) await refresh.current();
-    else await refreshHistory();
+    else await refreshHistory().catch(() => {});
   }, [refreshHistory]);
 }

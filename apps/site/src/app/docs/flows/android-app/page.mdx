@@ -64,24 +64,28 @@ You can steer a working teammate with another message, stop it, or retry a faile
 Everything you send from the phone goes through its outbox, online or not: the composer, Share to a teammate, and Ask about a page.
 The message shows in the chat at once, in the order you wrote it, and goes to the server from there.
 Online that takes a moment, and the chat shows nothing extra unless it takes longer than a second and a half ("Sending…").
-Offline, the composer says "You're offline. What you send goes once you're back.", and each message waits under its bubble: "Waiting for a connection".
+Offline, the composer says "You're offline. What you send goes once you're back.", and the messages wait with "Waiting for a connection" under the last of them.
+A run of messages that stand the same way says so once, under the last one; a refused one always says why under itself.
+A chat that can't load (you're offline, or it was archived) still shows the messages you wrote in it under its notice, and loads again by itself once you're back online.
 What you wrote survives the app being closed or killed, and goes when you're back online, when you come back to the app, or once you sign in again.
 
 Each chat's messages go strictly in the order you wrote them, one at a time; different chats don't wait for each other.
-Until the phone starts sending a message you can tap it to edit its words or delete it.
-Once an attempt has started, the server may already have it, so it can't change or be deleted any more.
+Until the phone starts sending a message's words you can tap it to edit them or delete it; a message whose files haven't uploaded yet is still yours to change.
+Once its words have gone out, the server may already have it, so it can't change or be deleted any more.
 A message that got no answer (no connection, no answer within 30 seconds, or the server failing) is sent again with the same id, after 2 seconds and then twice as long each time, up to a minute, so the server keeps it once however often it arrives.
+Its line says which it was: "Couldn't reach open-bot. Trying again." when nothing answered, and "open-bot had a problem. Trying again." when the server answered with a failure, never the server's own internal words.
 
 A message the server refuses (the chat was archived or deleted, a file it won't take) stays in the chat as "Not sent", with the reason, Retry and Delete.
 The messages you wrote after it in that chat wait for it ("Waits for the message above"), so none arrives before one you wrote earlier; Retry or Delete lets them go.
 When the reason is the chat's own (archived or deleted), every message waiting for it is marked the same way at once.
-The chat list shows a chat with unsent messages by its last one ("You: …", or "Not sent: …" in red), and Home lists refused ones under Needs you.
+The chat list shows a chat with unsent messages by its last one ("You: …", or "Not sent: …" in red), and a chat you just wrote in moves to the top.
+Home lists refused ones under Needs you and counts each chat with one among the things that need you.
 
 Files you attach offline wait in the composer ("Uploads when you're back") and can go with the message; the phone keeps a copy of each until it's uploaded, then sends the message with them.
 A file that was uploading when the connection dropped goes back to waiting, and waiting files upload as soon as you're back.
 @mentions are kept as you wrote them; editing a message works them out again from the new words.
 The phone keeps up to 50 unsent messages.
-Signing out forgets every unsent message and its files, so nothing is sent for the account you left.
+Signing out forgets every unsent message and its files, so nothing is sent for the account you left; its confirmation says first how many it deletes.
 
 A message that arrives late is handled as if you had just sent it: if the teammate is working in that chat when it arrives, it joins that turn, whichever turn that is; otherwise it starts a new one.
 In a group, the teammates you mentioned get it if they're still in the group, and the lead otherwise.
@@ -104,6 +108,7 @@ Notification approvals can be decided without opening the app; purchases use Rev
 Approvals, takeovers and Type the code are never kept to send later.
 An approval decided much later could act on a situation that has changed, and a sensitive one needs a fresh check of your fingerprint.
 So while the phone is offline, approval buttons are off with "You're offline. Decide when you're back online.", Take over, Wake and Hand back are off on the screen and the Computer list, and Send code is off in Type the code.
+An open screen says "You're offline" rather than that the computer can't be reached.
 A decision from a notification that can't reach the server says so ("Couldn't reach open-bot", "Open to decide"); nothing is retried behind your back.
 Reply on a message notification sends directly to its teammate, including in a group chat.
 A reply that isn't sent stays in the notification in full, says it wasn't sent, and opens its chat; opening the chat doesn't clear it, so you dismiss it once you've sent it again.

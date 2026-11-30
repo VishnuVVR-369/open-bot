@@ -5,7 +5,7 @@ import {
   type MessageView,
   type StreamRunEvent,
 } from "@open-bot/api";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CancelledError, isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
@@ -17,6 +17,14 @@ import { useChatVisibility } from "./use-chat-visibility";
 const BUFFER = 2_000;
 
 const NONE: readonly MessageView[] = [];
+/** How many newer fetches a catch-up follows before it gives up on the chat settling. */
+const SUPERSEDED_JOINS = 3;
+
+/** Nothing, when a newer fetch cancelled this one; any other failure is the caller's. */
+function superseded(error: unknown): undefined {
+  if (isCancelledError(error)) return undefined;
+  throw error;
+}
 
 /**
  * A chat's loaded history, kept continuous across snapshots and live events. `delivered` are
@@ -174,7 +182,12 @@ export function useChat(chatId: string, delivered: readonly MessageView[] = NONE
   );
   const refreshHistory = useCallback(async () => {
     await queryClient.cancelQueries({ queryKey: queryKeys.chat(chatId), exact: true });
-    const result = await refetchQuery({ throwOnError: true });
+    let result = await refetchQuery({ throwOnError: true }).catch(superseded);
+    // A newer fetch replaced this one (a reply landed, or a message was delivered): that one is
+    // at least as fresh, so the catch-up waits for it instead of failing.
+    for (let joins = 0; !result && joins < SUPERSEDED_JOINS; joins += 1)
+      result = await refetchQuery({ throwOnError: true, cancelRefetch: false }).catch(superseded);
+    if (!result) throw new CancelledError({ silent: true });
     if (!result.isSuccess) throw result.error;
     return result.dataUpdatedAt;
   }, [chatId, queryClient, refetchQuery]);

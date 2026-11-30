@@ -15,9 +15,11 @@ export function statusLine(
   teammates: TeammateSummary[],
   computerOffline = false,
   approvals = home.pendingApprovals,
+  /** Chats with messages the phone couldn't send, each a card of its own under it. */
+  refusedChats = 0,
 ): string {
   // What you can act on in the app, the same things the section under it lists one by one.
-  const needs = approvals + home.takeoverRequests.length;
+  const needs = approvals + home.takeoverRequests.length + refusedChats;
   if (needs > 0) return `${plural(needs, "thing")} ${needs === 1 ? "needs" : "need"} you.`;
   if (computerOffline) return "Nothing needs you. Work picks up when the computer is back.";
   const working = teammates.filter((teammate) => teammateStatus(teammate).activity === "working");

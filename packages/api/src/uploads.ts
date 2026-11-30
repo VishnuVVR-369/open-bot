@@ -49,10 +49,11 @@ export type UploadAnswer =
   /** Worth sending again with the same id: the network or the server had a moment. */
   | { kind: "retry"; message: string }
   /**
-   * Sending it again won't help, or every try went unanswered (`unreachable`): the phone's outbox
-   * keeps such a file and tries again once it can reach open-bot.
+   * Sending it again won't help, or every try in a row failed in a way that may pass later
+   * (`retryLater`): no answer came (`unreachable`), or the server kept failing (`server`). The
+   * phone's outbox keeps such a file and tries again later.
    */
-  | { kind: "failed"; message: string; unreachable?: true }
+  | { kind: "failed"; message: string; retryLater?: "unreachable" | "server" }
   | { kind: "signedOut" };
 
 export function readUploadAnswer(status: number, body: string): UploadAnswer {
@@ -110,6 +111,8 @@ export async function uploadWithRetries(transport: UploadTransport): Promise<Upl
   const { signal } = transport;
   const sleep = transport.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
   let last: UploadAnswer = { kind: "retry", message: "The upload didn't go through." };
+  // Whether the last try got no answer at all, rather than one from the server.
+  let unanswered = true;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     if (signal.aborted) return CANCELLED;
     if (attempt > 0) {
@@ -122,20 +125,27 @@ export async function uploadWithRetries(transport: UploadTransport): Promise<Upl
     }
     try {
       const answer = await transport.send();
+      unanswered = !answer;
       last = answer
         ? readUploadAnswer(answer.status, answer.body)
         : { kind: "retry", message: "The upload didn't go through." };
     } catch {
       if (signal.aborted) return CANCELLED;
+      unanswered = true;
       last = { kind: "retry", message: "Couldn't reach open-bot. Trying again." };
     }
     if (last.kind !== "retry") return last;
   }
-  return last.kind === "retry"
+  if (last.kind !== "retry") return last;
+  return unanswered
     ? {
         kind: "failed",
         message: "The upload didn't go through. Check your connection.",
-        unreachable: true,
+        retryLater: "unreachable",
       }
-    : last;
+    : {
+        kind: "failed",
+        message: "open-bot couldn't take the file right now. Try again in a moment.",
+        retryLater: "server",
+      };
 }
