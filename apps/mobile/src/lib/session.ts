@@ -5,15 +5,28 @@ import { releasePhoneConnection, signingOutDuring } from "./phone-egress";
 import { clearPresence } from "./presence";
 import { queryClient } from "./query";
 
+const signOutListeners = new Set<() => void>();
+
+/**
+ * Something kept for this sign-in outside the query cache, like files still uploading, to stop
+ * and forget when you sign out. Answers a function that stops listening.
+ */
+export function onSignOut(listener: () => void): () => void {
+  signOutListeners.add(listener);
+  return () => void signOutListeners.delete(listener);
+}
+
 /**
  * Sign out. Run progress goes first, at once: nothing for the account you leave draws again, and
- * the phone no longer holds this sign-in (`holdsSignIn`). Then the phone connection: its service
- * stops and its credential is forgotten, then its pairing is revoked while the session still
- * works. Then notifications to this phone stop (that needs the session too), the session ends,
- * which clears its cookie from SecureStore, and everything cached is forgotten.
+ * the phone no longer holds this sign-in (`holdsSignIn`); so does anything kept with `onSignOut`.
+ * Then the phone connection: its service stops and its credential is forgotten, then its pairing
+ * is revoked while the session still works. Then notifications to this phone stop (that needs the
+ * session too), the session ends, which clears its cookie from SecureStore, and everything cached
+ * is forgotten.
  */
 export function signOut(): Promise<void> {
   forgetRunProgress();
+  for (const listener of signOutListeners) listener();
   // No pairing may start, or finish, across a sign-out (lib/phone-egress.ts).
   return signingOutDuring(async () => {
     await releasePhoneConnection().catch((error: unknown) =>

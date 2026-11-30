@@ -18,10 +18,15 @@ export const LOCKS = {
    */
   team: 78123401,
   /**
-   * One uploaded file: writing it, accepting a message that carries it, and cleaning it up. Cleanup
-   * rechecks each candidate under this lock before deleting its file.
+   * One uploaded file: writing it, accepting a message that carries it, copying it into a folder,
+   * and cleaning it up. Cleanup rechecks each candidate under this lock before deleting its file.
    */
   upload: (path: string) => path,
+  /**
+   * One folder on the computer while a file is added to it, so two files added at once never pick
+   * the same free name.
+   */
+  folder: (path: string) => `folder:${path}`,
   /** Picking a connection name nobody has yet (names are unique). */
   connectionNames: "connection_names",
   /**

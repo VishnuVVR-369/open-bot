@@ -1,12 +1,13 @@
 import type { Attachment } from "@open-bot/api";
 import { cantAttach } from "@open-bot/api";
 import * as Crypto from "expo-crypto";
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_ATTACHMENTS, pickedDocument, pickedPhoto, type AttachSource } from "./picked-files";
-import type { PickedFile } from "./uploads";
-import { uploadAttachment } from "./uploads";
+import { pickFiles } from "../files/pick";
+import type { PickSource } from "../files/picked-files";
+import { uploadAttachment, type PickedFile } from "../files/uploads";
+
+/** The most files one message can carry. */
+export const MAX_ATTACHMENTS = 20;
 
 /** A file being attached to the next message. */
 export interface PendingFile {
@@ -101,37 +102,12 @@ export function useAttachments(chatId: string, onError: (message: string | null)
     setFiles((current) => current.filter((pending) => !keys.has(pending.key)));
   }
 
-  async function pick(source: AttachSource) {
+  async function pick(source: PickSource) {
     onError(null);
-    if (source === "files") {
-      const result = await DocumentPicker.getDocumentAsync({
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled) return;
-      add(result.assets.map(pickedDocument));
-      return;
-    }
-    if (source === "camera") {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        onError("Allow open-bot to use the camera in Android's settings.");
-        return;
-      }
-    }
-    const options: ImagePicker.ImagePickerOptions = {
-      mediaTypes: ["images"],
-      quality: 0.85,
-      allowsMultipleSelection: source === "photos",
-      selectionLimit: MAX_ATTACHMENTS,
-    };
-    const result =
-      source === "camera"
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
-    if (result.canceled) return;
-    const now = Date.now();
-    add(result.assets.map((asset, index) => pickedPhoto(asset, { source, index, now })));
+    const result = await pickFiles(source, MAX_ATTACHMENTS);
+    if (!result) return;
+    if ("problem" in result) onError(result.problem);
+    else add(result.files);
   }
 
   return {

@@ -45,6 +45,8 @@ export const queryKeys = {
   notifications: ["notifications", "list"] as const,
   search: (query: string) => ["search", "messages", query] as const,
   file: (path: string) => ["file", path] as const,
+  // No event says a folder changed: Files refreshes one when you pull, or change something in it.
+  folder: (path: string) => ["files", "list", path] as const,
   // A page push refreshes both the list and any open page.
   pages: ["pages", "list"] as const,
   // The "computer" event refreshes everything under "egress": where traffic goes, paired phones.

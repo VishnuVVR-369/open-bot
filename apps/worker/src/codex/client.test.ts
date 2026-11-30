@@ -249,7 +249,11 @@ it("returns failed awake reconnects to lifecycle admission instead of polling a 
     run: async (_reason: string, work: () => Promise<unknown>) => work(),
     connectionLost: lost,
   } as unknown as ComputerLifecycle;
-  await expect(codex.ready()).rejects.toThrow();
+  // A 503, so the owner's apps say the computer is away rather than that something broke.
+  await expect(codex.ready()).rejects.toMatchObject({
+    status: 503,
+    message: expect.stringMatching(/^Can't reach Codex on the computer: /),
+  });
   expect(lost).toHaveBeenCalledTimes(1);
   codex.stop();
 });

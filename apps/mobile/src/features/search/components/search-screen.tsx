@@ -7,6 +7,7 @@ import {
   Brain,
   CalendarClock,
   FileText,
+  Folder,
   House,
   KeySquare,
   ListTodo,
@@ -59,6 +60,12 @@ const PAGES: AppPlace[] = [
     href: "/pages",
     icon: FileText,
     keywords: "html explainers reports documents dashboards",
+  },
+  {
+    title: "Files",
+    href: "/files",
+    icon: Folder,
+    keywords: "computer folders documents uploads downloads workspace shared photos",
   },
   {
     title: "Tasks",

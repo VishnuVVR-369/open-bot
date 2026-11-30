@@ -14,16 +14,17 @@ export interface PickedFile {
 }
 
 /**
- * Upload a picked file as an attachment, straight from disk, with progress. It keeps one id for
- * every attempt, so a retry after a lost answer never stores the file twice; before sending it
- * again, it asks whether the last attempt made it after all.
+ * Upload a picked file, straight from disk, with progress: an attachment for a message, or a file
+ * that `files.add` then puts in a folder. It keeps one id for every attempt (`uploadId`, or a new
+ * one), so a retry after a lost answer never stores the file twice; before sending it again, it
+ * asks whether the last attempt made it after all.
  */
 export async function uploadAttachment(
   picked: PickedFile,
-  options: { onProgress: (fraction: number) => void; signal: AbortSignal },
+  options: { onProgress: (fraction: number) => void; signal: AbortSignal; uploadId?: string },
 ): Promise<UploadAnswer> {
   if (options.signal.aborted) return { kind: "failed", message: "Cancelled." };
-  const uploadId = Crypto.randomUUID();
+  const uploadId = options.uploadId ?? Crypto.randomUUID();
   let file: File;
   let headers: Record<string, string>;
   try {

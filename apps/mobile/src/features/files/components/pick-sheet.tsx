@@ -3,30 +3,40 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/text";
 import { haptics } from "@/lib/haptics";
-import type { AttachSource } from "@/features/chat/picked-files";
+import type { PickSource } from "@/features/files/picked-files";
 import { radius, space, useColors } from "@/theme";
 
 const SOURCES = [
-  { source: "camera", label: "Camera", Icon: Camera, testID: "attach-camera" },
-  { source: "photos", label: "Photos", Icon: ImageIcon, testID: "attach-photos" },
-  { source: "files", label: "Files", Icon: FileUp, testID: "attach-files" },
+  { source: "camera", label: "Camera", Icon: Camera },
+  { source: "photos", label: "Photos", Icon: ImageIcon },
+  { source: "files", label: "Files", Icon: FileUp },
 ] as const;
 
-/** Where to attach from: a new photo, your photos, or your files. */
-export function AttachSheet({
+/**
+ * Where to pick files from on the phone: a new photo, your photos, or your files. A chat attaches
+ * them; Files uploads them to a folder on the computer. `testID` names the sheet, and each choice
+ * is `<testID>-camera`, `-photos` or `-files` with "-sheet" left off ("attach-sheet" has
+ * "attach-files").
+ */
+export function PickSheet({
   open,
   onClose,
   onPick,
+  title,
+  testID,
 }: {
   open: boolean;
   onClose: () => void;
-  onPick: (source: AttachSource) => void;
+  onPick: (source: PickSource) => void;
+  title?: string;
+  testID: string;
 }) {
   const colors = useColors();
+  const prefix = testID.replace(/-sheet$/, "");
   return (
-    <Sheet open={open} onClose={onClose} testID="attach-sheet">
+    <Sheet open={open} onClose={onClose} title={title} testID={testID}>
       <View style={styles.grid}>
-        {SOURCES.map(({ source, label, Icon, testID }) => (
+        {SOURCES.map(({ source, label, Icon }) => (
           <Pressable
             key={source}
             onPress={() => {
@@ -37,7 +47,7 @@ export function AttachSheet({
             accessibilityLabel={source === "camera" ? "Take a photo" : label}
             android_ripple={{ color: colors.muted }}
             style={[styles.tile, { backgroundColor: colors.subtle }]}
-            testID={testID}
+            testID={`${prefix}-${source}`}
           >
             <View style={[styles.icon, { backgroundColor: colors.surface }]}>
               <Icon size={22} color={colors.foreground} />

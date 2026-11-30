@@ -1,0 +1,1 @@
+ALTER TABLE "uploads" ADD COLUMN "copied_to" text;

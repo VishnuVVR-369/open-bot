@@ -31,7 +31,7 @@ import { haptics } from "@/lib/haptics";
 import { useAttachments } from "@/features/chat/use-attachments";
 import { fonts, radius, space, useColors } from "@/theme";
 import { mix } from "@/theme/mix";
-import { AttachSheet } from "./attach-sheet";
+import { PickSheet } from "@/features/files/components/pick-sheet";
 import { AttachmentChip } from "./attachment-chip";
 import { MentionMenu } from "./mention-menu";
 
@@ -275,7 +275,8 @@ export function Composer({
           </Pressable>
         )}
       </View>
-      <AttachSheet
+      <PickSheet
+        testID="attach-sheet"
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         onPick={(source) => {

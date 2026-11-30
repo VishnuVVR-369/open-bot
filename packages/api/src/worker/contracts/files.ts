@@ -1,4 +1,4 @@
-import { computer, ok } from "../base";
+import { computer, id, ok } from "../base";
 import { z } from "zod";
 import { fileListingSchema } from "../views";
 
@@ -20,6 +20,14 @@ export const filesContract = {
   put: computer
     .route({ method: "POST", path: "/internal/files/put" })
     .input(z.object({ dir: z.string(), name: z.string().min(1), dataBase64: z.string() }))
+    .output(z.object({ path: z.string() })),
+  /**
+   * Add a finished upload (`PUT /internal/uploads/{uploadId}`) to a folder, under a name that
+   * isn't taken there. Adding the same upload again answers the same path.
+   */
+  add: computer
+    .route({ method: "POST", path: "/internal/files/add" })
+    .input(z.object({ uploadId: id, dir: z.string() }))
     .output(z.object({ path: z.string() })),
   /** Refused for folders the system needs, like an active teammate's workspace. */
   remove: computer
