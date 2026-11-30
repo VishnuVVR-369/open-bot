@@ -207,6 +207,12 @@ export function replyText(sent: boolean, text: string): { title: string; body: s
     : { title: "Your reply wasn't sent", body: text.trim() };
 }
 
+/** What a reply's notification says when it waits behind `waiting` unsent messages in its chat. */
+export function replyQueuedText(waiting: number, text: string): { title: string; body: string } {
+  const behind = waiting === 1 ? "the message" : `the ${waiting} messages`;
+  return { title: `Reply queued after ${behind} you haven't sent yet`, body: text.trim() };
+}
+
 /**
  * Where an unsent reply's notification opens: the chat the reply was for, where you can send it,
  * even when the notification was about a page.

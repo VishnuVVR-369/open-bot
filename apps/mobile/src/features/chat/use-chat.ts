@@ -5,7 +5,7 @@ import {
   type MessageView,
   type StreamRunEvent,
 } from "@open-bot/api";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CancelledError, isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
@@ -16,8 +16,21 @@ import { useChatVisibility } from "./use-chat-visibility";
 
 const BUFFER = 2_000;
 
-/** A chat's loaded history, kept continuous across snapshots and live events. */
-export function useChat(chatId: string) {
+const NONE: readonly MessageView[] = [];
+/** How many newer fetches a catch-up follows before it gives up on the chat settling. */
+const SUPERSEDED_JOINS = 3;
+
+/** Nothing, when a newer fetch cancelled this one; any other failure is the caller's. */
+function superseded(error: unknown): undefined {
+  if (isCancelledError(error)) return undefined;
+  throw error;
+}
+
+/**
+ * A chat's loaded history, kept continuous across snapshots and live events. `delivered` are
+ * messages this phone sent (the outbox's), shown until a snapshot has them.
+ */
+export function useChat(chatId: string, delivered: readonly MessageView[] = NONE) {
   const queryClient = useQueryClient();
   const { watchChat } = useRealtime();
   const query = useQuery({
@@ -41,7 +54,6 @@ export function useChat(chatId: string) {
     liveRef.current = next;
     setLive(next);
   }, []);
-  const [sent, setSent] = useState<MessageView[]>([]);
   // Once we've paged back, that oldest page determines whether there's more history.
   const [hasOlder, setHasOlder] = useState<boolean | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -68,7 +80,6 @@ export function useChat(chatId: string) {
     setLoadedSnapshot(null);
     setRefreshingHistory(false);
     setHistoryError(null);
-    setSent([]);
     setHasOlder(null);
     setLoadingOlder(false);
     setOlderError(null);
@@ -145,25 +156,22 @@ export function useChat(chatId: string) {
     }, [chatId, streamVersion, watchChat, refetchSoon, updateLive]),
   );
 
-  /** Show a message you just sent, before the next snapshot has it. */
-  const addSent = useCallback(
-    (message: MessageView) => {
-      setSent((current) => [...current, message]);
-      refetchSoon();
-    },
-    [refetchSoon],
-  );
+  // A message the phone just sent shows at once; the next snapshot brings what it started.
+  const lastDelivered = delivered.at(-1)?.id;
+  useEffect(() => {
+    if (lastDelivered) refetchSoon();
+  }, [lastDelivered, refetchSoon]);
 
   const entries = useMemo(() => {
     if (!live) return [];
     const key = (entry: ChatEntry) =>
       entry.type === "message" ? `m:${entry.message.id}` : `r:${entry.run.id}`;
     const known = new Set(live.entries.map(key));
-    const extra: ChatEntry[] = sent
+    const extra: ChatEntry[] = delivered
       .filter((message) => !known.has(`m:${message.id}`))
       .map((message) => ({ type: "message", at: message.createdAt, message }));
     return [...live.entries, ...extra].sort((a, b) => a.at.localeCompare(b.at));
-  }, [live, sent]);
+  }, [live, delivered]);
 
   const finished = useMemo(
     () =>
@@ -174,7 +182,12 @@ export function useChat(chatId: string) {
   );
   const refreshHistory = useCallback(async () => {
     await queryClient.cancelQueries({ queryKey: queryKeys.chat(chatId), exact: true });
-    const result = await refetchQuery({ throwOnError: true });
+    let result = await refetchQuery({ throwOnError: true }).catch(superseded);
+    // A newer fetch replaced this one (a reply landed, or a message was delivered): that one is
+    // at least as fresh, so the catch-up waits for it instead of failing.
+    for (let joins = 0; !result && joins < SUPERSEDED_JOINS; joins += 1)
+      result = await refetchQuery({ throwOnError: true, cancelRefetch: false }).catch(superseded);
+    if (!result) throw new CancelledError({ silent: true });
     if (!result.isSuccess) throw result.error;
     return result.dataUpdatedAt;
   }, [chatId, queryClient, refetchQuery]);
@@ -224,7 +237,6 @@ export function useChat(chatId: string) {
     loading: query.isLoading || refreshingHistory,
     error: query.error ?? historyError,
     refetch,
-    addSent,
     hasMore,
     loadingOlder,
     olderError,

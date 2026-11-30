@@ -1,10 +1,9 @@
 import type { TeammateSummary } from "@open-bot/api";
 import { safe } from "@orpc/client";
 import { useQueryClient } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { Check, Link2, Share2 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TeammateAvatar } from "@/features/teammates/components/teammate-avatar";
@@ -15,6 +14,9 @@ import { Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
+import { onlineNow } from "@/lib/network";
+import { OutboxError } from "@/lib/outbox";
+import { queueMessage } from "@/features/chat/outbox/use-outbox";
 import { haptics } from "@/lib/haptics";
 import { queryKeys } from "@/lib/query";
 import { useTeammates } from "@/features/teammates/hooks";
@@ -103,11 +105,8 @@ export default function ShareScreen() {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const clientId = useRef(Crypto.randomUUID());
-  // A new share (shared again while this is open) is a new message.
   const shareId = shared?.id;
   useEffect(() => {
-    clientId.current = Crypto.randomUUID();
     setProblem(null);
   }, [shareId]);
 
@@ -142,6 +141,12 @@ export default function ShareScreen() {
     setProblem(null);
     let chatId = chosen.directChatId;
     if (!chatId) {
+      // A first chat with them is made on the server, so that needs a connection.
+      if (!(await onlineNow())) {
+        setSending(false);
+        setProblem(`You're offline. Share with ${chosen.name} once you're back.`);
+        return;
+      }
       const created = await safe(api.chats.newDirect({ teammateId: chosen.id }));
       if (created.error) {
         setSending(false);
@@ -150,23 +155,24 @@ export default function ShareScreen() {
       }
       chatId = created.data.chatId;
     }
-    const result = await safe(
-      api.chats.send({
-        clientId: clientId.current,
+    // Through the outbox, like anything you write: offline it goes once you're back, and the
+    // chat shows it as waiting until then.
+    try {
+      await queueMessage({
         chatId,
         text: shareMessage(preset, item, note),
         attachments: [],
         mentions: [],
-      }),
-    );
-    setSending(false);
-    if (result.error) {
-      setProblem(errorMessage(result.error));
+        files: [],
+      });
+    } catch (error) {
+      setSending(false);
+      setProblem(error instanceof OutboxError ? error.message : "Couldn't keep this message.");
       return;
     }
+    setSending(false);
     haptics.success();
     void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.chat(chatId) });
     router.replace(`/chats/${chatId}`);
   };
 

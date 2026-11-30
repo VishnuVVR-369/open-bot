@@ -11,6 +11,13 @@ import { isDefinedError, safe } from "@orpc/client";
 import * as Crypto from "expo-crypto";
 import { AppState } from "react-native";
 import { api } from "@/lib/api";
+import {
+  enqueueMessage,
+  getOutbox,
+  outboxLoaded,
+  outboxSaved,
+  outboxSenderActive,
+} from "@/lib/outbox";
 import { visibleChat } from "@/lib/realtime";
 import { palette } from "@/theme/colors";
 import RunProgress from "../../modules/run-progress";
@@ -21,6 +28,7 @@ import {
   planNotification,
   isUnsentReplyId,
   replyChatUrl,
+  replyQueuedText,
   replyText,
   resultRunId,
   runProgressData,
@@ -159,12 +167,69 @@ async function decide(approvalId: string, decision: ApprovalDecision): Promise<D
   return { kind: "unreachable" };
 }
 
+/**
+ * A reply to a chat with unsent messages goes into the outbox after them, so it can't arrive
+ * before what you wrote earlier; true when it did. The notification says it's waiting. Only while
+ * the app runs signed in (`outboxSenderActive`), so something sends it, and only when none of
+ * them was refused, which would hold it until you act in the app: otherwise it goes at once, as
+ * a reply always did.
+ */
+async function queuedBehind(
+  notification: Notification,
+  chatId: string,
+  teammateId: string,
+  text: string,
+): Promise<boolean> {
+  await outboxLoaded();
+  const waiting = getOutbox().items.filter((item) => item.chatId === chatId);
+  if (!waiting.length || !outboxSenderActive() || waiting.some((item) => item.failed)) return false;
+  const queued = await enqueueMessage({
+    userId: waiting[0]!.userId,
+    chatId,
+    text: text.trim(),
+    mentions: [teammateId],
+    attachments: [],
+    files: [],
+  }).then(
+    () => true,
+    () => false,
+  );
+  // On disk before the notification says it's queued: Android may end this handler's process.
+  if (queued) await outboxSaved();
+  // No room in the outbox: it's sent at once instead, as before.
+  if (!queued) return false;
+  const outcome = replyQueuedText(waiting.length, text);
+  await notifee.displayNotification({
+    id: notification.id,
+    title: outcome.title,
+    body: outcome.body,
+    data: { url: replyChatUrl(undefined, chatId), chatId },
+    android: {
+      channelId: "messages",
+      groupId: "messages",
+      smallIcon: "ic_notification",
+      showTimestamp: true,
+      color: palette.light.foreground,
+      pressAction: { id: "default", launchActivity: "default" },
+      onlyAlertOnce: true,
+      timeoutAfter: 6_000,
+    },
+  });
+  return true;
+}
+
 /** Send what was typed into a notification's Reply, to the teammate the notification is from. */
 async function sendReply(notification: Notification, text: string): Promise<void> {
   const chatId = notification.data?.replyChatId;
   const teammateId = notification.data?.replyBotId; // vocabulary: allow (a stored key)
   // Nothing typed: the notification stays as it was.
   if (!notification.id || typeof chatId !== "string" || !text.trim()) return;
+  if (
+    typeof teammateId === "string" &&
+    teammateId &&
+    (await queuedBehind(notification, chatId, teammateId, text))
+  )
+    return;
   // Without its teammate the reply would mention nobody, and a group's lead would get it instead:
   // it isn't sent.
   const result =

@@ -43,6 +43,8 @@ import { haptics } from "@/lib/haptics";
 import { addPasskey } from "@/lib/passkey";
 import { setPreference, usePreferences, type Preferences } from "@/lib/preferences";
 import { useApprovalRules } from "@/features/approvals/hooks";
+import { signOutWarning } from "@/features/chat/outbox/pending";
+import { getOutbox } from "@/lib/outbox";
 import { useNativeEgress } from "@/features/settings/hooks";
 import { phoneState } from "@/features/settings/phone-connection";
 import { signOut } from "@/lib/session";
@@ -136,7 +138,7 @@ export default function Settings() {
 
   function confirmSignOut() {
     haptics.warning();
-    Alert.alert("Sign out?", "This phone stops getting notifications until you sign in again.", [
+    Alert.alert("Sign out?", signOutWarning(getOutbox().items.length), [
       { text: "Cancel", style: "cancel" },
       { text: "Sign out", style: "destructive", onPress: () => void signOut() },
     ]);

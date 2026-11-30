@@ -1,0 +1,101 @@
+appId: dev.openbot.mobile.dev
+name: Write offline, edit and delete before sending, survive a restart, and send in order once back
+# Run against a signed-in development app with a direct chat open to messages:
+#   maestro test -e CHAT_ID=<chat id> maestro/outbox.yaml
+# Offline is Android's airplane mode: the app reads it as offline, so nothing is tried, even if
+# the local stack stays reachable through `adb reverse`. The flow turns airplane mode off again
+# however it ends. Messages are matched by their whole text, which carries a tag of its own for each
+# run, so the messages an earlier run sent never match.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- evalScript: ${output.run = String(Date.now() % 1000000)}
+- runFlow:
+    file: flows/open-link.yaml
+    env:
+      LINK: openbot://chats/${CHAT_ID}
+- extendedWaitUntil:
+    visible:
+      id: composer-input
+    timeout: 20000
+
+# Offline: the composer says so, and what you send waits in the chat.
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible:
+      id: composer-offline
+    timeout: 15000
+- tapOn:
+    id: composer-input
+- inputText: Outbox first ${output.run}
+- tapOn:
+    id: send
+- extendedWaitUntil:
+    visible:
+      id: pending-offline
+    timeout: 5000
+- tapOn:
+    id: composer-input
+- inputText: Outbox second ${output.run}
+- tapOn:
+    id: send
+- tapOn:
+    id: composer-input
+- inputText: Outbox third ${output.run}
+- tapOn:
+    id: send
+
+# Edit the first before it's sent; it keeps its place.
+- tapOn: "Outbox first ${output.run}"
+- tapOn:
+    id: pending-edit
+- extendedWaitUntil:
+    visible:
+      id: pending-edit-input
+    timeout: 5000
+- eraseText: 30
+- inputText: Outbox first, edited ${output.run}
+- tapOn:
+    id: pending-edit-save
+- extendedWaitUntil:
+    visible: "Outbox first, edited ${output.run}"
+    timeout: 5000
+
+# Delete the second.
+- tapOn: "Outbox second ${output.run}"
+- tapOn:
+    id: pending-menu-delete
+- extendedWaitUntil:
+    notVisible: "Outbox second ${output.run}"
+    timeout: 5000
+
+# Killed and opened again, still offline: nothing is lost or sent.
+- stopApp
+- launchApp:
+    stopApp: false
+- runFlow: flows/app-unlock.yaml
+- runFlow:
+    file: flows/open-link.yaml
+    env:
+      LINK: openbot://chats/${CHAT_ID}
+- extendedWaitUntil:
+    visible: "Outbox third ${output.run}"
+    timeout: 20000
+- assertVisible: "Outbox first, edited ${output.run}"
+- assertNotVisible: "Outbox second ${output.run}"
+- assertVisible:
+    id: pending-offline
+- setAirplaneMode: disabled
+
+# Back online: both go and nothing is left waiting (their order is checked in the sender's tests).
+- extendedWaitUntil:
+    visible: "Outbox third ${output.run}"
+    timeout: 30000
+- assertVisible: "Outbox first, edited ${output.run}"
+- assertNotVisible: "Outbox second ${output.run}"
+- extendedWaitUntil:
+    notVisible:
+      id: pending-message
+    timeout: 30000
+- assertVisible:
+    id: user-message

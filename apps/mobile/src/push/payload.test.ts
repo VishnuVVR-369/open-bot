@@ -6,6 +6,7 @@ import {
   planNotification,
   isUnsentReplyId,
   replyChatUrl,
+  replyQueuedText,
   replyText,
   resultRunId,
   runProgressData,
@@ -203,6 +204,16 @@ describe("phone notifications", () => {
     const long = "Book the 9am one. ".repeat(20).trim();
     // Not "Open to reply.": nothing else keeps what you typed, so it isn't lost.
     expect(replyText(false, ` ${long} `)).toEqual({ title: "Your reply wasn't sent", body: long });
+  });
+
+  it("says a reply waits behind the messages you haven't sent in its chat", () => {
+    expect(replyQueuedText(1, " Book it ")).toEqual({
+      title: "Reply queued after the message you haven't sent yet",
+      body: "Book it",
+    });
+    expect(replyQueuedText(3, "Book it").title).toBe(
+      "Reply queued after the 3 messages you haven't sent yet",
+    );
   });
 
   it("gives an unsent reply a notification id of its own, the same for the same reply", () => {

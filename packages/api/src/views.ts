@@ -76,6 +76,11 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 
 export const messageViewSchema = z.object({
   id: z.string(),
+  /**
+   * The id the sender gave the message (`chats.send`), so the app that sent it can match it to
+   * what it showed while sending; null for messages that had none. Missing from older servers.
+   */
+  clientId: z.string().nullable().optional(),
   role: messageRoleSchema,
   text: z.string(),
   attachments: z.array(attachmentSchema),
@@ -93,6 +98,7 @@ export function toMessageView(
 ): MessageView {
   return {
     id: row.id,
+    clientId: row.clientId ?? null,
     role: row.role,
     text: row.text,
     attachments: row.attachments,

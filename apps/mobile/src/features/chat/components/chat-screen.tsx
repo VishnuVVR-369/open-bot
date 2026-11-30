@@ -1,7 +1,6 @@
-import type { ChatEntry } from "@open-bot/api";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { EllipsisVertical, MessageCircle } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
@@ -15,6 +14,9 @@ import { KeepTopContext } from "@/features/chat/components/foldable-text";
 import { JumpToLatest } from "@/features/chat/components/jump-to-latest";
 import { RunBlock } from "@/features/chat/components/run-block";
 import { TimeStamp } from "@/features/chat/components/time-stamp";
+import { PendingMessageView } from "@/features/chat/components/pending-message";
+import { UnloadedChat } from "@/features/chat/components/unloaded-chat";
+import type { PendingMessage } from "@/features/chat/outbox/pending";
 import { UserMessage } from "@/features/chat/components/user-message";
 import { ConnectionNotice } from "@/features/computer/components/connection-notice";
 import { LoadError, Loading, NotFound } from "@/components/states";
@@ -23,8 +25,11 @@ import {
   composerPlaceholder,
   headerText,
   latestActiveRun,
+  rowKey,
   supersededRuns,
   timelineRows,
+  withPending,
+  type TimelineRow,
 } from "@/features/chat/chat-screen";
 import { headerStatus } from "@/features/chat/chat-status";
 import { chatTitle } from "@/features/chat/chats";
@@ -33,11 +38,13 @@ import { useChats, useNewDirectChat } from "@/features/chat/hooks";
 import { useComputerOffline } from "@/features/computer/hooks";
 import { useTeammates } from "@/features/teammates/hooks";
 import { timeStamp } from "@/features/chat/time-stamp";
+import { useChatOutbox } from "@/features/chat/outbox/use-outbox";
 import { useChat } from "@/features/chat/use-chat";
 import { useChatListScroll } from "@/features/chat/use-chat-list-scroll";
 import { useChatRunTarget } from "@/features/chat/use-chat-run-target";
 import { useKeepTop } from "@/features/chat/use-keep-top";
 import { useKeyboardHeight } from "@/lib/use-keyboard";
+import { useOnReconnect } from "@/lib/network";
 import { space, useColors } from "@/theme";
 
 /** A conversation with a teammate (or a group), live while you're looking at it. */
@@ -46,6 +53,7 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   const { chatId, run: runParam } = useLocalSearchParams<{ chatId: string; run?: string }>();
+  const outbox = useChatOutbox(chatId);
   const {
     chat,
     members,
@@ -54,12 +62,11 @@ export default function ChatScreen() {
     loading,
     error,
     refetch,
-    addSent,
     hasMore,
     loadingOlder,
     olderError,
     loadOlder,
-  } = useChat(chatId);
+  } = useChat(chatId, outbox.delivered);
   const [menuOpen, setMenuOpen] = useState(false);
   // Archived (here or on another device) or deleted: what's cached of it is no use anymore.
   const gone = isNotFound(error);
@@ -70,6 +77,10 @@ export default function ChatScreen() {
   const team = roster ?? members;
   const { keepTop, rendered, pinnedChild } = useKeepTop();
   const scroll = useChatListScroll(chatId, runParam);
+  // What couldn't load while the phone was offline loads once it's back.
+  useOnReconnect(() => {
+    if (error) void refetch();
+  });
 
   const isGroup = chat?.kind === "group";
   const teammate = !isGroup ? members[0] : undefined;
@@ -89,7 +100,10 @@ export default function ChatScreen() {
   );
   const elsewhere = status.elsewhere;
 
-  const data = useMemo(() => timelineRows(entries, runs), [entries, runs]);
+  const data = useMemo(
+    () => withPending(timelineRows(entries, runs), entries, outbox.pending),
+    [entries, runs, outbox.pending],
+  );
   const activeRun = useMemo(() => latestActiveRun(runs), [runs]);
   const activeName = activeRun && team.find((entry) => entry.id === activeRun.teammateId)?.name;
   // Waiting on you or paused for the computer, nothing is being done right now to add to or stop.
@@ -112,14 +126,16 @@ export default function ChatScreen() {
   const latestRunId = useMemo(() => data.find((entry) => entry.type === "run")?.run.id, [data]);
 
   const renderItem = useCallback(
-    ({ item: entry, index }: { item: ChatEntry; index: number }) => {
+    ({ item: entry, index }: { item: TimelineRow; index: number }) => {
       // The list runs newest first, so the entry before this one in time is the next one.
       const older = data[index + 1];
       const stamp = timeStamp(entry.at, older?.at);
       return (
         <Row index={index} rendered={rendered}>
           {stamp && <TimeStamp text={stamp} />}
-          {entry.type === "message" ? (
+          {entry.type === "pending" ? (
+            <PendingMessageView pending={entry.pending} members={members} isGroup={isGroup} />
+          ) : entry.type === "message" ? (
             <UserMessage message={entry.message} />
           ) : (
             <RunBlock
@@ -135,7 +151,7 @@ export default function ChatScreen() {
         </Row>
       );
     },
-    [runs, chatId, team, superseded, data, isGroup, latestRunId, rendered],
+    [runs, chatId, team, superseded, data, isGroup, latestRunId, rendered, members],
   );
 
   return (
@@ -191,20 +207,24 @@ export default function ChatScreen() {
         {loading ? (
           <Loading />
         ) : gone ? (
-          <NotFound
-            icon={MessageCircle}
-            title="This chat is unavailable"
-            body="It may have been deleted, or the link may be wrong."
-            action="Go to Chats"
-            onAction={() => router.navigate("/chats")}
-          />
+          <Unloaded pending={outbox.pending}>
+            <NotFound
+              icon={MessageCircle}
+              title="This chat is unavailable"
+              body="It may have been deleted, or the link may be wrong."
+              action="Go to Chats"
+              onAction={() => router.navigate("/chats")}
+            />
+          </Unloaded>
         ) : error || !chat ? (
-          <LoadError
-            title="Couldn't load this chat"
-            error={error}
-            onRetry={() => void refetch()}
-            onBack={goBack}
-          />
+          <Unloaded pending={outbox.pending}>
+            <LoadError
+              title="Couldn't load this chat"
+              error={error}
+              onRetry={() => void refetch()}
+              onBack={goBack}
+            />
+          </Unloaded>
         ) : (
           <KeepTopContext.Provider value={keepTop}>
             <FlatList
@@ -216,7 +236,7 @@ export default function ChatScreen() {
               }
               // Clipping detaches rows off screen, which would shift the pin's child index.
               removeClippedSubviews={false}
-              keyExtractor={(entry) => (entry.type === "message" ? entry.message.id : entry.run.id)}
+              keyExtractor={rowKey}
               renderItem={renderItem}
               ItemSeparatorComponent={Gap}
               ListFooterComponent={
@@ -281,10 +301,7 @@ export default function ChatScreen() {
               activeRun ? { id: activeRun.id, teammateName: activeName ?? "your teammate" } : null
             }
             canStop={!runHeld}
-            onSent={(message) => {
-              addSent(message);
-              scroll.scrollToLatest();
-            }}
+            onSent={() => scroll.scrollToLatest()}
           />
         </View>
       )}
@@ -302,6 +319,17 @@ export default function ChatScreen() {
       )}
     </View>
   );
+}
+
+/** Why a chat isn't shown, with what you wrote for it and haven't sent, when there's any. */
+function Unloaded({
+  pending,
+  children,
+}: {
+  pending: readonly PendingMessage[];
+  children: ReactNode;
+}) {
+  return pending.length > 0 ? <UnloadedChat notice={children} pending={pending} /> : children;
 }
 
 /** Back where you came from, or to the chats when the chat was opened straight from a link. */

@@ -1,4 +1,4 @@
-import type { ChatEntry } from "@open-bot/api";
+import type { TimelineRow } from "./chat-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FlatList, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
@@ -8,7 +8,7 @@ import type { FlatList, NativeScrollEvent, NativeSyntheticEvent } from "react-na
  * the list measures the rows on the way. Spread the handlers onto the `FlatList` with `list`.
  */
 export function useChatListScroll(chatId: string, runId: string | undefined) {
-  const list = useRef<FlatList<ChatEntry>>(null);
+  const list = useRef<FlatList<TimelineRow>>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   // Older messages sit under the header (the list is inverted, so they're past its far end).
   const [under, setUnder] = useState(false);

@@ -46,12 +46,15 @@ export function ScreenCard({
   busy,
   onOpen,
   onAction,
+  offline = false,
 }: {
   screen: ScreenView;
   /** The action under way on this screen, if any. */
   busy: ScreenAction | null;
   onOpen: () => void;
   onAction: (action: ScreenAction) => void;
+  /** The phone is offline: waking and taking over wait until it's back. */
+  offline?: boolean;
 }) {
   const colors = useColors();
   const state = screenState(screen);
@@ -111,6 +114,7 @@ export function ScreenCard({
             variant={action === "wake" || action === "take-over" ? "primary" : "outline"}
             onPress={() => onAction(action)}
             busy={busy !== null}
+            disabled={offline && (action === "wake" || action === "take-over")}
             testID={`screen-${screen.id}-${action}`}
           />
         )}

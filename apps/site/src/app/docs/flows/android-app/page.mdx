@@ -59,6 +59,39 @@ Feedback offers an option to remember a lesson or try again.
 The reply's menu also has What they remembered: the saved memories that reply was given, each opening to read or edit, or saying it changed or was forgotten since.
 You can steer a working teammate with another message, stop it, or retry a failed or stopped turn.
 
+### Messages written offline
+
+Everything you send from the phone goes through its outbox, online or not: the composer, Share to a teammate, and Ask about a page.
+The message shows in the chat at once, in the order you wrote it, and goes to the server from there.
+Online that takes a moment, and the chat shows nothing extra unless it takes longer than a second and a half ("Sending…").
+Offline, the composer says "You're offline. What you send goes once you're back.", and the messages wait with "Waiting for a connection" under the last of them.
+A run of messages that stand the same way says so once, under the last one; a refused one always says why under itself.
+A chat that can't load (you're offline, or it was archived) still shows the messages you wrote in it under its notice, and loads again by itself once you're back online.
+What you wrote survives the app being closed or killed, and goes when you're back online, when you come back to the app, or once you sign in again.
+A session that ends by itself (it expired, or you signed out elsewhere) keeps what you hadn't sent, and it goes once you sign back in to the same account.
+
+Each chat's messages go strictly in the order you wrote them, one at a time; different chats don't wait for each other.
+Tap an unsent message to copy its words; until the phone starts sending them you can also edit them or delete the message, and a message whose files haven't uploaded yet is still yours to change.
+Once its words have gone out, the server may already have it, so it can't change or be deleted any more.
+A message that got no answer (no connection, no answer within 30 seconds, or the server failing) is sent again with the same id, after 2 seconds and then twice as long each time, up to a minute, so the server keeps it once however often it arrives.
+Its line says which it was: "Couldn't reach open-bot. Trying again." when nothing answered, and "open-bot had a problem. Trying again." when the server answered with a failure, never the server's own internal words.
+
+A message the server refuses (the chat was archived or deleted, a file it won't take) stays in the chat as "Not sent", with the reason, Retry and Delete.
+The messages you wrote after it in that chat wait for it ("Waits for the message above"), so none arrives before one you wrote earlier; Retry or Delete lets them go.
+When the reason is the chat's own (archived or deleted), every message waiting for it is marked the same way at once, says so once under the last of them, and offers Delete all instead of Retry, which can't help; copy any words you want to keep first.
+A file whose kept copy is gone from the phone stops its message with "It's no longer on the phone. Delete this message and attach it again."
+The chat list shows a chat with unsent messages by its last one ("You: …", or "Not sent: …" in red), and a chat you just wrote in moves to the top.
+Home lists refused ones under Needs you and counts each chat with one among the things that need you.
+
+Files you attach offline wait in the composer ("Uploads when you're back") and can go with the message; the phone keeps a copy of each until it's uploaded, then sends the message with them.
+A file that was uploading when the connection dropped goes back to waiting, and waiting files upload as soon as you're back.
+@mentions are kept as you wrote them; editing a message works them out again from the new words.
+The phone keeps up to 50 unsent messages.
+Signing out yourself forgets every unsent message and its files, so nothing is sent for the account you left; its confirmation says first how many it deletes.
+
+A message that arrives late is handled as if you had just sent it: if the teammate is working in that chat when it arrives, it joins that turn, whichever turn that is; otherwise it starts a new one.
+In a group, the teammates you mentioned get it if they're still in the group, and the lead otherwise.
+
 ## Search and history
 
 Use the header's search and notification buttons to find earlier work.
@@ -73,7 +106,15 @@ Approvals supports Approve, Deny and Always allow, with saved rules one tap away
 Requests that spend money, send email or delete things carry a short warning, in the chat and on the request itself.
 Past decisions are grouped by day.
 Notification approvals can be decided without opening the app; purchases use Review and require the phone's authentication check before approval.
+
+Approvals, takeovers and Type the code are never kept to send later.
+An approval decided much later could act on a situation that has changed, and a sensitive one needs a fresh check of your fingerprint.
+So while the phone is offline, approval buttons are off with "You're offline. Decide when you're back online.", Take over, Wake and Hand back are off on the screen and the Computer list, and Send code is off in Type the code.
+An open screen says "You're offline" rather than that the computer can't be reached.
+A decision from a notification that can't reach the server says so ("Couldn't reach open-bot", "Open to decide"); nothing is retried behind your back.
 Reply on a message notification sends directly to its teammate, including in a group chat.
+If that chat has messages you haven't sent yet and the app is open, the reply joins the outbox after them instead, so it can't arrive first, and the notification says it's queued.
+With the app closed, or behind a message the server refused, nothing would send it until you open the app, so it goes at once as before.
 A reply that isn't sent stays in the notification in full, says it wasn't sent, and opens its chat; opening the chat doesn't clear it, so you dismiss it once you've sent it again.
 
 When a teammate's work takes longer than 20 seconds, a quiet notification shows it: "Rex is working", with the kind of step it is on, such as "Searching the web" or "Running a command", and how long it has been going.
@@ -351,7 +392,7 @@ The Computer tab shows the same path at the top, and tapping it opens Phone conn
 
 ### Signing out
 
-Signing out stops the phone connection first: the service stops and the phone forgets its credential before anything else is cleared.
+Signing out forgets run progress and, when you sign out yourself, the outbox's unsent messages first, then stops the phone connection: the service stops and the phone forgets its credential before anything else is cleared.
 Then the app unpairs the phone while the session still works; if it can't reach the server, it remembers to, for that pairing only, and does it once you're signed in again.
 The same goes for Turn off for this phone while offline.
 A phone removed from the web or another phone forgets its pairing the next time its Phone connection screen loads the list, or when it next tries to connect.
@@ -364,3 +405,4 @@ Share a link or text from any app (like a LinkedIn post) and pick open-bot to se
 Choose Make a page explaining this (which runs the built-in /page skill), Summarize it for me, or Just send it, add an optional note, and pick who gets it.
 The message goes to that teammate's main chat, and the chat opens.
 A share waits until you're signed in and past the app lock.
+Offline, a share to a teammate you already have a chat with goes into the outbox like any message; one to a teammate you've never chatted with needs a connection, since the chat is made on the server.

@@ -39,6 +39,9 @@ describe("statusLine", () => {
   it("counts what needs you, approvals and takeovers together", () => {
     expect(statusLine(home(1), [])).toBe("1 thing needs you.");
     expect(statusLine(home(1, 2), [])).toBe("3 things need you.");
+    // A chat with messages that weren't sent is one more, as its card under the line is.
+    expect(statusLine(home(1, 2), [], false, 1, 1)).toBe("4 things need you.");
+    expect(statusLine(home(0), [], false, 0, 1)).toBe("1 thing needs you.");
     // The loaded list wins over Home's count.
     expect(statusLine(home(4), [], false, 0)).toBe(
       "All quiet. Your teammates are ready when you are.",

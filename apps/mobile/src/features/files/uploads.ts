@@ -17,7 +17,8 @@ export interface PickedFile {
  * Upload a picked file, straight from disk, with progress: an attachment for a message, or a file
  * that `files.add` then puts in a folder. It keeps one id for every attempt (`uploadId`, or a new
  * one), so a retry after a lost answer never stores the file twice; before sending it again, it
- * asks whether the last attempt made it after all.
+ * asks whether the last attempt made it after all. The outbox passes the id it keeps with the
+ * file, so that holds across app restarts too.
  */
 export async function uploadAttachment(
   picked: PickedFile,

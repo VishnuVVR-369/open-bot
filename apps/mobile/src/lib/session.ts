@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { forgetRunProgress, holdsSignIn, unregisterPushNotifications } from "@/push/register";
 import { authClient } from "./auth";
+import { clearOutbox } from "./outbox";
 import { releasePhoneConnection, signingOutDuring } from "./phone-egress";
 import { clearPresence } from "./presence";
 import { queryClient } from "./query";
@@ -19,16 +20,25 @@ export function onSignOut(listener: () => void): () => void {
 /**
  * Sign out. Run progress goes first, at once: nothing for the account you leave draws again, and
  * the phone no longer holds this sign-in (`holdsSignIn`); so does anything kept with `onSignOut`.
- * Then the phone connection: its service stops and its credential is forgotten, then its pairing
- * is revoked while the session still works. Then notifications to this phone stop (that needs the
- * session too), the session ends, which clears its cookie from SecureStore, and everything cached
- * is forgotten.
+ * Then the outbox, when you chose to sign out: what you wrote and hadn't sent is forgotten, so
+ * nothing goes out for the account you left (an attempt already running may still land, as it
+ * would have a moment earlier). A session that ended by itself (`keepUnsent`: expired, or revoked
+ * elsewhere) keeps it, since those are the very messages the outbox is for; it stops sending with
+ * the session, sends again when the same account signs back in, and is dropped if another one does
+ * (`keepOnlyUser`). Then the phone connection: its service stops and its credential is forgotten,
+ * then its pairing is revoked while the session still works. Then notifications to this phone stop
+ * (that needs the session too), the session ends, which clears its cookie from SecureStore, and
+ * everything cached is forgotten.
  */
-export function signOut(): Promise<void> {
+export function signOut({ keepUnsent = false }: { keepUnsent?: boolean } = {}): Promise<void> {
   forgetRunProgress();
   for (const listener of signOutListeners) listener();
   // No pairing may start, or finish, across a sign-out (lib/phone-egress.ts).
   return signingOutDuring(async () => {
+    if (!keepUnsent)
+      await clearOutbox().catch((error: unknown) =>
+        console.warn("couldn't clear the outbox", error),
+      );
     await releasePhoneConnection().catch((error: unknown) =>
       console.warn("couldn't stop the phone connection", error),
     );
@@ -42,6 +52,9 @@ export function signOut(): Promise<void> {
 export function useSignOut() {
   return useCallback(() => signOut(), []);
 }
+
+/** The server says the session is gone: sign out, keeping what's unsent for the next sign-in. */
+export const sessionGone = (): Promise<void> => signOut({ keepUnsent: true });
 
 /** What `authClient.useSession()` says. */
 export interface SessionState {
@@ -66,12 +79,13 @@ export function sessionEnded(state: SessionState): boolean {
 /**
  * The session ended without this phone signing out: it expired, or was revoked elsewhere. Once
  * the server says so, this phone signs out too, the same way as when you do, so nothing kept for
- * that sign-in outlives it: run progress, notifications and the phone connection. A phone that
+ * that sign-in outlives it: run progress, notifications and the phone connection. Unsent messages
+ * stay (`sessionGone`): you didn't choose to leave them. A phone that
  * holds no sign-in (signed out already, or never signed in) has nothing to tear down.
  */
 export function useSignOutWhenSessionEnds(state: SessionState) {
   const ended = sessionEnded(state);
   useEffect(() => {
-    if (ended && holdsSignIn()) void signOut();
+    if (ended && holdsSignIn()) void sessionGone();
   }, [ended]);
 }

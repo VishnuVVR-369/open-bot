@@ -1,0 +1,34 @@
+appId: dev.openbot.mobile.dev
+---
+# With App lock on, the app asks for a fingerprint or the phone's PIN when it starts. Maestro can't
+# touch the sensor, so it takes the PIN way (the emulator's is 1111). With App lock off, nothing
+# asks and this does nothing.
+- extendedWaitUntil:
+    visible: Unlock open-bot|Use PIN|PIN area
+    timeout: 8000
+    optional: true
+# The prompt was dismissed: the cover's button asks again.
+- runFlow:
+    when:
+      visible:
+        id: unlock
+    commands:
+      - tapOn:
+          id: unlock
+      - extendedWaitUntil:
+          visible: Use PIN|PIN area
+          timeout: 10000
+- runFlow:
+    when:
+      visible: Use PIN
+    commands:
+      - tapOn: Use PIN
+- runFlow:
+    when:
+      visible: PIN area
+    commands:
+      - inputText: ${PIN || "1111"}
+      - pressKey: Enter
+      - extendedWaitUntil:
+          notVisible: PIN area
+          timeout: 10000

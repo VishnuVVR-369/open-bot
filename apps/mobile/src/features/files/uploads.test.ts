@@ -44,4 +44,29 @@ describe("native attachment uploads", () => {
     expect(result).toEqual({ kind: "failed", message: "Cancelled." });
     expect(native.createTask).not.toHaveBeenCalled();
   });
+
+  it("uploads under the id the outbox keeps with the file, so a resend after a restart is the same upload", async () => {
+    native.createTask.mockReturnValue({
+      uploadAsync: async () => ({
+        status: 200,
+        body: JSON.stringify({
+          id: "22222222-2222-4222-8222-222222222222",
+          status: "complete",
+          attachment: {
+            name: "picked.txt",
+            path: "/home/bot/uploads/x/picked.txt",
+            mime: "text/plain",
+            size: 4,
+          },
+        }),
+      }),
+    });
+    const result = await uploadAttachment(file, {
+      signal: new AbortController().signal,
+      onProgress: vi.fn(),
+      uploadId: "22222222-2222-4222-8222-222222222222",
+    });
+    expect(native.createTask.mock.calls[0]![0]).toContain("22222222-2222-4222-8222-222222222222");
+    expect(result.kind).toBe("complete");
+  });
 });

@@ -1,14 +1,6 @@
-import type { TeammateSummary, MessageView } from "@open-bot/api";
-import {
-  insertMention,
-  mentionedIds,
-  mentionOptions,
-  mentionQuery,
-  sendAttempt,
-  type SendAttempt,
-} from "@open-bot/chat-core";
+import type { TeammateSummary } from "@open-bot/api";
+import { insertMention, mentionedIds, mentionOptions, mentionQuery } from "@open-bot/chat-core";
 import { safe } from "@orpc/client";
-import * as Crypto from "expo-crypto";
 import { useFocusEffect } from "expo-router";
 import { ArrowUp, Mic, Plus, Square } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,12 +14,16 @@ import {
   type TextInputInstance,
   type TextInputSelectionChangeEvent,
 } from "react-native";
+import { OfflineLine } from "@/components/offline-line";
 import { Text } from "@/components/text";
 import { api } from "@/lib/api";
 import { useDictation } from "@/features/chat/dictation";
 import { readDraft, writeDraft } from "@/features/chat/drafts";
 import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
+import { useOnline } from "@/lib/network";
+import { OutboxError } from "@/lib/outbox";
+import { queueMessage } from "@/features/chat/outbox/use-outbox";
 import { useAttachments } from "@/features/chat/use-attachments";
 import { fonts, radius, space, useColors } from "@/theme";
 import { mix } from "@/theme/mix";
@@ -37,9 +33,10 @@ import { MentionMenu } from "./mention-menu";
 
 /**
  * Where you write to a teammate: text (Markdown), dictation, files and photos, and @mentions in
- * a group. Each message gets an id when you first send it, and a retry of the same message reuses
- * it, so a send that timed out but arrived isn't delivered twice. While a teammate is working, an
- * empty box stops them, and what you send joins what they're doing.
+ * a group. Sending puts the message in the outbox (`lib/outbox.ts`), which shows it in the chat
+ * at once and sends it, in order, now or once you're back online; files picked offline go with
+ * it. While a teammate is working, an empty box stops them, and what you send joins what
+ * they're doing when it arrives.
  */
 export function Composer({
   chatId,
@@ -61,7 +58,8 @@ export function Composer({
    * (stopping needs it), so Stop only shows while they're actually working.
    */
   canStop?: boolean;
-  onSent: (message: MessageView) => void;
+  /** The message is in the outbox, on its way. */
+  onSent: () => void;
 }) {
   const colors = useColors();
   const input = useRef<TextInputInstance>(null);
@@ -71,7 +69,7 @@ export function Composer({
   const [stopping, setStopping] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const failedSend = useRef<SendAttempt | null>(null);
+  const online = useOnline();
 
   // What you'd typed here before, unless you've started typing already.
   useEffect(() => {
@@ -103,37 +101,44 @@ export function Composer({
   // A chat can stay mounted under another screen. Stop listening as soon as it loses focus.
   useFocusEffect(useCallback(() => cancelDictation, [cancelDictation]));
 
-  const attaching = useAttachments(chatId, setError);
-  const { files, uploading, failed, ready } = attaching;
-  const hasContent = text.trim().length > 0 || ready.length > 0;
+  const attaching = useAttachments(chatId, setError, online);
+  const { files, uploading, failed, ready, waiting } = attaching;
+  const hasContent = text.trim().length > 0 || ready.length > 0 || waiting.length > 0;
   const canSend = hasContent && !uploading && !failed && !sending;
 
   async function send() {
     if (!canSend) return;
     if (dictation.listening) dictation.stop();
-    const attachments = ready.map((pending) => pending.attachment!);
-    const mentions = isGroup ? mentionedIds(text, members) : [];
-    const thisSend = sendAttempt(
-      failedSend.current,
-      [chatId, text.trim(), attachments, mentions],
-      Crypto.randomUUID,
-    );
-    const { clientId } = thisSend;
+    const written = text;
+    const carried = [...ready, ...waiting];
+    // The box empties at once; the message shows in the chat while it's kept and sent.
     setSending(true);
     setError(null);
-    const result = await safe(api.chats.send({ clientId, chatId, text, attachments, mentions }));
-    setSending(false);
-    if (result.error) {
-      failedSend.current = thisSend;
-      setError(errorMessage(result.error, "Couldn't send. Try again."));
-      return;
-    }
-    failedSend.current = null;
-    haptics.press();
     edit("");
     setCaret(0);
-    attaching.clearSent(ready);
-    onSent(result.data);
+    try {
+      await queueMessage({
+        chatId,
+        text: written.trim(),
+        mentions: isGroup ? mentionedIds(written, members) : [],
+        attachments: ready.map((pending) => pending.attachment!),
+        files: waiting.map((pending) => pending.file),
+      });
+    } catch (problem) {
+      // Not kept: what you wrote comes back, unless you've started something else.
+      setText((typed) => {
+        if (typed) return typed;
+        writeDraft(chatId, written);
+        return written;
+      });
+      setError(problem instanceof OutboxError ? problem.message : "Couldn't keep this message.");
+      return;
+    } finally {
+      setSending(false);
+    }
+    haptics.press();
+    attaching.clearSent(carried);
+    onSent();
   }
 
   async function stop() {
@@ -155,11 +160,18 @@ export function Composer({
     : hasContent || uploading || files.length > 0
       ? "send"
       : "mic";
-  // Dictation stays at hand while a teammate works; Stop sits beside it.
-  const showStop = Boolean(activeRun) && canStop && action === "mic";
+  // Dictation stays at hand while a teammate works; Stop sits beside it (it needs a connection).
+  const showStop = Boolean(activeRun) && canStop && online && action === "mic";
 
   return (
     <View style={{ gap: space(1.5) }}>
+      {!online && (
+        <OfflineLine
+          text="You're offline. What you send goes once you're back."
+          style={{ paddingHorizontal: space(1) }}
+          testID="composer-offline"
+        />
+      )}
       {error && (
         <Text
           variant="small"

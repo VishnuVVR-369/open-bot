@@ -1,9 +1,10 @@
 import type { ApprovalView, TeammateSummary, Home } from "@open-bot/api";
 import { router } from "expo-router";
-import { ChevronRight, Hand, ShieldAlert, Sparkles } from "lucide-react-native";
+import { AlertCircle, ChevronRight, Hand, ShieldAlert, Sparkles } from "lucide-react-native";
 import { Pressable, View, StyleSheet } from "react-native";
 import { TeammateAvatar, needsYouText } from "@/features/teammates/components/teammate-avatar";
 import { ApprovalRow } from "@/features/approvals/components/approval-row";
+import { useUnsent } from "@/features/chat/outbox/use-outbox";
 import { Separator } from "@/components/list-row";
 import { Section } from "@/components/section";
 import { Text } from "@/components/text";
@@ -18,8 +19,8 @@ import { shared } from "./styles";
 
 /**
  * What needs you, each thing on its own: every approval as a row (strongest, as you can decide it
- * right here), then takeovers, then suggested instructions, which open the teammate to decide
- * and aren't counted.
+ * right here), then takeovers, then messages the server refused (each chat's opens it, to retry
+ * or delete), then suggested instructions, which open the teammate to decide and aren't counted.
  */
 export function NeedsYou({
   home,
@@ -39,7 +40,9 @@ export function NeedsYou({
     return teammate ? [{ ...proposal, teammate }] : [];
   });
   const approvalCount = approvals?.length ?? home.pendingApprovals;
-  const needs = approvalCount + home.takeoverRequests.length;
+  const unsent = useUnsent();
+  const refused = [...unsent].filter(([, summary]) => summary.failed);
+  const needs = approvalCount + home.takeoverRequests.length + refused.length;
   if (needs === 0 && proposals.length === 0) return null;
   const pendingFill = mix(colors.attention, colors.surface, 0.07);
   return (
@@ -125,6 +128,33 @@ export function NeedsYou({
             </Callout>
           );
         })}
+        {refused.map(([chatId, summary]) => (
+          <Callout
+            key={chatId}
+            leading={
+              <View
+                style={[
+                  shared.mark,
+                  { backgroundColor: mix(colors.destructive, colors.surface, 0.14) },
+                ]}
+              >
+                <AlertCircle size={20} color={colors.destructive} />
+              </View>
+            }
+            onPress={() => router.push(`/chats/${chatId}`)}
+            action="Open"
+            testID="not-sent"
+          >
+            <Text variant="label">
+              {summary.count === 1
+                ? "A message wasn't sent"
+                : `${summary.count} messages weren't sent`}
+            </Text>
+            <Text variant="small" muted numberOfLines={2} style={styles.calloutBody}>
+              {summary.latest.text || summary.latest.files[0]?.name || "Files"}
+            </Text>
+          </Callout>
+        ))}
         {proposals.map((proposal) => (
           <Pressable
             key={proposal.id}

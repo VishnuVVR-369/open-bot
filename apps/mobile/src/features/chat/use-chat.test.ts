@@ -169,6 +169,33 @@ describe("refreshed history continuity", () => {
     expect(hook.error).toBeNull();
   });
 
+  it("follows newer fetches that replace a catch-up instead of failing it", async () => {
+    await render();
+    const answers: ((data: ChatData) => void)[] = [];
+    state.get.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    let caughtUp: Promise<void> = Promise.resolve();
+    await act(async () => {
+      caughtUp = hook.refetch();
+      await Promise.resolve();
+    });
+    // Two messages delivered while it loads: each refetch cancels the one before it.
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ["chat", "a"] });
+      await Promise.resolve();
+      void client.invalidateQueries({ queryKey: ["chat", "a"] });
+      await Promise.resolve();
+    });
+    expect(answers).toHaveLength(3);
+    await act(async () => {
+      answers.at(-1)!(page(32, 61));
+      await caughtUp;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // It waited for the newest of them, and asked for nothing more.
+    expect(answers).toHaveLength(3);
+    expect(ids().at(-1)).toBe("r61");
+  });
+
   it("discards an intervening page after switching chats", async () => {
     let finish!: (data: ChatData) => void;
     state.get.mockReturnValue(
