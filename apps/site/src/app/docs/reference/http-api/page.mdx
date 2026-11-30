@@ -39,6 +39,7 @@ A call may send up to 8 MB, which the biggest input, a 2 MB teammate file, fits 
 | `modelLogs`                                        | Model logs: runs, requests, tools, usage and retention                     |
 
 `files.list`, `telegram.status`, `push.status` and `settings.rateLimits` ask the worker, and fail with status 503 while it can't be reached, which the browser shows as offline.
+A procedure that needs the computer also fails with 503 when the computer doesn't wake or Codex on it can't be reached (`ComputerUnreachable` in `apps/worker/src/core/errors.ts`), which the apps show as the computer being away.
 
 ### Files, streams and tokens
 

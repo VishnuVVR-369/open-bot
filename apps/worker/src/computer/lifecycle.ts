@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ComputerLifecycleStatus, ComputerPhase } from "@open-bot/domain";
+import { ComputerUnreachable } from "../core/errors";
 import { errorMessage } from "../logger";
 
 export interface LifecycleHooks {
@@ -142,7 +143,7 @@ export class ComputerLifecycle {
         "idle",
         "The computer didn't wake up. Your next task or Wake screen will try again.",
       );
-      throw new Error(`Computer wake failed: ${errorMessage(error)}`, { cause: error });
+      throw new ComputerUnreachable(`Computer wake failed: ${errorMessage(error)}`, error);
     } finally {
       scope.active = false;
     }

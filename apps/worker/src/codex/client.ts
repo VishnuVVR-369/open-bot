@@ -12,6 +12,7 @@ import {
 } from "@open-bot/agent";
 import type { ComputerLifecycle } from "../computer/lifecycle";
 import type { ComputerClient } from "../computer/client";
+import { ComputerUnreachable } from "../core/errors";
 import { outsideRunScope } from "../core/run-scope";
 import { refreshHostLogin } from "../host-login";
 import { errorMessage, type Logger } from "../logger";
@@ -170,15 +171,15 @@ export class CodexManager extends EventEmitter<{ status: [CodexStatus]; disconne
       signal,
       this.wireTap?.connection(),
     ).catch((error: unknown) => {
+      const unreachable = `Can't reach Codex on the computer: ${errorMessage(error)}`;
       if (generation === this.generation) {
-        this.update({
-          connected: false,
-          error: `Can't reach Codex on the computer: ${errorMessage(error)}`,
-        });
+        this.update({ connected: false, error: unreachable });
         this.lifecycle?.connectionLost();
         this.scheduleReconnect();
       }
-      throw error;
+      // A caller that stopped waiting gets its abort back, not a computer that seems away.
+      if (signal?.aborted) throw error;
+      throw new ComputerUnreachable(unreachable, error);
     });
     if (generation !== this.generation || this.stopped) {
       client.close();
