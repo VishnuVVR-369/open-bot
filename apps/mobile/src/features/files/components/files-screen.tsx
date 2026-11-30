@@ -13,7 +13,7 @@ import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
 import { usePullToRefresh } from "@/lib/use-pull-to-refresh";
 import { useSafeBottom } from "@/lib/use-safe-bottom";
-import { radius, space, useColors } from "@/theme";
+import { fonts, radius, space, useColors } from "@/theme";
 import { confirmDeleteEntry, saveEntry, shareEntry } from "../actions";
 import { openInApp } from "../files";
 import {
@@ -52,6 +52,18 @@ function useLasting(active: boolean, ms: number) {
     return () => clearTimeout(timer);
   }, [active, ms]);
   return lasting;
+}
+
+/**
+ * A folder's name in running text, set as the web sets it, so one that starts a sentence in
+ * lowercase still reads as a name. Word joiners keep a path on one line.
+ */
+function FolderName({ name }: { name: string }) {
+  return (
+    <Text muted style={styles.code}>
+      {name.replaceAll("/", "/\u2060")}
+    </Text>
+  );
 }
 
 /**
@@ -261,8 +273,9 @@ export default function FilesScreen() {
         ListFooterComponent={
           path === ROOT && entries.length > 0 ? (
             <Text variant="small" muted style={styles.footer}>
-              Each teammate has a workspace in {TEAMMATES_FOLDER}. shared is for everyone, and the
-              browser saves downloads in shared/downloads.
+              Each teammate has a workspace under <FolderName name={TEAMMATES_FOLDER} />.{" "}
+              <FolderName name="shared" /> is for everyone, and the browser saves downloads in{" "}
+              <FolderName name="shared/downloads" />.
             </Text>
           ) : undefined
         }
@@ -348,4 +361,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: radius.xl,
   },
   footer: { paddingHorizontal: space(1), paddingTop: space(3) },
+  // Folder names, as the web sets them: a name, even one that starts a sentence in lowercase.
+  code: { fontFamily: fonts.mono, fontSize: 12.5 },
 });

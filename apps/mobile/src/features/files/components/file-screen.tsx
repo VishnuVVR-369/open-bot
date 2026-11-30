@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { EllipsisVertical, ExternalLink } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Markdown } from "@/components/markdown";
@@ -12,6 +12,7 @@ import { LoadError, Loading } from "@/components/states";
 import { Text } from "@/components/text";
 import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
+import { HeaderButton } from "@/features/home/components/header-actions";
 import { saveEntry, shareEntry } from "@/features/files/actions";
 import { FileMenu, type FileAction } from "@/features/files/components/file-menu";
 import { fileHeaders, fileName, fileUrl, openInApp, readTextFile } from "@/features/files/files";
@@ -240,20 +241,20 @@ export default function FileScreen() {
           title: name,
           headerRight: () =>
             opening || working ? (
-              <ActivityIndicator size="small" color={colors.mutedForeground} />
+              <View style={styles.headerButton}>
+                <ActivityIndicator size="small" color={colors.mutedForeground} />
+              </View>
             ) : (
-              <Pressable
+              <HeaderButton
+                label={`Options for ${name}`}
                 onPress={() => {
                   haptics.tap();
                   setMenu(true);
                 }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={`Options for ${name}`}
                 testID="file-options"
               >
-                <EllipsisVertical size={20} color={colors.foreground} />
-              </Pressable>
+                <EllipsisVertical size={22} color={colors.foreground} />
+              </HeaderButton>
             ),
         }}
       />
@@ -282,6 +283,8 @@ export default function FileScreen() {
 }
 
 const styles = StyleSheet.create({
+  // The spinner takes the menu button's place, at its size.
+  headerButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   center: {
     flex: 1,
     alignItems: "center",

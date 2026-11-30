@@ -82,7 +82,12 @@ export function EntryRow({
     >
       <Tile name={entry.name} isDirectory={entry.isDirectory} owner={owner} />
       <View style={styles.text}>
-        <Text variant="label" numberOfLines={1}>
+        {/* A long file name keeps its end, so its kind (.pdf, .csv) still shows. */}
+        <Text
+          variant="label"
+          numberOfLines={1}
+          ellipsizeMode={entry.isDirectory ? "tail" : "middle"}
+        >
           {label}
         </Text>
         <Text variant="small" muted numberOfLines={1}>
@@ -156,7 +161,7 @@ export function UploadRow({
     >
       <Tile name={upload.file.name} isDirectory={false} />
       <View style={styles.text}>
-        <Text variant="label" numberOfLines={1}>
+        <Text variant="label" numberOfLines={1} ellipsizeMode="middle">
           {upload.file.name}
         </Text>
         <Text

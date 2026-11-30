@@ -186,8 +186,8 @@ export default function Computer() {
       <Section title="Files">
         <Card>
           <FolderLink
-            title="Files"
-            subtitle="Browse, upload and save what teammates keep on the computer"
+            title="Browse files"
+            subtitle="Upload, save and share what teammates keep on the computer"
             onPress={() => router.push("/files")}
             testID="computer-files"
           />

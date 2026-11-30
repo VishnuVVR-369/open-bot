@@ -5,7 +5,7 @@ name: Browse the computer's files, upload a photo into shared, open, save and de
 #   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/maestro-files.png
 #   maestro test maestro/files.yaml
 # The photo is uploaded into shared under the name the picker gives it, so the flow finds it by
-# the row's kind (an image) rather than its name, and deletes it at the end.
+# the row's kind and age ("Image · now") rather than its name, and deletes it at the end.
 ---
 - runFlow:
     file: flows/open-link.yaml
@@ -59,7 +59,8 @@ name: Browse the computer's files, upload a photo into shared, open, save and de
     id: files-upload
 - tapOn:
     id: upload-photos
-# Android's photo picker: the newest photo is first.
+# Android's photo picker: the newest photo is first. A pick of several photos is confirmed with
+# Done (Add on some versions).
 - extendedWaitUntil:
     visible: "Photo taken on.*"
     timeout: 10000
@@ -68,22 +69,26 @@ name: Browse the computer's files, upload a photo into shared, open, save and de
     index: 0
 - runFlow:
     when:
+      visible: Done
+    commands:
+      - tapOn: Done
+- runFlow:
+    when:
       visible: Add
     commands:
       - tapOn: Add
+# It lands in the listing, and the upload leaves the uploads card once the listing has it. A small
+# photo can be done before the card is ever seen, so the flow doesn't wait for the card itself.
 - extendedWaitUntil:
-    visible:
-      id: uploads
-    timeout: 10000
-# Once the listing has it, the upload leaves the list.
+    visible: "Image · now"
+    timeout: 60000
 - extendedWaitUntil:
     notVisible:
       id: uploads
     timeout: 60000
-- assertVisible: ".*Image · just now.*"
 
 # Open it in the viewer and save a copy to the phone's Downloads.
-- tapOn: ".*Image · just now.*"
+- tapOn: "Image · now"
 - extendedWaitUntil:
     visible:
       id: file-options
@@ -99,9 +104,9 @@ name: Browse the computer's files, upload a photo into shared, open, save and de
 
 # Delete it, after confirming.
 - extendedWaitUntil:
-    visible: ".*Image · just now.*"
+    visible: "Image · now"
     timeout: 10000
-- longPressOn: ".*Image · just now.*"
+- longPressOn: "Image · now"
 - tapOn:
     id: file-menu-delete
 - extendedWaitUntil:
@@ -111,5 +116,5 @@ name: Browse the computer's files, upload a photo into shared, open, save and de
     text: Delete
     index: 0
 - extendedWaitUntil:
-    notVisible: ".*Image · just now.*"
+    notVisible: "Image · now"
     timeout: 20000
