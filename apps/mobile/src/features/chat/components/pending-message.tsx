@@ -73,7 +73,7 @@ export const PendingMessageView = memo(function PendingMessageView({
   };
   const copy = () => {
     setMenuOpen(false);
-    haptics.press();
+    haptics.success();
     void Clipboard.setStringAsync(item.text);
   };
   const hasWords = item.text.length > 0;

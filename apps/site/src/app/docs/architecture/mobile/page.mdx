@@ -129,7 +129,8 @@ A message the server accepted moves from the outbox's items to its chat's `deliv
 Each delivered message refetches the chat shortly after; a catch-up already loading (on focus or on coming back online) follows that newer fetch instead of failing, so the chat still turns read.
 Timeline rows are keyed by the client id (`rowKey()` in `src/features/chat/chat-screen.ts`), and the server's message carries it (`clientId` on `MessageView`), so the pending row becomes the sent message without remounting, and a pending message the chat's history already has is hidden.
 A sign-out you choose clears the outbox and its files and bumps a generation, so an answer to an attempt that started before is ignored; a session that ends by itself (`sessionGone()`) only stops the sender, and on the next sign-in the sender drops any message another account wrote.
-A Reply from a message notification goes into the outbox after any unsent messages of its chat (`sendReply()` in `src/push/notifications.ts`), and straight to `chats.send` otherwise.
+A Reply from a message notification goes into the outbox after any unsent messages of its chat (`sendReply()` in `src/push/notifications.ts`), saved before its notification says so, while the sender runs (`outboxSenderActive()`: the app open and signed in) and none of them was refused; otherwise it goes straight to `chats.send`, since nothing would send it until the app opens.
+A 401 stops the sender at once, before the sign-out reaches React, so other chats' attempts answered 401 too don't start it again, and only one sign-out starts.
 
 Approvals, takeovers, Wake, Hand back and Type the code never go through the outbox: what they decide or do acts on the situation as it is when you act, and sensitive approvals need a fresh fingerprint.
 While the phone is offline their buttons are off and say so.

@@ -161,6 +161,17 @@ export function subscribeOutbox(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+let senderActive = false;
+/** The sender says whether it's running: the app is open and someone is signed in. */
+export function setOutboxSenderActive(active: boolean) {
+  senderActive = active;
+}
+/**
+ * Whether something will send what's added now. Not in a notification handler run while the app
+ * is closed, nor while signed out: what's added then waits until the app opens.
+ */
+export const outboxSenderActive = () => senderActive;
+
 /** Resolves once every change so far is saved. */
 export const outboxSaved = (): Promise<void> => writing;
 

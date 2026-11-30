@@ -35,7 +35,7 @@ Feature imports may compose other features directly; shared infrastructure does 
 - Release builds need the Android checks from the openbot-mobile skill; debug success proves little.
 - Mobile renders agent tools generically, so a new tool needs no change here.
 - A message you write goes through the outbox: `queueMessage()` in `apps/mobile/src/features/chat/outbox/use-outbox.ts`, never `api.chats.send` directly, or it could overtake one written earlier in its chat.
-  The one exception is a reply typed into a notification (`apps/mobile/src/push/notifications.ts`), which is sent at once and keeps its words in the notification when it can't be.
+  The one exception is a reply typed into a notification (`apps/mobile/src/push/notifications.ts`): it joins the outbox after its chat's unsent messages while the app runs signed in and none of them was refused, and is otherwise sent at once, keeping its words in the notification when it can't be.
   The store is `apps/mobile/src/lib/outbox.ts`; a change to its saved shape bumps its `VERSION` and reads the old one.
 - Approvals, takeovers, Wake, Hand back and Type the code are never queued: offline, their buttons are off (`useOnline()` in `apps/mobile/src/lib/network.ts`).
 

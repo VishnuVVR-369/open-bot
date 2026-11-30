@@ -11,7 +11,13 @@ import { isDefinedError, safe } from "@orpc/client";
 import * as Crypto from "expo-crypto";
 import { AppState } from "react-native";
 import { api } from "@/lib/api";
-import { enqueueMessage, getOutbox, outboxLoaded } from "@/lib/outbox";
+import {
+  enqueueMessage,
+  getOutbox,
+  outboxLoaded,
+  outboxSaved,
+  outboxSenderActive,
+} from "@/lib/outbox";
 import { visibleChat } from "@/lib/realtime";
 import { palette } from "@/theme/colors";
 import RunProgress from "../../modules/run-progress";
@@ -163,7 +169,10 @@ async function decide(approvalId: string, decision: ApprovalDecision): Promise<D
 
 /**
  * A reply to a chat with unsent messages goes into the outbox after them, so it can't arrive
- * before what you wrote earlier; true when it did. The notification says it's waiting.
+ * before what you wrote earlier; true when it did. The notification says it's waiting. Only while
+ * the app runs signed in (`outboxSenderActive`), so something sends it, and only when none of
+ * them was refused, which would hold it until you act in the app: otherwise it goes at once, as
+ * a reply always did.
  */
 async function queuedBehind(
   notification: Notification,
@@ -173,7 +182,7 @@ async function queuedBehind(
 ): Promise<boolean> {
   await outboxLoaded();
   const waiting = getOutbox().items.filter((item) => item.chatId === chatId);
-  if (!waiting.length) return false;
+  if (!waiting.length || !outboxSenderActive() || waiting.some((item) => item.failed)) return false;
   const queued = await enqueueMessage({
     userId: waiting[0]!.userId,
     chatId,
@@ -185,6 +194,8 @@ async function queuedBehind(
     () => true,
     () => false,
   );
+  // On disk before the notification says it's queued: Android may end this handler's process.
+  if (queued) await outboxSaved();
   // No room in the outbox: it's sent at once instead, as before.
   if (!queued) return false;
   const outcome = replyQueuedText(waiting.length, text);

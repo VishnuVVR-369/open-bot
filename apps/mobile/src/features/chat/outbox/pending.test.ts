@@ -3,6 +3,7 @@ import type { OutboxItem } from "../../../lib/outbox";
 import { backoff, sendFailure, uploadFailure } from "./failures";
 import {
   editedMentions,
+  editedMessage,
   lastActive,
   pendingMessages,
   pendingText,
@@ -205,5 +206,14 @@ describe("sorting failures", () => {
     expect([1, 2, 3, 4, 5, 6, 7, 20].map(backoff)).toEqual([
       2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000,
     ]);
+  });
+});
+
+describe("editing an unsent message", () => {
+  it("trims the words, as the composer does, and works the mentions out from them", () => {
+    const members = [{ id: "rex", name: "Rex" }];
+    expect(editedMessage({ text: "hi", mentions: [] }, "  @Rex book it \n", members, true)).toEqual(
+      { text: "@Rex book it", mentions: ["rex"] },
+    );
   });
 });

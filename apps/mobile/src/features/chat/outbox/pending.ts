@@ -134,6 +134,17 @@ export function pendingText(status: PendingStatus, error: string | null): string
   }
 }
 
+/** A message's words and mentions after you edit it: trimmed, as the composer queues them. */
+export function editedMessage(
+  item: Pick<OutboxItem, "text" | "mentions">,
+  typed: string,
+  members: readonly { id: string; name: string }[],
+  isGroup: boolean,
+): { text: string; mentions: string[] } {
+  const text = typed.trim();
+  return { text, mentions: editedMentions(item, text, members, isGroup) };
+}
+
 /**
  * A message's mentions after its words change: those its old words named are worked out again
  * from the new ones, and those it carried without naming them (asking one teammate of a group

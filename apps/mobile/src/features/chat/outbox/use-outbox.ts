@@ -19,7 +19,7 @@ import { uploadAttachment } from "../uploads";
 import { pendingMessages, unsentByChat, type PendingMessage } from "./pending";
 import { createOutboxSender } from "./sender";
 
-function keptFileExists(uri: string): boolean {
+function fileKept(uri: string): boolean {
   try {
     return new File(uri).exists;
   } catch {
@@ -31,18 +31,14 @@ function keptFileExists(uri: string): boolean {
 const sender = createOutboxSender({
   send: (input, signal) => api.chats.send(input, { signal }),
   upload: (file, signal) =>
-    // The copy kept for it is gone (the app's storage cleared): only its words can still change,
-    // so it says to write it again rather than pick the file again.
-    keptFileExists(file.uri)
-      ? uploadAttachment(file, { signal, onProgress: () => {}, uploadId: file.uploadId })
-      : Promise.resolve({
-          kind: "failed",
-          message: "It's no longer on the phone. Delete this message and attach it again.",
-        }),
+    uploadAttachment(file, { signal, onProgress: () => {}, uploadId: file.uploadId }),
+  fileKept,
   online: onlineNow,
   now: Date.now,
-  delivered: () => {
-    // The chat's own history refreshes from its `delivered` (`use-chat.ts`).
+  delivered: (chatId, refetchChat) => {
+    // The chat's own history refreshes from its `delivered` (`use-chat.ts`); a message the server
+    // had already adds none, so that chat is refetched here.
+    if (refetchChat) void queryClient.invalidateQueries({ queryKey: queryKeys.chat(chatId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
     void queryClient.invalidateQueries({ queryKey: queryKeys.home });
   },

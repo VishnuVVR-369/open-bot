@@ -15,7 +15,9 @@ const {
 } = vi.hoisted(() => ({
   /** The phone's unsent messages (`lib/outbox`). */
   outbox: {
-    items: [] as { chatId: string; userId: string }[],
+    items: [] as { chatId: string; userId: string; failed?: boolean }[],
+    /** The app is open and signed in, so something sends what's queued. */
+    active: true,
     enqueue: vi.fn(async (_message: unknown) => ({})),
   },
   /** What's shown, by notification id, as Notifee keeps it: showing an id again replaces it. */
@@ -55,6 +57,8 @@ vi.mock("@/lib/outbox", () => ({
   outboxLoaded: async () => {},
   getOutbox: () => ({ items: outbox.items }),
   enqueueMessage: outbox.enqueue,
+  outboxSaved: async () => {},
+  outboxSenderActive: () => outbox.active,
 }));
 vi.mock("@/theme/colors", () => ({ palette: { light: { foreground: "#14161B" } } }));
 
@@ -77,6 +81,7 @@ const shown = [
 beforeEach(() => {
   vi.clearAllMocks();
   outbox.items = [];
+  outbox.active = true;
   displayed.mockResolvedValue(shown);
   cancel.mockResolvedValue(undefined);
   tray.clear();
@@ -311,6 +316,20 @@ describe("replying from a notification", () => {
         body: "Book it",
       }),
     );
+  });
+
+  it("sends a reply at once while the app is closed, or behind a refused message", async () => {
+    send.mockResolvedValue({ id: "m1" });
+    outbox.items = [{ chatId: "c1", userId: "u1" }];
+    // Nothing would send it until the app opens.
+    outbox.active = false;
+    await handleNotificationEvent(reply("Book it"));
+    // A refused message holds the chat until you act in the app.
+    outbox.active = true;
+    outbox.items = [{ chatId: "c1", userId: "u1", failed: true }];
+    await handleNotificationEvent(reply("Book it"));
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("sends a reply at once when nothing is waiting in its chat", async () => {

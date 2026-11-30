@@ -7,7 +7,7 @@ import { Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { haptics } from "@/lib/haptics";
 import { editMessage, OutboxError, type OutboxItem } from "@/lib/outbox";
-import { editedMentions } from "@/features/chat/outbox/pending";
+import { editedMessage } from "@/features/chat/outbox/pending";
 import { space, useColors } from "@/theme";
 
 /**
@@ -45,12 +45,7 @@ export function EditPendingSheet({
   const save = () => {
     if (!canSave) return;
     try {
-      // Trimmed, as the composer queues it.
-      const words = text.trim();
-      const changed = editMessage(item.clientId, {
-        text: words,
-        mentions: editedMentions(item, words, members, isGroup),
-      });
+      const changed = editMessage(item.clientId, editedMessage(item, text, members, isGroup));
       if (!changed) {
         setProblem("It started sending, so it can't change now.");
         return;

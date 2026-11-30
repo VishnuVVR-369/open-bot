@@ -12,6 +12,7 @@ import {
   outboxGeneration,
   outboxSaved,
   retryLater,
+  setOutboxSenderActive,
   subscribeOutbox,
   wakeOutbox,
   type OutboxFile,
@@ -25,11 +26,19 @@ export interface SenderDeps {
   /** Read fresh before every attempt: offline, nothing is tried. */
   online(): Promise<boolean>;
   now(): number;
-  /** A message reached the server: lists that show its chat are stale. */
-  delivered(chatId: string): void;
+  /**
+   * A message reached the server: lists that show its chat are stale. `refetchChat` when the chat
+   * itself must be fetched again: the server had it already, so no answer of it was kept.
+   */
+  delivered(chatId: string, refetchChat?: boolean): void;
   /** The server says the session is gone. */
   signedOut(): void;
+  /** Whether a file kept for a message is still on the phone (the app's storage can be cleared). */
+  fileKept(uri: string): boolean;
 }
+
+/** What a message says when a file it kept is no longer on the phone. */
+export const FILE_GONE = "It's no longer on the phone. Delete this message and attach it again.";
 
 /** How long a send may go unanswered before it counts as lost (and is tried again). */
 export const SEND_TIMEOUT_MS = 30_000;
@@ -123,7 +132,7 @@ export function createOutboxSender(deps: SenderDeps) {
     if (current?.clientId !== first.clientId) return Boolean(current);
     const item = beginAttempt(first.clientId);
     if (!item) return false;
-    const outcome = await attempt(item, signal);
+    const outcome = await attempt(item, signal, generation);
     if (generation !== outboxGeneration()) return false;
     if (signal.aborted) {
       endAttempt(item.clientId);
@@ -148,23 +157,35 @@ export function createOutboxSender(deps: SenderDeps) {
       }
       case "alreadySent":
         messageAlreadySent(item.clientId);
-        deps.delivered(chatId);
+        deps.delivered(chatId, true);
         return true;
       case "signedOut":
         endAttempt(item.clientId);
-        deps.signedOut();
+        // Stopped here, at once: other chats' attempts, answered 401 too, must not start the
+        // drain again before the sign-out reaches React, and only one sign-out starts.
+        if (userId) {
+          halt();
+          deps.signedOut();
+        }
         return false;
     }
   }
 
   /** Upload what's left of its files, then send it. Never throws. */
-  async function attempt(item: OutboxItem, signal: AbortSignal): Promise<Outcome> {
+  async function attempt(
+    item: OutboxItem,
+    signal: AbortSignal,
+    generation: number,
+  ): Promise<Outcome> {
     const attachments = [...item.attachments];
     for (const file of item.files) {
       if (file.attachment) {
         attachments.push(file.attachment);
         continue;
       }
+      // Its words can still change (nothing was sent), so it says to attach the file again.
+      if (!deps.fileKept(file.uri))
+        return { kind: "failed", message: `${file.name}: ${FILE_GONE}`, wholeChat: false };
       const answer = await deps
         .upload(file, signal)
         .catch((): UploadAnswer => ({ kind: "failed", message: "", retryLater: "unreachable" }));
@@ -177,7 +198,7 @@ export function createOutboxSender(deps: SenderDeps) {
     sendStarted(item.clientId);
     await outboxSaved();
     // Signed out while it was saved: it doesn't go (the caller ends the attempt).
-    if (signal.aborted) return { kind: "retry", message: "" };
+    if (signal.aborted || generation !== outboxGeneration()) return { kind: "retry", message: "" };
     const timeout = new AbortController();
     const abort = () => timeout.abort();
     signal.addEventListener("abort", abort, { once: true });
@@ -213,23 +234,30 @@ export function createOutboxSender(deps: SenderDeps) {
     if (ready) kick();
   });
 
+  /** Nothing more is tried, and uploads in flight stop. */
+  function halt() {
+    userId = null;
+    setOutboxSenderActive(false);
+    again.clear();
+    session.abort();
+    if (timer) clearTimeout(timer);
+    timer = null;
+    timerAt = Infinity;
+  }
+
   return {
     /** Signed in as `user`: send their messages, and forget anyone else's. */
     async start(user: string) {
       if (userId === user) return;
       userId = user;
       session = new AbortController();
+      setOutboxSenderActive(true);
       await keepOnlyUser(user);
       kick();
     },
     /** Signed out: nothing more is tried, and uploads in flight stop. */
     stop() {
-      userId = null;
-      again.clear();
-      session.abort();
-      if (timer) clearTimeout(timer);
-      timer = null;
-      timerAt = Infinity;
+      halt();
     },
     /** Back online or back in the app: what was backing off goes now. */
     wake() {

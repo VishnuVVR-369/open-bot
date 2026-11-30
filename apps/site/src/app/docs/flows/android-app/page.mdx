@@ -113,7 +113,8 @@ So while the phone is offline, approval buttons are off with "You're offline. De
 An open screen says "You're offline" rather than that the computer can't be reached.
 A decision from a notification that can't reach the server says so ("Couldn't reach open-bot", "Open to decide"); nothing is retried behind your back.
 Reply on a message notification sends directly to its teammate, including in a group chat.
-If that chat has messages you haven't sent yet, the reply joins the outbox after them instead, so it can't arrive first, and the notification says it's queued.
+If that chat has messages you haven't sent yet and the app is open, the reply joins the outbox after them instead, so it can't arrive first, and the notification says it's queued.
+With the app closed, or behind a message the server refused, nothing would send it until you open the app, so it goes at once as before.
 A reply that isn't sent stays in the notification in full, says it wasn't sent, and opens its chat; opening the chat doesn't clear it, so you dismiss it once you've sent it again.
 
 When a teammate's work takes longer than 20 seconds, a quiet notification shows it: "Rex is working", with the kind of step it is on, such as "Searching the web" or "Running a command", and how long it has been going.

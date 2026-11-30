@@ -1,11 +1,19 @@
 import type { MessageView, SendMessageInput, UploadAnswer } from "@open-bot/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const disk = vi.hoisted(() => ({ values: new Map<string, string>(), ids: 0 }));
+const disk = vi.hoisted(() => ({
+  values: new Map<string, string>(),
+  ids: 0,
+  /** While set, writes wait for it, as a slow disk would. */
+  hold: null as Promise<void> | null,
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: async (key: string) => disk.values.get(key) ?? null,
-    setItem: async (key: string, value: string) => void disk.values.set(key, value),
+    setItem: async (key: string, value: string) => {
+      if (disk.hold) await disk.hold;
+      disk.values.set(key, value);
+    },
     removeItem: async (key: string) => void disk.values.delete(key),
   },
 }));
@@ -65,6 +73,7 @@ const deps = {
   now: () => Date.now(),
   delivered: vi.fn(),
   signedOut: vi.fn(),
+  fileKept: vi.fn((_uri: string) => true),
 };
 /** Let every settled promise run its continuations. */
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -87,6 +96,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   disk.values.clear();
   disk.ids = 0;
+  disk.hold = null;
   sends.length = 0;
   online = true;
   outbox = await import("../../../lib/outbox");
@@ -271,7 +281,7 @@ describe("the outbox sender", () => {
     await flush();
     sends[0]!.answer.reject(refusal(409, "CONFLICT", "That id was already used."));
     await flush();
-    expect(deps.delivered).toHaveBeenCalledWith("a");
+    expect(deps.delivered).toHaveBeenCalledWith("a", true);
     expect(texts()).toEqual(["next"]);
     expect(sends.at(-1)!.input.text).toBe("next");
   });
@@ -285,6 +295,57 @@ describe("the outbox sender", () => {
     expect(deps.signedOut).toHaveBeenCalledOnce();
     expect(outbox.getOutbox().items[0]).toMatchObject({ failed: false });
     expect(outbox.getOutbox().sending.size).toBe(0);
+  });
+
+  it("stops every chat and signs out once when several sends answer 401", async () => {
+    await write("a", "one");
+    await write("b", "two");
+    await sender.start("u1");
+    await flush();
+    expect(sends).toHaveLength(2);
+    sends[0]!.answer.reject(refusal(401, "UNAUTHORIZED", "Sign in first."));
+    await flush();
+    sends[1]!.answer.reject(refusal(401, "UNAUTHORIZED", "Sign in first."));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(deps.signedOut).toHaveBeenCalledOnce();
+    expect(sends).toHaveLength(2);
+    expect(texts()).toEqual(["one", "two"]);
+    expect(outbox.outboxSenderActive()).toBe(false);
+    // Signing back in as the same account sends them, with the same ids.
+    await sender.start("u1");
+    await flush();
+    expect(sends.slice(2).map((send) => send.input.clientId)).toEqual(["id-1", "id-2"]);
+  });
+
+  it("doesn't send a message the outbox was cleared under while it was being saved", async () => {
+    await write("a", "one");
+    let release!: () => void;
+    disk.hold = new Promise<void>((done) => (release = done));
+    await sender.start("u1");
+    await flush();
+    // Signing out in Settings clears the outbox while the sent mark is still being written.
+    const cleared = outbox.clearOutbox();
+    release();
+    await cleared;
+    await flush();
+    expect(sends).toHaveLength(0);
+  });
+
+  it("stops a message whose kept file is gone, and keeps it yours to delete", async () => {
+    deps.fileKept.mockReturnValue(false);
+    await write("a", "see this", {
+      files: [{ uri: "file:///photo.jpg", name: "photo.jpg", mime: "image/jpeg", size: 3 }],
+    });
+    await sender.start("u1");
+    await flush();
+    expect(deps.upload).not.toHaveBeenCalled();
+    expect(sends).toHaveLength(0);
+    expect(outbox.getOutbox().items[0]).toMatchObject({
+      failed: true,
+      attempted: false,
+      error: "photo.jpg: It's no longer on the phone. Delete this message and attach it again.",
+    });
+    deps.fileKept.mockReturnValue(true);
   });
 
   it("uploads files picked offline first, keeps each once uploaded, then sends them", async () => {
