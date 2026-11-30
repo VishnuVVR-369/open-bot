@@ -1,6 +1,41 @@
 import type { ChatEntry, RunView } from "@open-bot/api";
 import { isRunActive, type ChatStatus } from "@open-bot/domain";
 import { lastActive } from "../../lib/time";
+import type { PendingMessage } from "./outbox/pending";
+
+/** A row of the chat: a message or a turn from the server, or a message still in the outbox. */
+export type TimelineRow = ChatEntry | { type: "pending"; at: string; pending: PendingMessage };
+
+/**
+ * The rows with the outbox's messages added, newest first: after everything the server has, in
+ * the order you wrote them. One the server has already (its answer may come after the chat's
+ * history does) shows only as the server's.
+ */
+export function withPending(
+  rows: ChatEntry[],
+  entries: ChatEntry[],
+  pending: readonly PendingMessage[],
+): TimelineRow[] {
+  const saved = new Set(
+    entries.flatMap((entry) =>
+      entry.type === "message" && entry.message.clientId ? [entry.message.clientId] : [],
+    ),
+  );
+  const unsent: TimelineRow[] = pending
+    .filter((entry) => !saved.has(entry.item.clientId))
+    .map((entry) => ({ type: "pending", at: entry.item.createdAt, pending: entry }));
+  return [...unsent.reverse(), ...rows];
+}
+
+/**
+ * A row's key. A message is keyed by the id the phone gave it when it has one, so the row of a
+ * message being sent stays the same row once the server's copy replaces it: nothing remounts.
+ */
+export function rowKey(row: TimelineRow): string {
+  if (row.type === "pending") return row.pending.item.clientId;
+  if (row.type === "message") return row.message.clientId ?? row.message.id;
+  return row.run.id;
+}
 
 /**
  * The chat's rows, newest first: the list is inverted, so it starts at the bottom and stays there

@@ -1,4 +1,4 @@
-import type { ChatEntry } from "@open-bot/api";
+import type { TimelineRow } from "./chat-screen";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 
@@ -16,7 +16,7 @@ export function useChatRunTarget({
   chatId: string;
   runId: string | undefined;
   /** Visible rows, newest first, just as the inverted list renders them. */
-  items: ChatEntry[];
+  items: TimelineRow[];
   /** The oldest loaded entry, including messages hidden inside a steered turn. */
   oldest: string | undefined;
   hasMore: boolean;

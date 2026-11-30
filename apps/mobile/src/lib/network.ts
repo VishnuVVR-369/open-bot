@@ -17,3 +17,9 @@ export async function onlineNow(): Promise<boolean> {
     return true;
   }
 }
+
+/** Calls `listener` with whether the phone is online each time its connection changes. */
+export function subscribeOnline(listener: (online: boolean) => void): () => void {
+  const subscription = Network.addNetworkStateListener((state) => listener(reachable(state)));
+  return () => subscription.remove();
+}

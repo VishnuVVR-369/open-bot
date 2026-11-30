@@ -16,14 +16,15 @@ export interface PickedFile {
 /**
  * Upload a picked file as an attachment, straight from disk, with progress. It keeps one id for
  * every attempt, so a retry after a lost answer never stores the file twice; before sending it
- * again, it asks whether the last attempt made it after all.
+ * again, it asks whether the last attempt made it after all. The outbox passes the id it keeps
+ * with the file (`uploadId`), so that holds across app restarts too.
  */
 export async function uploadAttachment(
   picked: PickedFile,
-  options: { onProgress: (fraction: number) => void; signal: AbortSignal },
+  options: { onProgress: (fraction: number) => void; signal: AbortSignal; uploadId?: string },
 ): Promise<UploadAnswer> {
   if (options.signal.aborted) return { kind: "failed", message: "Cancelled." };
-  const uploadId = Crypto.randomUUID();
+  const uploadId = options.uploadId ?? Crypto.randomUUID();
   let file: File;
   let headers: Record<string, string>;
   try {

@@ -1,7 +1,5 @@
 import type { ChatSummary, PageDetail } from "@open-bot/api";
 import { pageQuestionText } from "@open-bot/domain";
-import { safe } from "@orpc/client";
-import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { Send } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -10,11 +8,11 @@ import { Button } from "@/components/button";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
-import { api } from "@/lib/api";
-import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
 import { chatHref } from "@/lib/links";
-import { queryClient, queryKeys } from "@/lib/query";
+import { onlineNow } from "@/lib/network";
+import { OutboxError } from "@/lib/outbox";
+import { queueMessage } from "@/features/chat/outbox/use-outbox";
 import { space, useColors } from "@/theme";
 
 /** Where a question about a page points: a quote from it and its section, or the whole page. */
@@ -45,16 +43,14 @@ export function AskSheet({
   const input = useRef<TextInputInstance>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  // The same id for every try of one question, so a retry after a lost answer isn't sent twice.
-  const clientId = useRef(Crypto.randomUUID());
 
+  // Through the outbox, like anything you write: the chat shows it until it's sent, offline too.
   const send = async () => {
     const draft = text.trim();
     if (!draft || sending) return;
     setSending(true);
-    const result = await safe(
-      api.chats.send({
-        clientId: clientId.current,
+    try {
+      await queueMessage({
         chatId: chat.id,
         text: pageQuestionText({
           pageId: page.id,
@@ -66,20 +62,23 @@ export function AskSheet({
         }),
         attachments: [],
         mentions: chat.kind === "group" ? [teammate.id] : [],
-      }),
-    );
-    setSending(false);
-    if (result.error) {
-      Alert.alert("Couldn't send", errorMessage(result.error));
+        files: [],
+      });
+    } catch (error) {
+      Alert.alert(
+        "Couldn't send",
+        error instanceof OutboxError ? error.message : "Couldn't keep this message.",
+      );
       return;
+    } finally {
+      setSending(false);
     }
+    const online = await onlineNow();
     haptics.success();
-    clientId.current = Crypto.randomUUID();
     setText("");
     onClose();
-    void queryClient.invalidateQueries({ queryKey: queryKeys.chat(chat.id) });
     Alert.alert(
-      `Sent to ${teammate.name}`,
+      online ? `Asked ${teammate.name}` : `${teammate.name} gets it once you're back online`,
       "Their answer shows in the chat. If they change the page, the new version shows here.",
       [
         { text: "Stay here", style: "cancel" },

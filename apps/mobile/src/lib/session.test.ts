@@ -30,6 +30,7 @@ vi.mock("./phone-egress", () => ({
   releasePhoneConnection: async () => void phone.calls.push("release phone connection"),
   signingOutDuring: (work: () => Promise<void>) => work(),
 }));
+vi.mock("./outbox", () => ({ clearOutbox: async () => void phone.calls.push("clear outbox") }));
 vi.mock("./presence", () => ({ clearPresence: async () => void phone.calls.push("presence") }));
 vi.mock("./query", () => ({ queryClient: { clear: () => void phone.calls.push("clear") } }));
 
@@ -71,6 +72,8 @@ describe("a session that ends without this phone signing out", () => {
     await settle();
     expect(phone.calls).toEqual([
       "forget run progress",
+      // Nothing written for the account you leave goes out after this.
+      "clear outbox",
       "release phone connection",
       "unregister",
       "end session",
@@ -111,7 +114,7 @@ describe("a session that ends without this phone signing out", () => {
 describe("signOut", () => {
   it("forgets run progress before the first wait, so a push or a new sign-in can't come between", () => {
     void signOut();
-    expect(phone.calls).toEqual(["forget run progress", "release phone connection"]);
+    expect(phone.calls).toEqual(["forget run progress", "clear outbox"]);
     expect(phone.holds).toBe(false);
   });
 });

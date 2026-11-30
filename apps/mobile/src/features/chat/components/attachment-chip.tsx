@@ -1,11 +1,14 @@
-import { AlertCircle, Paperclip, RotateCcw, X } from "lucide-react-native";
+import { AlertCircle, Clock, Paperclip, RotateCcw, X } from "lucide-react-native";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/text";
 import type { PendingFile } from "@/features/chat/use-attachments";
 import { radius, space, useColors } from "@/theme";
 import { mix } from "@/theme/mix";
 
-/** A file being attached: its name, how far along it is, and a way to drop (or retry) it. */
+/**
+ * A file being attached: its name, how far along it is, and a way to drop (or retry) it. Offline
+ * it waits, and goes with the message.
+ */
 export function AttachmentChip({
   pending,
   onRemove,
@@ -32,6 +35,8 @@ export function AttachmentChip({
         <AlertCircle size={14} color={colors.destructive} />
       ) : pending.state === "uploading" ? (
         <ActivityIndicator size={12} color={colors.mutedForeground} />
+      ) : pending.state === "waiting" ? (
+        <Clock size={14} color={colors.mutedForeground} />
       ) : (
         <Paperclip size={14} color={colors.mutedForeground} />
       )}
@@ -46,6 +51,10 @@ export function AttachmentChip({
         ) : pending.state === "uploading" ? (
           <Text variant="caption" muted style={{ fontVariant: ["tabular-nums"] }}>
             {Math.round(pending.progress * 100)}%
+          </Text>
+        ) : pending.state === "waiting" ? (
+          <Text variant="caption" muted numberOfLines={1}>
+            Uploads when you&apos;re back
           </Text>
         ) : null}
       </View>

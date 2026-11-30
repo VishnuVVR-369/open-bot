@@ -23,8 +23,10 @@ import { ScreenMessage, useScreenSurface } from "@/features/computer/components/
 import { Loading, LoadError } from "@/components/states";
 import { api } from "@/lib/api";
 import { ComputerAccess } from "@/features/computer/computer-access";
+import { OfflineLine } from "@/components/offline-line";
 import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
+import { useOnline } from "@/lib/network";
 import { queryKeys } from "@/lib/query";
 import {
   reduceScreenSession,
@@ -62,6 +64,7 @@ export default function ScreenPage() {
   );
   const { pending } = session;
   const insets = useSafeAreaInsets();
+  const online = useOnline();
   const keyboard = useKeyboardHeight();
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
@@ -102,6 +105,8 @@ export default function ScreenPage() {
     if (done) haptics.success();
   }
   function press(action: ScreenAction) {
+    // Taking over, waking and handing back act on the computer now: never kept for later.
+    if (!online && action.kind !== "retry") return;
     switch (action.kind) {
       case "hand-back":
         Keyboard.dismiss();
@@ -148,7 +153,7 @@ export default function ScreenPage() {
     />
   );
 
-  const notice = owner ? (
+  const control = owner ? (
     <ControlNotice name={name} paused={state.kind === "controlling" && state.paused} />
   ) : request ? (
     <TakeoverNotice
@@ -157,6 +162,20 @@ export default function ScreenPage() {
       onTypeCode={() => dispatch({ type: "open-code", takeoverId: request.id })}
     />
   ) : null;
+  // Offline, what you'd do to the screen waits for you, not in a queue: it acts on the screen
+  // as it is when you do it.
+  const notice =
+    !online && actions.some((action) => action.kind !== "retry") ? (
+      <>
+        {control}
+        <OfflineLine
+          text="You're offline. Take over or hand back once you're back."
+          testID="screen-offline"
+        />
+      </>
+    ) : (
+      control
+    );
 
   const fit = connected && (
     <Button
@@ -230,7 +249,7 @@ export default function ScreenPage() {
           variant={action.primary ? "primary" : "outline"}
           onPress={() => press(action)}
           busy={actionBusy}
-          disabled={busy && !actionBusy}
+          disabled={(busy && !actionBusy) || (!online && action.kind !== "retry")}
           testID={action.testID}
           style={layout === "row" ? { flex: 1 } : undefined}
         />

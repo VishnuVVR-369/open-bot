@@ -36,6 +36,9 @@ import { haptics } from "@/lib/haptics";
 import { animateLayout } from "@/lib/motion";
 import { queryKeys } from "@/lib/query";
 import { useChats } from "@/features/chat/hooks";
+import type { UnsentSummary } from "@/features/chat/outbox/pending";
+import { useUnsent } from "@/features/chat/outbox/use-outbox";
+import { UnsentLine, unsentLabel } from "@/features/chat/components/unsent-line";
 import { useComputerOffline } from "@/features/computer/hooks";
 import { useTeammates } from "@/features/teammates/hooks";
 import { ago } from "@/lib/time";
@@ -85,11 +88,14 @@ function ChatRow({
   chat,
   teammates,
   computerOffline,
+  unsent,
   onLongPress,
 }: {
   chat: ChatSummary;
   teammates: TeammateSummary[];
   computerOffline: boolean;
+  /** Messages the phone has for this chat and hasn't sent. */
+  unsent: UnsentSummary | undefined;
   onLongPress: () => void;
 }) {
   const colors = useColors();
@@ -113,6 +119,7 @@ function ChatRow({
       accessibilityRole="button"
       accessibilityLabel={[
         title,
+        unsent ? unsentLabel(unsent) : null,
         live,
         chat.unread ? "unread" : null,
         subtitle,
@@ -169,7 +176,10 @@ function ChatRow({
           </Text>
         </View>
         <View style={styles.titleRow}>
-          {live ? (
+          {unsent ? (
+            // What you wrote and haven't sent matters more than what was said before it.
+            <UnsentLine unsent={unsent} />
+          ) : live ? (
             <View style={{ flex: 1 }}>
               <StatusLine activity={activity} testID="chat-live">
                 {speaker ? `${speaker} · ${live}` : live}
@@ -206,6 +216,7 @@ export default function Chats() {
   const [filter, setFilter] = useState<Filter>("all");
   const [menuFor, setMenuFor] = useState<ChatSummary | null>(null);
   const computerOffline = useComputerOffline();
+  const unsent = useUnsent();
   const navigation = useNavigation();
   // New chat lives in the header, beside search, so nothing floats over the list's rows.
   useLayoutEffect(() => {
@@ -318,6 +329,7 @@ export default function Chats() {
             chat={chat}
             teammates={teammates}
             computerOffline={computerOffline}
+            unsent={unsent.get(chat.id)}
             onLongPress={() => setMenuFor(chat)}
           />
         )}

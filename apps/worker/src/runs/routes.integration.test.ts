@@ -48,7 +48,12 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       const { chatId } = await newTeammate("Cy", "analyst");
       const send = { clientId: randomUUID(), chatId, text: " Hi ", attachments: [], mentions: [] };
       const sent = await worker.chats.send(send);
-      expect(sent).toMatchObject({ role: "user", text: "Hi", redoOfRunId: null });
+      expect(sent).toMatchObject({
+        role: "user",
+        text: "Hi",
+        redoOfRunId: null,
+        clientId: send.clientId,
+      });
       expect(executor.dispatchMessage).toHaveBeenLastCalledWith(sent.id);
       // A retry gets the same message, and asks for delivery again.
       executor.dispatchMessage.mockClear();
@@ -88,6 +93,23 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         message: "notes.txt didn't finish uploading. Attach it again.",
       });
       expect(await db.select().from(messages).where(eq(messages.clientId, fresh.clientId))).toEqual(
+        [],
+      );
+    });
+
+    it("refuses a new message to an archived chat, but still answers a retry of one saved before", async () => {
+      const { chatId } = await newTeammate("Ivo", "analyst");
+      const send = { clientId: randomUUID(), chatId, text: "First", attachments: [], mentions: [] };
+      const sent = await worker.chats.send(send);
+      await worker.chats.archive({ chatId });
+      // The phone's outbox resends a message whose answer it never got: it's the same message.
+      expect((await worker.chats.send(send)).id).toBe(sent.id);
+      const later = { ...send, clientId: randomUUID(), text: "Written offline" };
+      expect(await failure(worker.chats.send(later))).toEqual({
+        status: 404,
+        message: "That chat is archived.",
+      });
+      expect(await db.select().from(messages).where(eq(messages.clientId, later.clientId))).toEqual(
         [],
       );
     });

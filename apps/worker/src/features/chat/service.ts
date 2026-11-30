@@ -384,10 +384,14 @@ export class ChatService {
         return saved;
       }
       const [chat] = await tx
-        .select({ id: chats.id })
+        .select({ id: chats.id, archivedAt: chats.archivedAt })
         .from(chats)
         .where(eq(chats.id, input.chatId));
       if (!chat) throw new ChatError(404, "That chat no longer exists.");
+      // Nobody reads an archived chat: a message sent there (from a phone's outbox, or a tab
+      // still open on it) would start work no one sees. One saved before it was archived is
+      // returned above, as any retry is.
+      if (chat.archivedAt) throw new ChatError(404, "That chat is archived.");
       await checkAttachments(tx, values.attachments);
       // The same send, arriving twice at once: the other one saved it.
       const { message } = await saveUserMessage(tx, values);

@@ -1,4 +1,4 @@
-import type { MessageView } from "@open-bot/api";
+import type { Attachment, MessageView } from "@open-bot/api";
 import { fileKind } from "@open-bot/domain";
 import { RotateCcw } from "lucide-react-native";
 import { memo } from "react";
@@ -22,30 +22,43 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Mes
           </Text>
         </View>
       )}
-      {message.attachments.length > 0 && (
-        <View style={styles.files}>
-          {message.attachments.map((file) =>
-            fileKind(file.name) === "image" ? (
-              <ImageThumb key={file.path} path={file.path} name={file.name} />
-            ) : (
-              <FileChip key={file.path} path={file.path} name={file.name} />
-            ),
-          )}
-        </View>
-      )}
-      {message.text ? (
-        <View style={[styles.bubble, { backgroundColor: colors.bubble }]}>
-          <FoldableText
-            text={message.text}
-            style={{ color: colors.bubbleForeground, fontSize: 15.5, lineHeight: 22 }}
-            background={colors.bubble}
-            foreground={colors.bubbleForeground}
-          />
-        </View>
-      ) : null}
+      <MessageFiles attachments={message.attachments} />
+      <MessageBubble text={message.text} />
     </View>
   );
 });
+
+/** The files a message carries, on the computer: pictures as thumbnails, the rest by name. */
+export function MessageFiles({ attachments }: { attachments: readonly Attachment[] }) {
+  if (attachments.length === 0) return null;
+  return (
+    <View style={styles.files}>
+      {attachments.map((file) =>
+        fileKind(file.name) === "image" ? (
+          <ImageThumb key={file.path} path={file.path} name={file.name} />
+        ) : (
+          <FileChip key={file.path} path={file.path} name={file.name} />
+        ),
+      )}
+    </View>
+  );
+}
+
+/** Your words, in the ink bubble on the right. */
+export function MessageBubble({ text }: { text: string }) {
+  const colors = useColors();
+  if (!text) return null;
+  return (
+    <View style={[styles.bubble, { backgroundColor: colors.bubble }]}>
+      <FoldableText
+        text={text}
+        style={{ color: colors.bubbleForeground, fontSize: 15.5, lineHeight: 22 }}
+        background={colors.bubble}
+        foreground={colors.bubbleForeground}
+      />
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   wrap: { alignItems: "flex-end", gap: space(1.5) },

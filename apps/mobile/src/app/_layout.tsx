@@ -22,6 +22,7 @@ import { useTrackPresence } from "@/lib/presence";
 import { queryClient, setUnauthorizedHandler } from "@/lib/query";
 import { RealtimeProvider } from "@/lib/realtime";
 import { signOut, useSignOutWhenSessionEnds } from "@/lib/session";
+import { useOutboxSender } from "@/features/chat/outbox/use-outbox";
 import { useIncomingShares } from "@/features/chat/share-inbox";
 import { usePushNotifications } from "@/push/register";
 import { fonts, useColors } from "@/theme";
@@ -56,6 +57,8 @@ function App() {
   useTrackPresence(signedIn);
   // A phone connection that an offline sign-out couldn't revoke is revoked once back.
   usePendingRevokes(signedIn);
+  // Messages written offline (or not sent yet) go while you're signed in, in order.
+  useOutboxSender(session?.user.id ?? null);
   // Something shared from another app opens once you're signed in and past the lock.
   useIncomingShares(signedIn && !lock.locked && !lock.checking);
 

@@ -1,13 +1,16 @@
 import { useCallback, useEffect } from "react";
 import { forgetRunProgress, holdsSignIn, unregisterPushNotifications } from "@/push/register";
 import { authClient } from "./auth";
+import { clearOutbox } from "./outbox";
 import { releasePhoneConnection, signingOutDuring } from "./phone-egress";
 import { clearPresence } from "./presence";
 import { queryClient } from "./query";
 
 /**
  * Sign out. Run progress goes first, at once: nothing for the account you leave draws again, and
- * the phone no longer holds this sign-in (`holdsSignIn`). Then the phone connection: its service
+ * the phone no longer holds this sign-in (`holdsSignIn`). Then the outbox: what you wrote and
+ * hadn't sent is forgotten, so nothing goes out for the account you left (an attempt already
+ * running may still land, as it would have a moment earlier). Then the phone connection: its service
  * stops and its credential is forgotten, then its pairing is revoked while the session still
  * works. Then notifications to this phone stop (that needs the session too), the session ends,
  * which clears its cookie from SecureStore, and everything cached is forgotten.
@@ -16,6 +19,7 @@ export function signOut(): Promise<void> {
   forgetRunProgress();
   // No pairing may start, or finish, across a sign-out (lib/phone-egress.ts).
   return signingOutDuring(async () => {
+    await clearOutbox().catch((error: unknown) => console.warn("couldn't clear the outbox", error));
     await releasePhoneConnection().catch((error: unknown) =>
       console.warn("couldn't stop the phone connection", error),
     );

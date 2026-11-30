@@ -51,7 +51,7 @@ The session cookie is kept in SecureStore, which is backed by the Android Keysto
 
 Every request puts the cookie in a `cookie` header and sets `credentials: "omit"`, so `fetch` never adds a stale cookie of its own.
 A 401 on any query calls the unauthorized handler, which runs `signOut()`.
-Sign-out releases the phone connection first (below), then forgets run progress and unregisters this phone's push token (that needs the session), then ends the session, then clears the query cache and presence.
+Sign-out forgets run progress first, then clears the outbox (below), then releases the phone connection (below), then unregisters this phone's push token (that needs the session), then ends the session, then clears the query cache and presence.
 
 Passkeys use the local `modules/passkey` module over Android's Credential Manager (`src/lib/passkey.ts`).
 Passkeys only work in builds signed with a key whose fingerprint is listed in `ANDROID_CERT_SHA256` on the web service.
@@ -90,6 +90,45 @@ A few things are plain HTTP on the web app, because they carry bytes or streams,
 | `GET /api/artifacts/<id>`                | The last screenshot of a screen while the computer is offline                                            | `src/features/computer/components/last-frames.tsx`            |
 | `GET /api/pages/versions/<id>/thumbnail` | Page card pictures, in light or dark                                                                     | `src/features/pages/pages.ts`                                 |
 | `GET /api/desktop/token`                 | A short-lived token for the screen viewer                                                                | `src/features/computer/components/screen-view.tsx`            |
+
+## The outbox
+
+Every message the phone sends goes through one outbox, so a message written offline survives the app being killed and each chat's messages arrive in the order you wrote them.
+The composer, Share to a teammate and Ask about a page put messages in it with `queueMessage()`; a reply typed into a notification is still sent directly, because nothing may run the app again soon, and its notification keeps your words when it can't be sent.
+
+The store is `src/lib/outbox.ts`, shared infrastructure because sign-out must reach it.
+It is one versioned JSON value in AsyncStorage (`openbot:outbox`, `{ version: 1, items }`), checked with zod item by item on load: a broken item is dropped, and an unknown version starts empty.
+Every change rewrites the whole value, one write after another in order, so a slow write never overwrites a newer one.
+The app has one JavaScript runtime (a notification's background task runs in it too), so the in-memory state is the only source of truth and its changes are synchronous: an edit and the start of an attempt can't interleave.
+It keeps at most 50 messages and 600,000 UTF-16 units of JSON, since AsyncStorage reads a value back through Android's 2 MB cursor window.
+Files picked offline are copied into the app's document folder, one folder per message (`src/lib/outbox-files.ts`), before the message is kept; folders without a message are removed on start.
+Each item carries its client id, the signed-in user's id, the chat, text, mentions, uploaded attachments, files still to upload (each with an upload id kept across restarts), and its attempt state.
+
+The sender is `src/features/chat/outbox/sender.ts`, mounted once in the root layout by `useOutboxSender()` while someone is signed in.
+It drains each chat strictly in order with one attempt per chat at a time, and chats in parallel.
+It runs when a message is added, when the phone comes back online (`subscribeOnline()` in `src/lib/network.ts`, which reads `expo-network`), when the app comes to the front, and after sign-in; a wake that arrives while a chat's drain is finishing makes it go round once more.
+Before each attempt it reads the connection fresh (`onlineNow()`), and offline it tries nothing, so a message never tried can still be edited or deleted.
+An attempt first uploads the message's remaining files with their kept upload ids, saving each attachment as it completes, then calls `chats.send` with the message's client id and a 30-second timeout.
+Delivery is at least once from the phone and exactly once on the server, which saves one message per client id.
+
+`src/features/chat/outbox/failures.ts` sorts what went wrong:
+
+| Answer                                                             | What happens                                                                                 |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| None (offline, the connection dropped, the timeout), 5xx, 408, 429 | Kept; sent again after 2 s, doubling to at most a minute; back online or in the app, at once |
+| An upload that ran out of tries unanswered (`unreachable`)         | The same                                                                                     |
+| 401                                                                | Kept as it is; the app signs out, which clears the outbox                                    |
+| 404 (the chat is archived or deleted)                              | Every message waiting for that chat is refused, with Retry and Delete                        |
+| Any other 4xx, or an upload the server refused                     | That message is refused, with Retry and Delete; the later ones in its chat wait for it       |
+
+A refused message holds the later messages of its chat, so a message never arrives before one written earlier.
+Once an attempt starts a message is `attempted`: the server may have it, so it can't be edited (the server would refuse the same id with other words) or deleted, until it's refused.
+A message the server accepted moves from the outbox's items to its chat's `delivered` list in the same change, and the chat (`useChat(chatId, delivered)`) shows the server's copy at once.
+Timeline rows are keyed by the client id (`rowKey()` in `src/features/chat/chat-screen.ts`), and the server's message carries it (`clientId` on `MessageView`), so the pending row becomes the sent message without remounting, and a pending message the chat's history already has is hidden.
+Sign-out clears the outbox and its files and bumps a generation, so an answer to an attempt that started before is ignored; on sign-in the sender also drops any message another account wrote.
+
+Approvals, takeovers, Wake, Hand back and Type the code never go through the outbox: what they decide or do acts on the situation as it is when you act, and sensitive approvals need a fresh fingerprint.
+While the phone is offline their buttons are off and say so.
 
 ## Live updates
 
@@ -218,20 +257,22 @@ After that the work runs in `EgressService`, a `specialUse` foreground service, 
 - Notification injection for tests exists only when `__DEV__` is true and `EXPO_PUBLIC_E2E_NOTIFICATIONS=1`. It reads an `openbot://` link, runs the same `handlePushData()` as a real push, and is not loaded in release bundles.
 - Release builds are signed with your own key. A release build fails without that key, rather than falling back to the debug key.
 - The manifest blocks overlay and storage permissions. Photos and files come from Android's pickers.
+- The outbox sends only the signed-in account's messages, and sign-out clears it before the session ends.
+- Approvals, takeovers and Type the code are never queued: offline, their buttons are off.
 
 ## Testing
 
-| Layer               | Command                                                   | Covers                                                                                    |
-| ------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Unit                | `pnpm --filter @open-bot/mobile test`                     | vitest over `src/**/*.test.ts`: live stream, history, links, push payloads, uploads, lock |
-| Types               | `pnpm --filter @open-bot/mobile typecheck`                | The app, with the shared contract                                                         |
-| Kotlin core         | `./gradlew test` in `modules/egress/core`                 | Frames, mux, IP policy and the shared vectors                                             |
-| Run progress        | `./gradlew :run-progress:testDebugUnitTest` in `android`  | The pushes' rules and ledger on the JVM, and the notification itself under Robolectric    |
-| Run progress lint   | `./gradlew :run-progress:lintRelease` in `android`        | Any lint warning in the module, such as a call newer than minSdk                          |
-| Secure screen       | `./gradlew :secure-screen:testDebugUnitTest` in `android` | FLAG_SECURE on the window, through a rotation, under Robolectric on API 29 and 34         |
-| Secure screen lint  | `./gradlew :secure-screen:lintRelease` in `android`       | Any lint warning in the module                                                            |
-| Device flows        | `pnpm test:mobile-ui`                                     | Maestro flows in `apps/mobile/maestro`, against a local stack                             |
-| Worker side of push | `pnpm test:integration`                                   | FCM fan-out and retry-safe uploads against a disposable database                          |
+| Layer               | Command                                                   | Covers                                                                                                               |
+| ------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Unit                | `pnpm --filter @open-bot/mobile test`                     | vitest over `src/**/*.test.ts`: live stream, history, links, push payloads, uploads, lock, the outbox and its sender |
+| Types               | `pnpm --filter @open-bot/mobile typecheck`                | The app, with the shared contract                                                                                    |
+| Kotlin core         | `./gradlew test` in `modules/egress/core`                 | Frames, mux, IP policy and the shared vectors                                                                        |
+| Run progress        | `./gradlew :run-progress:testDebugUnitTest` in `android`  | The pushes' rules and ledger on the JVM, and the notification itself under Robolectric                               |
+| Run progress lint   | `./gradlew :run-progress:lintRelease` in `android`        | Any lint warning in the module, such as a call newer than minSdk                                                     |
+| Secure screen       | `./gradlew :secure-screen:testDebugUnitTest` in `android` | FLAG_SECURE on the window, through a rotation, under Robolectric on API 29 and 34                                    |
+| Secure screen lint  | `./gradlew :secure-screen:lintRelease` in `android`       | Any lint warning in the module                                                                                       |
+| Device flows        | `pnpm test:mobile-ui`                                     | Maestro flows in `apps/mobile/maestro`, against a local stack                                                        |
+| Worker side of push | `pnpm test:integration`                                   | FCM fan-out and retry-safe uploads against a disposable database                                                     |
 
 CI has two Android jobs in `.github/workflows/ci.yml`, one per variant.
 Each runs `expo prebuild`, builds a debug APK, runs the run progress and secure screen modules' unit tests, and checks the merged manifest.

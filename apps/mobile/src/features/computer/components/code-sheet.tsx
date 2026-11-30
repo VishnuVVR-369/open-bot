@@ -5,6 +5,7 @@ import { View } from "react-native";
 import * as Crypto from "expo-crypto";
 import SmsConsent from "../../../../modules/sms-consent";
 import { Button } from "@/components/button";
+import { OfflineLine } from "@/components/offline-line";
 import { Sheet } from "@/components/sheet";
 import { Toggle } from "@/components/toggle";
 import { Text } from "@/components/text";
@@ -12,6 +13,7 @@ import { TextField } from "@/components/text-field";
 import { api } from "@/lib/api";
 import { ComputerAccess } from "@/features/computer/computer-access";
 import { errorMessage } from "@/lib/errors";
+import { useOnline } from "@/lib/network";
 import { queryClient, queryKeys } from "@/lib/query";
 import { recoverCodeOperation } from "@/features/computer/screens";
 import { SCREEN_ASPECT_RATIO, ScreenView } from "./screen-view";
@@ -36,6 +38,8 @@ export function CodeSheet({
   onClose: () => void;
 }) {
   const access = useContext(ComputerAccess);
+  // A code is typed into the page as it is now: offline it waits for you, never in a queue.
+  const online = useOnline();
   const [text, setText] = useState("");
   const [pressEnter, setPressEnter] = useState(true);
   const [site, setSite] = useState<string | null>(null);
@@ -111,7 +115,7 @@ export function CodeSheet({
   }, [open, operation]);
 
   async function send() {
-    if (!site || !previewConnected || busy || unknown) return;
+    if (!online || !site || !previewConnected || busy || unknown) return;
     setBusy(true);
     setError("");
     const operationId = Crypto.randomUUID();
@@ -214,11 +218,17 @@ export function CodeSheet({
                 accessibilityLabel="Submit after typing"
               />
             </View>
+            {!online && (
+              <OfflineLine
+                text="You're offline. Send the code once you're back."
+                testID="code-offline"
+              />
+            )}
             <Button
               title="Send code"
               onPress={() => void send()}
               busy={busy}
-              disabled={!site || !previewConnected || !/^\d{4,8}$/.test(text)}
+              disabled={!online || !site || !previewConnected || !/^\d{4,8}$/.test(text)}
               testID="send-code"
             />
           </>

@@ -12,10 +12,12 @@ import { PathChip } from "@/features/computer/components/path-chip";
 import { ListRow, Separator } from "@/components/list-row";
 import { Card, Section } from "@/components/section";
 import { Empty, LoadError, Loading } from "@/components/states";
+import { OfflineLine } from "@/components/offline-line";
 import { Text } from "@/components/text";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
+import { useOnline } from "@/lib/network";
 import { queryClient, queryKeys } from "@/lib/query";
 import { useScreens } from "@/features/computer/hooks";
 import { screenHref, screenState, sortScreens } from "@/features/computer/screens";
@@ -98,6 +100,7 @@ export default function Computer() {
   );
   // What each screen is in the middle of, so waking one doesn't hold up the others.
   const [pending, setPending] = useState<Record<string, ScreenAction>>({});
+  const online = useOnline();
   const { live, offline } = useMemo(() => {
     const sorted = sortScreens(screens.data ?? []);
     const isOffline = (screen: ScreenView) => screenState(screen).kind === "offline";
@@ -112,6 +115,8 @@ export default function Computer() {
       router.push(screenHref(screenId));
       return;
     }
+    // Waking and taking over act on the computer now: offline, they wait for you, not in a queue.
+    if (!online) return;
     if (action === "take-over") haptics.press();
     setPending((current) => ({ ...current, [screenId]: action }));
     try {
@@ -149,6 +154,9 @@ export default function Computer() {
       }
     >
       <ConnectionNotice />
+      {!online && live.length > 0 && (
+        <OfflineLine text="You're offline. Wake or take over a screen once you're back." />
+      )}
       {live.length === 0 && offline.length === 0 && (
         <Empty
           icon={<Monitor size={28} color={colors.mutedForeground} />}
@@ -163,6 +171,7 @@ export default function Computer() {
           key={screen.id}
           screen={screen}
           busy={pending[screen.id] ?? null}
+          offline={!online}
           onOpen={() => router.push(screenHref(screen.id))}
           onAction={(action) => void act(screen.id, action)}
         />

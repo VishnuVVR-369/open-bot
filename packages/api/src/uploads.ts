@@ -48,8 +48,11 @@ export type UploadAnswer =
   | { kind: "complete"; attachment: Attachment }
   /** Worth sending again with the same id: the network or the server had a moment. */
   | { kind: "retry"; message: string }
-  /** Sending it again won't help. */
-  | { kind: "failed"; message: string }
+  /**
+   * Sending it again won't help, or every try went unanswered (`unreachable`): the phone's outbox
+   * keeps such a file and tries again once it can reach open-bot.
+   */
+  | { kind: "failed"; message: string; unreachable?: true }
   | { kind: "signedOut" };
 
 export function readUploadAnswer(status: number, body: string): UploadAnswer {
@@ -129,6 +132,10 @@ export async function uploadWithRetries(transport: UploadTransport): Promise<Upl
     if (last.kind !== "retry") return last;
   }
   return last.kind === "retry"
-    ? { kind: "failed", message: "The upload didn't go through. Check your connection." }
+    ? {
+        kind: "failed",
+        message: "The upload didn't go through. Check your connection.",
+        unreachable: true,
+      }
     : last;
 }

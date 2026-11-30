@@ -122,9 +122,11 @@ describe("uploading with retries", () => {
 
   it("gives up after a few attempts", async () => {
     const { t, sent } = transport([]);
+    // Unanswered every time: unreachable, which the phone's outbox keeps and tries again later.
     expect(await uploadWithRetries(t)).toEqual({
       kind: "failed",
       message: "The upload didn't go through. Check your connection.",
+      unreachable: true,
     });
     expect(sent).toHaveLength(MAX_ATTEMPTS);
   });
