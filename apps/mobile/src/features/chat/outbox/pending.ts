@@ -21,9 +21,12 @@ export interface PendingMessage {
   canDelete: boolean;
   /**
    * It shows where it stands under it. A run of messages in one chat that stand the same way says
-   * so once, under the last of them; a refused one always says why.
+   * so once, under the last of them; a refused one always says why, except that messages refused
+   * because their chat is gone say it once for all of them.
    */
   showStatus: boolean;
+  /** Its chat is gone: how many messages there were refused for that, to delete together. */
+  refusedWithChat: number;
 }
 
 /** The outbox's messages with where each stands, in the order written. */
@@ -33,6 +36,10 @@ export function pendingMessages(
   online: boolean,
 ): PendingMessage[] {
   const refusedChats = new Set<string>();
+  const goneCounts = new Map<string, number>();
+  for (const item of items)
+    if (item.failed && item.chatGone)
+      goneCounts.set(item.chatId, (goneCounts.get(item.chatId) ?? 0) + 1);
   const result = items.map((item) => {
     const inFlight = sending.has(item.clientId);
     const status: PendingStatus = item.failed
@@ -53,13 +60,17 @@ export function pendingMessages(
       canEdit: !item.attempted && !inFlight,
       canDelete: !inFlight && (!item.attempted || item.failed),
       showStatus: true,
+      refusedWithChat: item.failed && item.chatGone ? (goneCounts.get(item.chatId) ?? 0) : 0,
     };
   });
   const next = new Map<string, PendingMessage>();
   for (let index = result.length - 1; index >= 0; index -= 1) {
     const entry = result[index]!;
     const after = next.get(entry.item.chatId);
-    if (entry.status !== "failed" && after?.status === entry.status) entry.showStatus = false;
+    const sameRun =
+      after?.status === entry.status &&
+      (entry.status !== "failed" || (entry.item.chatGone && after.item.chatGone));
+    if (sameRun) entry.showStatus = false;
     next.set(entry.item.chatId, entry);
   }
   return result;

@@ -10,7 +10,12 @@ export type AttemptFailure =
    * reason is the chat's (archived or deleted), so every message waiting for it is refused too.
    */
   | { kind: "failed"; message: string; wholeChat: boolean }
-  /** The session is gone: the app signs out, which clears the outbox. */
+  /**
+   * The server has a message with this id already, with other words (`CONFLICT`): it went out
+   * once, and was changed after. It isn't sent again.
+   */
+  | { kind: "alreadySent" }
+  /** The session is gone: the app signs out, keeping the outbox for the next sign-in. */
   | { kind: "signedOut" };
 
 const UNREACHABLE = "Couldn't reach open-bot. Trying again.";
@@ -24,7 +29,8 @@ const SERVER_FAILED = "open-bot had a problem. Trying again.";
  */
 export function sendFailure(error: unknown): AttemptFailure {
   if (isUnauthorized(error)) return { kind: "signedOut" };
-  const { status } = callAnswer(error);
+  const { status, code } = callAnswer(error);
+  if (code === "CONFLICT") return { kind: "alreadySent" };
   if (status === undefined) return { kind: "retry", message: UNREACHABLE };
   if (status >= 500 || status === 408 || status === 429)
     return { kind: "retry", message: SERVER_FAILED };

@@ -72,6 +72,11 @@ const itemSchema = z.object({
   error: z.string().nullable(),
   /** Refused: stays until you retry or delete it, and holds later messages in its chat. */
   failed: z.boolean(),
+  /**
+   * Refused because the chat itself is gone (archived or deleted): retrying can't help, so it
+   * offers Delete all instead. Missing from items saved before it existed.
+   */
+  chatGone: z.boolean().default(false),
 });
 export type OutboxItem = z.infer<typeof itemSchema>;
 
@@ -220,6 +225,7 @@ export async function enqueueMessage(message: NewOutboxMessage): Promise<OutboxI
     nextAttemptAt: 0,
     error: null,
     failed: false,
+    chatGone: false,
   };
   const items = [...state.items, item];
   try {
@@ -257,6 +263,18 @@ export function deleteMessage(clientId: string): boolean {
   return true;
 }
 
+/** Delete every refused message in a chat that's gone: none of them can be sent. */
+export function deleteRefused(chatId: string): number {
+  const gone = state.items.filter(
+    (entry) => entry.chatId === chatId && entry.failed && !state.sending.has(entry.clientId),
+  );
+  if (!gone.length) return 0;
+  const ids = new Set(gone.map((entry) => entry.clientId));
+  update({ items: state.items.filter((entry) => !ids.has(entry.clientId)) });
+  for (const id of ids) removeOutboxFiles(id);
+  return ids.size;
+}
+
 /** Send a refused message again, from the start of its backoff. */
 export function retryMessage(clientId: string): boolean {
   const item = state.items.find((entry) => entry.clientId === clientId);
@@ -265,6 +283,7 @@ export function retryMessage(clientId: string): boolean {
     items: changeItem(clientId, (entry) => ({
       ...entry,
       failed: false,
+      chatGone: false,
       error: null,
       attempts: 0,
       nextAttemptAt: 0,
@@ -326,11 +345,11 @@ export function endAttempt(clientId: string) {
   update({ sending: withoutSending([clientId]) }, false);
 }
 
-/** Refused: these stay with Retry and Delete. */
-export function failMessages(clientIds: readonly string[], error: string) {
+/** Refused: these stay with Retry and Delete (only Delete when `chatGone`). */
+export function failMessages(clientIds: readonly string[], error: string, chatGone = false) {
   update({
     items: state.items.map((item) =>
-      clientIds.includes(item.clientId) ? { ...item, failed: true, error } : item,
+      clientIds.includes(item.clientId) ? { ...item, failed: true, error, chatGone } : item,
     ),
     sending: withoutSending(clientIds),
   });
@@ -348,6 +367,20 @@ export function messageDelivered(clientId: string, message: MessageView) {
       ...state.delivered,
       [item.chatId]: [...shown, { ...message, clientId }].slice(-DELIVERED_PER_CHAT),
     },
+  });
+  removeOutboxFiles(clientId);
+}
+
+/**
+ * The server already has a message with this id, so this one isn't sent again: the app was killed
+ * after it went out but before it was marked as sent, and it was changed since. The chat shows
+ * what the server has.
+ */
+export function messageAlreadySent(clientId: string) {
+  if (!state.items.some((entry) => entry.clientId === clientId)) return;
+  update({
+    items: state.items.filter((entry) => entry.clientId !== clientId),
+    sending: withoutSending([clientId]),
   });
   removeOutboxFiles(clientId);
 }

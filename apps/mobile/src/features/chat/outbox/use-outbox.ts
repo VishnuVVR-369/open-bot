@@ -1,4 +1,5 @@
 import type { MessageView } from "@open-bot/api";
+import { File } from "expo-file-system";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "@/lib/api";
@@ -13,16 +14,31 @@ import {
   type OutboxState,
 } from "@/lib/outbox";
 import { queryClient, queryKeys } from "@/lib/query";
-import { signOut } from "@/lib/session";
+import { sessionGone } from "@/lib/session";
 import { uploadAttachment } from "../uploads";
 import { pendingMessages, unsentByChat, type PendingMessage } from "./pending";
 import { createOutboxSender } from "./sender";
+
+function keptFileExists(uri: string): boolean {
+  try {
+    return new File(uri).exists;
+  } catch {
+    return false;
+  }
+}
 
 /** The one sender: the app has one outbox. */
 const sender = createOutboxSender({
   send: (input, signal) => api.chats.send(input, { signal }),
   upload: (file, signal) =>
-    uploadAttachment(file, { signal, onProgress: () => {}, uploadId: file.uploadId }),
+    // The copy kept for it is gone (the app's storage cleared): only its words can still change,
+    // so it says to write it again rather than pick the file again.
+    keptFileExists(file.uri)
+      ? uploadAttachment(file, { signal, onProgress: () => {}, uploadId: file.uploadId })
+      : Promise.resolve({
+          kind: "failed",
+          message: "It's no longer on the phone. Delete this message and attach it again.",
+        }),
   online: onlineNow,
   now: Date.now,
   delivered: () => {
@@ -30,7 +46,7 @@ const sender = createOutboxSender({
     void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
     void queryClient.invalidateQueries({ queryKey: queryKeys.home });
   },
-  signedOut: () => void signOut(),
+  signedOut: () => void sessionGone(),
 });
 let signedInAs: string | null = null;
 

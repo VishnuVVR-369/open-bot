@@ -7,8 +7,10 @@ import {
   fileUploaded,
   getOutbox,
   keepOnlyUser,
+  messageAlreadySent,
   messageDelivered,
   outboxGeneration,
+  outboxSaved,
   retryLater,
   subscribeOutbox,
   wakeOutbox,
@@ -141,9 +143,13 @@ export function createOutboxSender(deps: SenderDeps) {
               .items.filter((entry) => entry.chatId === chatId)
               .map((entry) => entry.clientId)
           : [item.clientId];
-        failMessages(refused, outcome.message);
+        failMessages(refused, outcome.message, outcome.wholeChat);
         return false;
       }
+      case "alreadySent":
+        messageAlreadySent(item.clientId);
+        deps.delivered(chatId);
+        return true;
       case "signedOut":
         endAttempt(item.clientId);
         deps.signedOut();
@@ -166,7 +172,12 @@ export function createOutboxSender(deps: SenderDeps) {
       fileUploaded(item.clientId, file.uploadId, answer.attachment);
       attachments.push(answer.attachment);
     }
+    // On disk before it leaves: an app killed once the server has it must not reopen it as a
+    // message you can still change (its changed words would come back as a reused id).
     sendStarted(item.clientId);
+    await outboxSaved();
+    // Signed out while it was saved: it doesn't go (the caller ends the attempt).
+    if (signal.aborted) return { kind: "retry", message: "" };
     const timeout = new AbortController();
     const abort = () => timeout.abort();
     signal.addEventListener("abort", abort, { once: true });

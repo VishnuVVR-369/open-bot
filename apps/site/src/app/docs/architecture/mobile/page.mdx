@@ -117,17 +117,19 @@ Delivery is at least once from the phone and exactly once on the server, which s
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | None (offline, the connection dropped, the timeout), 5xx, 408, 429        | Kept; sent again after 2 s, doubling to at most a minute; back online or in the app, at once |
 | An upload that ran out of tries (`retryLater`: `unreachable` or `server`) | The same; the line says whether nothing answered or the server failed                        |
-| 401                                                                       | Kept as it is; the app signs out, which clears the outbox                                    |
-| 404 (the chat is archived or deleted)                                     | Every message waiting for that chat is refused, with Retry and Delete                        |
+| 401                                                                       | Kept as it is; the app signs out (`sessionGone()`), keeping the outbox for the next sign-in  |
+| 404 (the chat is archived or deleted)                                     | Every message waiting for that chat is refused (`chatGone`), with Copy and Delete all        |
+| 409 `CONFLICT` (the server has a message with this id, other words)       | It went out before; it leaves the outbox and the chat refetches what the server has          |
 | Any other 4xx, or an upload the server refused                            | That message is refused, with Retry and Delete; the later ones in its chat wait for it       |
 
 A refused message holds the later messages of its chat, so a message never arrives before one written earlier.
-A message is `attempted` from the moment its words go out (`sendStarted()`, after its files are uploaded): the server may have it, so it can't be edited (the server would refuse the same id with other words) or deleted, until it's refused.
+A message is `attempted` from the moment its words go out (`sendStarted()`, after its files are uploaded, saved to disk before the request leaves, so an app killed mid-send can't reopen it as editable): the server may have it, so it can't be edited (the server would refuse the same id with other words) or deleted, until it's refused.
 While its files upload it is only marked as sending in memory, so one whose upload failed is still yours to edit or delete.
 A message the server accepted moves from the outbox's items to its chat's `delivered` list in the same change, and the chat (`useChat(chatId, delivered)`) shows the server's copy at once.
 Each delivered message refetches the chat shortly after; a catch-up already loading (on focus or on coming back online) follows that newer fetch instead of failing, so the chat still turns read.
 Timeline rows are keyed by the client id (`rowKey()` in `src/features/chat/chat-screen.ts`), and the server's message carries it (`clientId` on `MessageView`), so the pending row becomes the sent message without remounting, and a pending message the chat's history already has is hidden.
-Sign-out clears the outbox and its files and bumps a generation, so an answer to an attempt that started before is ignored; on sign-in the sender also drops any message another account wrote.
+A sign-out you choose clears the outbox and its files and bumps a generation, so an answer to an attempt that started before is ignored; a session that ends by itself (`sessionGone()`) only stops the sender, and on the next sign-in the sender drops any message another account wrote.
+A Reply from a message notification goes into the outbox after any unsent messages of its chat (`sendReply()` in `src/push/notifications.ts`), and straight to `chats.send` otherwise.
 
 Approvals, takeovers, Wake, Hand back and Type the code never go through the outbox: what they decide or do acts on the situation as it is when you act, and sensitive approvals need a fresh fingerprint.
 While the phone is offline their buttons are off and say so.
@@ -197,7 +199,7 @@ JavaScript never draws it: these messages are normal priority, and Android may r
   A push for the account you left, even one FCM already handed the app, draws nothing then, and nothing after you sign in again, which makes a new registration.
   Then it stops pushes to the phone (server unregister, token delete).
   A sign-in that comes while a sign-out is still running waits for it (`signOutsSettled()`) before it takes its registration, so the old sign-in's teardown can't undo the new one's.
-- A session that ends without the phone signing out (it expired, or you signed out elsewhere) signs the phone out the same way, once the server says so (`useSignOutWhenSessionEnds()`): it answered with no session, or a 401.
+- A session that ends without the phone signing out (it expired, or you signed out elsewhere) signs the phone out the same way, except that it keeps the outbox, once the server says so (`useSignOutWhenSessionEnds()`): it answered with no session, or a 401.
   While Better Auth is still loading, or gets no answer (offline, a server error), nothing changes: the session may still be good.
   The worker sends nothing to a phone whose session has expired, and a session's row in `session`, when Better Auth deletes it, takes the phone's `native_push_devices` row with it, so an expired phone that is offline gets nothing either.
 - It is ongoing on Android 14 and newer, where you can still swipe an ongoing notification away; on Android 10 to 13 it isn't, so a swipe works there too.

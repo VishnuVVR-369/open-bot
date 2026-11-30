@@ -34,7 +34,13 @@ vi.mock("./outbox", () => ({ clearOutbox: async () => void phone.calls.push("cle
 vi.mock("./presence", () => ({ clearPresence: async () => void phone.calls.push("presence") }));
 vi.mock("./query", () => ({ queryClient: { clear: () => void phone.calls.push("clear") } }));
 
-import { sessionEnded, signOut, useSignOutWhenSessionEnds, type SessionState } from "./session";
+import {
+  sessionEnded,
+  sessionGone,
+  signOut,
+  useSignOutWhenSessionEnds,
+  type SessionState,
+} from "./session";
 
 const signedIn: SessionState = { data: { session: { id: "s1" } }, isPending: false, error: null };
 const loading: SessionState = { data: null, isPending: true, error: null };
@@ -65,15 +71,14 @@ describe("sessionEnded", () => {
 describe("a session that ends without this phone signing out", () => {
   const settle = () => new Promise((done) => setTimeout(done, 0));
 
-  it("signs the phone out the same way as you do, run progress first", async () => {
+  it("signs the phone out as you do, run progress first, but keeps what you hadn't sent", async () => {
     useSignOutWhenSessionEnds(signedIn);
     // The session expired, or was revoked on the web.
     useSignOutWhenSessionEnds(none);
     await settle();
     expect(phone.calls).toEqual([
       "forget run progress",
-      // Nothing written for the account you leave goes out after this.
-      "clear outbox",
+      // No "clear outbox": you didn't choose to leave those messages; they go after you sign in.
       "release phone connection",
       "unregister",
       "end session",
@@ -116,5 +121,14 @@ describe("signOut", () => {
     void signOut();
     expect(phone.calls).toEqual(["forget run progress", "clear outbox"]);
     expect(phone.holds).toBe(false);
+  });
+
+  it("forgets what you hadn't sent only when you choose to sign out", async () => {
+    await signOut();
+    expect(phone.calls).toContain("clear outbox");
+    phone.calls.length = 0;
+    await sessionGone();
+    expect(phone.calls).not.toContain("clear outbox");
+    expect(phone.calls).toContain("end session");
   });
 });

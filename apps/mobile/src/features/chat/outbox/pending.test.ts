@@ -24,10 +24,25 @@ const item = (clientId: string, chatId: string, change: Partial<OutboxItem> = {}
   nextAttemptAt: 0,
   error: null,
   failed: false,
+  chatGone: false,
   ...change,
 });
 
 describe("where an unsent message stands", () => {
+  it("says once, under the last, that a gone chat refused its messages, with how many to delete", () => {
+    const gone = { failed: true, chatGone: true, error: "That chat is archived." };
+    const result = pendingMessages(
+      [item("a1", "a", gone), item("a2", "a", gone), item("b1", "b", { failed: true })],
+      new Set(),
+      true,
+    );
+    expect(result.map((entry) => [entry.showStatus, entry.refusedWithChat])).toEqual([
+      [false, 2],
+      [true, 2],
+      [true, 0],
+    ]);
+  });
+
   it("holds what comes after a refused message in its chat only", () => {
     const items = [
       item("a1", "a", { attempted: true, failed: true, error: "No." }),
@@ -163,7 +178,9 @@ describe("sorting failures", () => {
       message: "That chat is archived.",
       wholeChat: true,
     });
-    expect(sendFailure(answer(409, "CONFLICT"))).toMatchObject({ kind: "failed" });
+    // The server has a message with this id already: it isn't sent again.
+    expect(sendFailure(answer(409, "CONFLICT"))).toEqual({ kind: "alreadySent" });
+    expect(sendFailure(answer(409, "STATE_CONFLICT"))).toMatchObject({ kind: "failed" });
     expect(sendFailure(answer(401, "UNAUTHORIZED"))).toEqual({ kind: "signedOut" });
   });
 

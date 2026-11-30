@@ -236,6 +236,46 @@ describe("the outbox sender", () => {
     expect(sends).toHaveLength(1);
   });
 
+  it("offers only Delete for a chat that's gone, and deletes all its refused messages at once", async () => {
+    await write("a", "one");
+    await write("a", "two");
+    await write("b", "elsewhere");
+    await sender.start("u1");
+    await flush();
+    sends[0]!.answer.reject(refusal(404, "NOT_FOUND", "That chat is archived."));
+    await flush();
+    expect(outbox.getOutbox().items.map((item) => item.chatGone)).toEqual([true, true, false]);
+    expect(outbox.deleteRefused("a")).toBe(2);
+    expect(texts()).toEqual(["elsewhere"]);
+  });
+
+  it("marks a message as sent on disk before it leaves the phone", async () => {
+    let onDisk: unknown;
+    deps.send.mockImplementationOnce((input, signal) => {
+      onDisk = JSON.parse(disk.values.get(outbox.OUTBOX_KEY)!);
+      const answer = later<MessageView>();
+      sends.push({ input, signal, answer });
+      return answer.promise;
+    });
+    await write("a", "one");
+    await sender.start("u1");
+    await flush();
+    expect(sends).toHaveLength(1);
+    expect(JSON.stringify(onDisk)).toContain('"attempted":true');
+  });
+
+  it("drops a message the server has under its id already, and goes on with the chat", async () => {
+    await write("a", "changed after it went out");
+    await write("a", "next");
+    await sender.start("u1");
+    await flush();
+    sends[0]!.answer.reject(refusal(409, "CONFLICT", "That id was already used."));
+    await flush();
+    expect(deps.delivered).toHaveBeenCalledWith("a");
+    expect(texts()).toEqual(["next"]);
+    expect(sends.at(-1)!.input.text).toBe("next");
+  });
+
   it("signs out on a 401, without dropping or failing the message", async () => {
     await write("a", "one");
     await sender.start("u1");

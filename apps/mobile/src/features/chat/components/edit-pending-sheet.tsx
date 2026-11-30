@@ -40,14 +40,16 @@ export function EditPendingSheet({
   }, [open, item.text]);
 
   const hasFiles = item.attachments.length > 0 || item.files.length > 0;
-  const canSave = (text.trim().length > 0 || hasFiles) && text !== item.text;
+  const canSave = (text.trim().length > 0 || hasFiles) && text.trim() !== item.text;
 
   const save = () => {
     if (!canSave) return;
     try {
+      // Trimmed, as the composer queues it.
+      const words = text.trim();
       const changed = editMessage(item.clientId, {
-        text,
-        mentions: editedMentions(item, text, members, isGroup),
+        text: words,
+        mentions: editedMentions(item, words, members, isGroup),
       });
       if (!changed) {
         setProblem("It started sending, so it can't change now.");

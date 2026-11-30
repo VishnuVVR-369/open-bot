@@ -21,7 +21,7 @@ import { loadPreferences } from "@/lib/preferences";
 import { useTrackPresence } from "@/lib/presence";
 import { queryClient, setUnauthorizedHandler } from "@/lib/query";
 import { RealtimeProvider } from "@/lib/realtime";
-import { signOut, useSignOutWhenSessionEnds } from "@/lib/session";
+import { sessionGone, useSignOutWhenSessionEnds } from "@/lib/session";
 import { useOutboxSender } from "@/features/chat/outbox/use-outbox";
 import { useIncomingShares } from "@/features/chat/share-inbox";
 import { usePushNotifications } from "@/push/register";
@@ -63,7 +63,7 @@ function App() {
   useIncomingShares(signedIn && !lock.locked && !lock.checking);
 
   // Signed out elsewhere, or the session expired: back to sign-in, with nothing left behind.
-  useEffect(() => setUnauthorizedHandler(() => void signOut()), []);
+  useEffect(() => setUnauthorizedHandler(() => void sessionGone()), []);
   useEffect(() => {
     if (!isPending && !lock.checking) void SplashScreen.hideAsync();
   }, [isPending, lock.checking]);
@@ -88,7 +88,7 @@ function App() {
   // The splash screen already covers the initial session and lock checks.
   return (
     <ThemeProvider value={theme}>
-      <RealtimeProvider enabled={signedIn} onSignedOut={() => void signOut()}>
+      <RealtimeProvider enabled={signedIn} onSignedOut={() => void sessionGone()}>
         <ComputerAccess.Provider value={!lock.locked && !lock.checking}>
           <Stack
             screenOptions={{

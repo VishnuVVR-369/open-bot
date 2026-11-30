@@ -1,13 +1,22 @@
 import type { TeammateSummary } from "@open-bot/api";
 import { fileKind } from "@open-bot/domain";
 import { Image } from "expo-image";
-import { AlertCircle, Clock, Paperclip, Pencil, RotateCcw, Trash2 } from "lucide-react-native";
+import * as Clipboard from "expo-clipboard";
+import {
+  AlertCircle,
+  Clock,
+  Copy,
+  Paperclip,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from "lucide-react-native";
 import { memo, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Sheet, SheetItem } from "@/components/sheet";
 import { Text } from "@/components/text";
 import { haptics } from "@/lib/haptics";
-import { deleteMessage, retryMessage, type OutboxFile } from "@/lib/outbox";
+import { deleteMessage, deleteRefused, retryMessage, type OutboxFile } from "@/lib/outbox";
 import { pendingText, type PendingMessage } from "@/features/chat/outbox/pending";
 import { radius, space, useColors } from "@/theme";
 import { EditPendingSheet } from "./edit-pending-sheet";
@@ -18,8 +27,9 @@ const QUIET_MS = 1_500;
 
 /**
  * A message you wrote that the server doesn't have yet: the same bubble as a sent one, with
- * where it stands under it. Until an attempt to send it starts you can edit or delete it (tap
- * it); refused, it has Retry and Delete.
+ * where it stands under it. Tap it to copy its words; until an attempt to send it starts you can
+ * edit or delete it too. Refused, it has Retry and Delete; refused because its chat is gone,
+ * Retry can't help, so the last of them offers to delete them all.
  */
 export const PendingMessageView = memo(function PendingMessageView({
   pending,
@@ -34,7 +44,8 @@ export const PendingMessageView = memo(function PendingMessageView({
   editable?: boolean;
 }) {
   const colors = useColors();
-  const { item, status, canDelete, showStatus } = pending;
+  const { item, status, canDelete, showStatus, refusedWithChat } = pending;
+  const chatGone = refusedWithChat > 0;
   const canEdit = pending.canEdit && editable;
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -56,15 +67,27 @@ export const PendingMessageView = memo(function PendingMessageView({
     setMenuOpen(false);
     if (deleteMessage(item.clientId)) haptics.warning();
   };
+  const removeAll = () => {
+    setMenuOpen(false);
+    if (deleteRefused(item.chatId) > 0) haptics.warning();
+  };
+  const copy = () => {
+    setMenuOpen(false);
+    haptics.press();
+    void Clipboard.setStringAsync(item.text);
+  };
+  const hasWords = item.text.length > 0;
 
   return (
     <View style={styles.wrap} testID="pending-message">
       <Pressable
-        onPress={canEdit || canDelete ? () => setMenuOpen(true) : undefined}
-        disabled={!canEdit && !canDelete}
+        onPress={hasWords || canEdit || canDelete ? () => setMenuOpen(true) : undefined}
+        disabled={!hasWords && !canEdit && !canDelete}
         accessibilityRole="button"
         accessibilityLabel={`${item.text}. ${spoken ?? "Sending"}`}
-        accessibilityHint={canEdit ? "Edit or delete it before it's sent" : undefined}
+        accessibilityHint={
+          canEdit ? "Copy, edit or delete it before it's sent" : hasWords ? "Copy it" : undefined
+        }
         style={styles.body}
       >
         <MessageFiles attachments={item.attachments} />
@@ -93,12 +116,22 @@ export const PendingMessageView = memo(function PendingMessageView({
           </Text>
         </View>
       )}
-      {failed && item.error && (
+      {failed && showStatus && item.error && (
         <Text variant="caption" style={[styles.reason, { color: tone }]} numberOfLines={4}>
           {item.error}
         </Text>
       )}
-      {failed && (
+      {failed && chatGone && showStatus && (
+        <View style={styles.actions}>
+          <SmallAction
+            label={refusedWithChat > 1 ? `Delete all ${refusedWithChat}` : "Delete"}
+            onPress={removeAll}
+            testID="pending-delete-all"
+            color={colors.foreground}
+          />
+        </View>
+      )}
+      {failed && !chatGone && (
         <View style={styles.actions}>
           <SmallAction
             label="Delete"
@@ -118,6 +151,14 @@ export const PendingMessageView = memo(function PendingMessageView({
         </View>
       )}
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} testID="pending-menu">
+        {hasWords && (
+          <SheetItem
+            icon={<Copy size={20} color={colors.foreground} />}
+            label="Copy"
+            onPress={copy}
+            testID="pending-copy"
+          />
+        )}
         {canEdit && (
           <SheetItem
             icon={<Pencil size={20} color={colors.foreground} />}
@@ -129,7 +170,7 @@ export const PendingMessageView = memo(function PendingMessageView({
             testID="pending-edit"
           />
         )}
-        {failed && (
+        {failed && !chatGone && (
           <SheetItem
             icon={<RotateCcw size={20} color={colors.foreground} />}
             label="Retry"
