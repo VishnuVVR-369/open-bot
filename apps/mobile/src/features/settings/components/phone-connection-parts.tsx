@@ -95,13 +95,17 @@ export function Notice({
   );
 }
 
-/** One of a few choices, as a row with a radio mark, its name and a line about it. */
+/**
+ * One of a few choices, as a row with a radio mark, its name and a line about it. `inset` is its
+ * side padding: a card's by default, a sheet's (`space(5)`) in a sheet.
+ */
 export function ChoiceRow({
   title,
   description,
   checked,
   disabled,
   onPress,
+  inset = space(4),
   testID,
 }: {
   title: string;
@@ -109,6 +113,7 @@ export function ChoiceRow({
   checked: boolean;
   disabled?: boolean;
   onPress: () => void;
+  inset?: number;
   testID?: string;
 }) {
   const colors = useColors();
@@ -117,7 +122,7 @@ export function ChoiceRow({
       onPress={onPress}
       disabled={disabled}
       android_ripple={{ color: colors.muted }}
-      style={styles.choice}
+      style={[styles.choice, { paddingHorizontal: inset }]}
       accessibilityRole="radio"
       accessibilityState={{ checked, disabled }}
       accessibilityLabel={title}
@@ -161,7 +166,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: space(3),
-    paddingHorizontal: space(4),
     paddingVertical: space(3.5),
   },
   radio: {

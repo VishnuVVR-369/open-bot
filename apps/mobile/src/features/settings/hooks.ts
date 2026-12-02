@@ -1,3 +1,4 @@
+import notifee, { AuthorizationStatus } from "@notifee/react-native";
 import { useFocusEffect } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -5,6 +6,13 @@ import { AppState } from "react-native";
 import NativeEgress, { type EgressNativeStatus } from "../../../modules/egress";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query";
+import { ensureChannels } from "@/push/notifications";
+import {
+  latestReads,
+  readNotificationAccess,
+  type NotificationAccess,
+  type NotificationReads,
+} from "@/features/settings/notification-settings";
 
 /**
  * Where the computer's browser traffic goes now. The "computer" event refreshes it; while a screen
@@ -69,4 +77,49 @@ export function useNativeEgress(): NativeEgressState & { refresh: () => void } {
   }, [refresh]);
   useFocusEffect(refresh);
   return { ...state, refresh };
+}
+
+const NOTIFICATION_READS: NotificationReads = {
+  ensureChannels,
+  permitted: async () =>
+    (await notifee.getNotificationSettings()).authorizationStatus ===
+    AuthorizationStatus.AUTHORIZED,
+  channels: () => notifee.getChannels(),
+};
+
+/** Whether Android lets the app notify now, read fresh. */
+export const notificationsPermitted = NOTIFICATION_READS.permitted;
+
+/**
+ * Whether Android lets the app notify, and which of its channels are off; null until read. The
+ * owner changes these in Android's settings, so they're read again whenever the app or the screen
+ * comes back. Only the latest read counts, and one that fails keeps what was read before.
+ * `refresh` reads again, for a change the app made itself, like the permission prompt.
+ */
+export function useNotificationAccess(): {
+  access: NotificationAccess | null;
+  refresh: () => void;
+} {
+  const [access, setAccess] = useState<NotificationAccess | null>(null);
+  const [reads] = useState(latestReads);
+  const refresh = useCallback(() => {
+    const read = reads.start();
+    void readNotificationAccess(NOTIFICATION_READS)
+      .then((next) => {
+        if (reads.isLatest(read)) setAccess(next);
+      })
+      .catch((error: unknown) => console.warn("couldn't read notification settings", error));
+  }, [reads]);
+  useEffect(() => {
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "active") refresh();
+    });
+    return () => {
+      // A read still running when the screen goes doesn't set anything.
+      reads.stop();
+      appState.remove();
+    };
+  }, [reads, refresh]);
+  useFocusEffect(refresh);
+  return { access, refresh };
 }

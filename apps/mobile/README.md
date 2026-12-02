@@ -110,6 +110,8 @@ The vault's screens block screenshots, so Maestro's of them come out black unles
 Push one photo to the phone first, as the flow's header says, then run `maestro test maestro/files.yaml`.
 `maestro/outbox.yaml` turns airplane mode on, writes three messages in a chat, edits the first and deletes the second, kills and opens the app again (past App lock with the PIN), and checks they're still waiting, then turns airplane mode off and waits for both to be sent.
 Pass a direct chat: `maestro test -e CHAT_ID=<chat id> maestro/outbox.yaml`; it turns airplane mode off however it ends.
+`maestro/settings.yaml` checks each notification channel shows as on in Settings → Notifications, changes where the browser goes online and puts it back, and finds the row that opens the web's settings.
+Run it with every channel on and the browser set to Prefer my devices: `maestro test maestro/settings.yaml`.
 These flows need an on-screen keyboard, such as Gboard: with a keyboardless test input method (agent-device installs one), `hideKeyboard` presses Back instead, and an editor asks to discard what was typed.
 Switch back with `adb shell ime set com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`.
 To check sharing, send a share with `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'https://example.com'" dev.openbot.mobile.dev`.
@@ -126,7 +128,7 @@ Without a Firebase config the app builds and works, just without notifications.
 3. In the Firebase console, under Project settings → Service accounts, generate a private key.
 4. Set the whole JSON as `FCM_SERVICE_ACCOUNT_JSON` on the worker (Railway: the `worker` service's variables).
 
-Settings → Send a test notification checks the whole path.
+Settings → Notifications → Send a test notification checks the whole path.
 
 ## Release builds
 
@@ -198,7 +200,7 @@ adb shell am broadcast -f 0x20 -a dev.openbot.egress.DEBUG_WAKE -p dev.openbot.m
 
 ## How it fits together
 
-- `src/app`: thin Expo Router entries that re-export feature screens, plus the navigation layouts. The tabs in `src/app/(tabs)` are Home, Chats, Approvals, Computer and Pages; the stack adds a chat, a page, a screen, a teammate, an approval, search, notifications, file previews, approval rules, new chat, share, Settings and Phone connection.
+- `src/app`: thin Expo Router entries that re-export feature screens, plus the navigation layouts. The tabs in `src/app/(tabs)` are Home, Chats, Approvals, Computer and Pages; the stack adds a chat, a page, a screen, a teammate, an approval, search, notifications, file previews, approval rules, new chat, share, Settings, Notification settings and Phone connection.
 - `src/features/computer/components/computer-screen.tsx` and `src/features/computer/components/screen-page.tsx`: the screens list, live view, touch takeover, keyboard and hand-back.
 - `src/computer/viewer.ts`: the browser client; `pnpm build:viewer` bundles noVNC into the generated `src/computer/viewer-html.ts`, and `pnpm check:viewer` checks it is current.
 - `src/features/<feature>`: feature screens, query hooks, logic and co-located tests; presentation components live in each feature's `components/` folder. Features can compose other features directly, but never import routes.

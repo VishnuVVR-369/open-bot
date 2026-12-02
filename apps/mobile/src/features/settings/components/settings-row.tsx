@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Toggle } from "@/components/toggle";
 import { Text } from "@/components/text";
 import { radius, space, useColors } from "@/theme";
@@ -151,6 +151,10 @@ export function Segmented<T extends string>({
   testID?: string;
 }) {
   const colors = useColors();
+  // With large text the icons leave the labels the room: "System" ran past its segment at 2x,
+  // and a narrow phone has less room still.
+  const { fontScale } = useWindowDimensions();
+  const icons = fontScale < 1.3;
   return (
     <View
       style={[styles.segments, { backgroundColor: colors.subtle }]}
@@ -174,8 +178,12 @@ export function Segmented<T extends string>({
               selected && { backgroundColor: colors.primary, borderColor: colors.primary },
             ]}
           >
-            {option.icon(ink)}
-            <Text variant="small" style={{ color: ink, fontWeight: selected ? "600" : "500" }}>
+            {icons && option.icon(ink)}
+            <Text
+              variant="small"
+              numberOfLines={1}
+              style={{ color: ink, fontWeight: selected ? "600" : "500", flexShrink: 1 }}
+            >
               {option.label}
             </Text>
           </Pressable>
@@ -210,6 +218,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: space(1.5),
+    paddingHorizontal: space(1),
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: "transparent",
