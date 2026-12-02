@@ -51,7 +51,7 @@ A third-party dependency that two or more workspaces declare (the root included)
 
 Use the canonical term in code, UI copy and docs.
 No check enforces the terms: they are kept by review.
-The computer's Linux users `bot` (teammates' processes, home `/home/bot`) and `desktop` (the screens) are operating-system names and stay.
+The computer's Linux users `bot` (teammates' processes, home `/home/bot`) and `desktop` (the screens), and the group `bots`, are operating-system names and stay.
 
 | Canonical term  | Meaning                                                                                             | Do not use for it                      |
 | --------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------- |

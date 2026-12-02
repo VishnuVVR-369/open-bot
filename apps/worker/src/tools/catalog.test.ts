@@ -110,7 +110,7 @@ test("an argument the tool doesn't take is refused, not dropped", () => {
   expect(() => parseArgs(cancel, { id, teammateId: id })).toThrow(/teammateId/);
   expect(parseArgs(cancel, { id, teammate_id: id })).toEqual({ id, teammate_id: id });
   for (const tool of targeted)
-    expect(() => parseArgs(tool, { teammateId: id }), tool.name).toThrow();
+    expect(() => parseArgs(tool, { teammateId: id }), tool.name).toThrow(/teammateId/);
   // A tool whose handler takes more than it lists still gets those arguments.
   const remember = toolNamed("remember_about_user")!;
   expect(parseArgs(remember, { fact: "Vegetarian.", kind: "preference" })).toEqual({
