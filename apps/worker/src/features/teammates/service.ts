@@ -44,7 +44,7 @@ import {
 } from "../automations";
 import { addTeammateSkills, type SkillService } from "../skills";
 import { type MemoryService } from "@open-bot/memory";
-import { requireArea } from "./areas";
+import { areaExists, requireArea } from "./areas";
 import { COPY_ID_TAKEN, type CopyRecord, madeCopy } from "./team";
 import { assignConnection, connectionSummaries, type ConnectionSummary } from "./connections";
 import { TeammateError } from "./errors";
@@ -374,12 +374,8 @@ export class TeammateService {
         if (made) return made;
       }
       // A copy joins its original's area, or none if that area was deleted meanwhile.
-      const areaId = profile.areaId
-        ? await requireArea(tx, profile.areaId).then(
-            () => profile.areaId!,
-            () => null,
-          )
-        : null;
+      const areaId =
+        profile.areaId && (await areaExists(tx, profile.areaId)) ? profile.areaId : null;
       const team = await tx
         .select({ id: teammates.id, slug: teammates.slug, archivedAt: teammates.archivedAt })
         .from(teammates);

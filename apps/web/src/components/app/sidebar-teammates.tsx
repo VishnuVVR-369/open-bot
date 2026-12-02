@@ -33,7 +33,7 @@ export function SidebarTeammates({
   ...where
 }: { teammates: TeammateSummary[]; areas: Area[] } & Where) {
   const groups = groupByArea(teammates, areas);
-  const [folded, toggle] = useFoldedAreas();
+  const [folded, toggle] = useFoldedAreas(areas);
   const [adding, setAdding] = useState(false);
   const actions = useAreaActions();
   // While a teammate is being dragged: where it came from, so dropping it back changes nothing.
@@ -69,6 +69,8 @@ export function SidebarTeammates({
       )}
       {groups.areas.map(({ area, teammates: members }) => {
         const open = !folded.has(area.id);
+        // Folded, it still shows the teammate you're on, so the sidebar always says where you are.
+        const shown = open ? members : members.filter((member) => isCurrent(member, where));
         const summary = areaSummary(members, where.computerOnline);
         return (
           <DropZone
@@ -101,14 +103,14 @@ export function SidebarTeammates({
                   )}
                   <span className="min-w-0 flex-1 truncate">{area.name}</span>
                   {open ? (
-                    <span className="pr-1 text-[11.5px] text-muted-foreground/70 tabular-nums group-hover/area:hidden group-has-[:focus-visible]/area:hidden">
+                    <span className="pr-1 text-[11.5px] text-muted-foreground/70 tabular-nums group-hover/area:hidden group-has-[:focus-visible]/area:hidden pointer-coarse:hidden">
                       {members.length || null}
                     </span>
                   ) : (
                     <FoldedFaces members={members} needsYou={summary.needsYou > 0} />
                   )}
                 </button>
-                <span className="hidden items-center group-hover/area:flex group-has-[:focus-visible]/area:flex has-data-[state=open]:flex">
+                <span className="hidden items-center group-hover/area:flex group-has-[:focus-visible]/area:flex has-data-[state=open]:flex pointer-coarse:flex">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button variant="ghost" size="icon-xs" asChild>
@@ -126,10 +128,10 @@ export function SidebarTeammates({
                   <AreaMenu area={area} areas={areas} members={members.length} />
                 </span>
               </div>
-              {open && (
+              {(open || shown.length > 0) && (
                 <div className="flex flex-col gap-0.5">
-                  {members.map(row)}
-                  {members.length === 0 && (
+                  {shown.map(row)}
+                  {open && members.length === 0 && (
                     <p className="py-1 pr-2 pl-7 text-[12.5px] text-muted-foreground">
                       Drag a teammate here, or{" "}
                       <Link
@@ -238,6 +240,17 @@ function DropZone({
   );
 }
 
+/** Whether you're on this teammate: its page, or a chat of its own. */
+function isCurrent(
+  teammate: TeammateSummary,
+  { pathname, currentChat }: Omit<Where, "computerOnline">,
+) {
+  return (
+    (currentChat?.kind !== "group" && currentChat?.teammateId === teammate.id) ||
+    pathname === `/teammates/${teammate.id}`
+  );
+}
+
 function TeammateRow({
   teammate,
   onDrag,
@@ -249,9 +262,7 @@ function TeammateRow({
   const href = teammate.directChatId
     ? `/chats/${teammate.directChatId}`
     : `/teammates/${teammate.id}`;
-  const active =
-    (currentChat?.kind !== "group" && currentChat?.teammateId === teammate.id) ||
-    pathname === `/teammates/${teammate.id}`;
+  const active = isCurrent(teammate, { pathname, currentChat });
   const status = teammateStatus(teammate, computerOnline);
   return (
     <Link

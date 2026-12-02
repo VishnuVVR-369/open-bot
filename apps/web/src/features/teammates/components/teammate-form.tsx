@@ -28,6 +28,7 @@ import { api, orpc } from "@/lib/client/rpc";
 import { cn } from "@/lib/utils";
 import { useAppState } from "@/features/app-shell";
 import { useAreaActions } from "../areas";
+import { saveTeammate } from "../save";
 import { AreaPicker } from "./area-picker";
 
 export interface TeammateFormValues {
@@ -214,36 +215,38 @@ export function TeammateForm({
   function submit() {
     startTransition(async () => {
       if (editing) {
-        const result = profileDirty
-          ? await attempt(
-              api.teammates.update({
-                teammateId: editing.teammateId,
-                profile: changedValues(values, baseline),
-                revision: editing.revision,
-              }),
-            )
-          : null;
-        if (result && !result.ok) {
-          toast.error(result.error);
-          return;
-        }
-        setBaseline(values);
-        // Says itself why it couldn't; a profile saved before it still reloads below.
-        const moved =
-          areaId === savedAreaId || (await areaActions.setArea(editing.teammateId, areaId));
-        if (!moved && !profileDirty) return;
-        if (moved) {
-          setPickedArea(undefined);
-          savedAt.set(editing.teammateId, Date.now());
-          setJustSaved(true);
-          toast(
-            "Saved",
-            // Moving it to another area changes only where it's listed.
-            profileDirty
-              ? { description: `${values.name} uses the new settings from the next message.` }
+        const { teammateId } = editing;
+        let moveError: string | null = null;
+        const outcome = await saveTeammate(values.name, {
+          profile: profileDirty
+            ? async () => {
+                const result = await attempt(
+                  api.teammates.update({
+                    teammateId,
+                    profile: changedValues(values, baseline),
+                    revision: editing.revision,
+                  }),
+                );
+                return result.ok ? null : result.error;
+              }
+            : undefined,
+          area:
+            areaId !== savedAreaId
+              ? async () => {
+                  await areaActions.setArea(teammateId, areaId, (error) => (moveError = error));
+                  return moveError;
+                }
               : undefined,
-          );
+        });
+        const say = { success: toast, warning: toast.warning, error: toast.error }[outcome.tone];
+        say(outcome.title, outcome.description ? { description: outcome.description } : undefined);
+        if (outcome.profileSaved) setBaseline(values);
+        if (outcome.moved) {
+          setPickedArea(undefined);
+          savedAt.set(teammateId, Date.now());
+          setJustSaved(true);
         }
+        if (!outcome.profileSaved) return;
         await queryClient.invalidateQueries({ queryKey: orpc.app.state.key() });
         router.refresh();
         return;

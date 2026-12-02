@@ -1,6 +1,6 @@
 import { areas, LOCKS, lockUntilCommit, type Queryable } from "@open-bot/db";
-import { type AreaInput, areaInputSchema, MAX_AREAS, sameAreaName } from "@open-bot/domain";
-import { asc, eq } from "drizzle-orm";
+import { type AreaInput, areaInputSchema, MAX_AREAS } from "@open-bot/domain";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import { TeammateError } from "./errors";
 
@@ -24,10 +24,10 @@ export class AreaService {
     const area = parse(input);
     const areaId = await this.ctx.db.transaction(async (tx) => {
       await lockUntilCommit(tx, LOCKS.areas);
-      const current = await tx.select({ name: areas.name, position: areas.position }).from(areas);
+      const current = await tx.select({ position: areas.position }).from(areas);
       if (current.length >= MAX_AREAS)
         throw new TeammateError(409, `You can have up to ${MAX_AREAS} areas.`);
-      refuseTaken(current, area.name);
+      await refuseTaken(tx, area.name);
       const position = Math.max(-1, ...current.map((row) => row.position)) + 1;
       const [row] = await tx
         .insert(areas)
@@ -44,12 +44,8 @@ export class AreaService {
     const area = parse(input);
     await this.ctx.db.transaction(async (tx) => {
       await lockUntilCommit(tx, LOCKS.areas);
-      const current = await tx.select({ id: areas.id, name: areas.name }).from(areas);
-      if (!current.some((row) => row.id === areaId)) throw gone();
-      refuseTaken(
-        current.filter((row) => row.id !== areaId),
-        area.name,
-      );
+      if (!(await areaExists(tx, areaId))) throw gone();
+      await refuseTaken(tx, area.name, areaId);
       await tx.update(areas).set(area).where(eq(areas.id, areaId));
     });
     await publishApp(this.ctx, { type: "teammates" });
@@ -93,8 +89,13 @@ export class AreaService {
  * land in an area deleted meanwhile.
  */
 export async function requireArea(tx: Queryable, areaId: string): Promise<void> {
+  if (!(await areaExists(tx, areaId))) throw gone();
+}
+
+/** Whether the area exists; read under the areas lock, as `requireArea` is. */
+export async function areaExists(tx: Queryable, areaId: string): Promise<boolean> {
   const [row] = await tx.select({ id: areas.id }).from(areas).where(eq(areas.id, areaId)).limit(1);
-  if (!row) throw gone();
+  return row !== undefined;
 }
 
 function parse(input: AreaInput): AreaInput {
@@ -103,8 +104,17 @@ function parse(input: AreaInput): AreaInput {
   return parsed.data;
 }
 
-function refuseTaken(others: readonly { name: string }[], name: string) {
-  const taken = others.find((row) => sameAreaName(row.name, name));
+/**
+ * Refuses a name another area has, compared as the unique index on `lower(name)` compares them,
+ * so the friendly message and the database never disagree. `except` is the area being renamed.
+ */
+async function refuseTaken(tx: Queryable, name: string, except?: string) {
+  const same = sql`lower(${areas.name}) = lower(${name})`;
+  const [taken] = await tx
+    .select({ name: areas.name })
+    .from(areas)
+    .where(except ? and(same, ne(areas.id, except)) : same)
+    .limit(1);
   if (taken) throw new TeammateError(409, `You already have an area called ${taken.name}.`);
 }
 

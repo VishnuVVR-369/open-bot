@@ -83,6 +83,13 @@ function AreaFields({
   return (
     <form
       className="flex flex-col gap-4"
+      onKeyDown={(event) => {
+        // ⌘S here mustn't reach the teammate form around the dialog and save that.
+        if ((event.metaKey || event.ctrlKey) && event.key === "s") {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         // React passes events up through the portal: a form around the dialog (the teammate's)

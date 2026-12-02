@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Area } from "@open-bot/domain";
 import { api } from "@/lib/api";
-import { callAnswer } from "@/lib/errors";
+import { isMissingProcedure } from "@/lib/errors";
 import { queryKeys } from "@/lib/query";
 
 export const useTeammates = () =>
@@ -16,7 +16,7 @@ export const useAreas = () =>
     queryKey: queryKeys.areas,
     queryFn: (): Promise<Area[]> =>
       api.areas.list().catch((error: unknown) => {
-        if (callAnswer(error).code === "NOT_FOUND") return [];
+        if (isMissingProcedure(error)) return [];
         throw error;
       }),
   });
