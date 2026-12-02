@@ -114,7 +114,6 @@ describe("native notification rendering and decisions", () => {
     });
     expect(display).toHaveBeenCalledWith(
       expect.objectContaining({
-        // Kept as it is: notifications shown before an app update carry it and still reply with it.
         data: expect.objectContaining({ replyChatId: "chat", replyTeammateId: "rex" }),
         android: expect.objectContaining({
           category: "msg",

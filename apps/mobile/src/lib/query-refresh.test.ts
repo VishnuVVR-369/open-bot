@@ -49,6 +49,43 @@ describe("what an app event refreshes", () => {
       ]);
   });
 
+  // The phone's own keys, so renaming one without its event shows here, not as a stale screen.
+  it.each([
+    ["chats", [queryKeys.chats, queryKeys.chat("a"), queryKeys.chat("b")]],
+    // A run starting or finishing shows in each automation's history.
+    ["chats", [queryKeys.scheduleRuns("a"), queryKeys.triggerRuns("a")]],
+    ["schedules", [queryKeys.schedules, queryKeys.scheduleRuns("a")]],
+    ["triggers", [queryKeys.triggers, queryKeys.triggerRuns("a")]],
+    ["tasks", [queryKeys.tasks, queryKeys.task("a")]],
+    [
+      "memory",
+      [
+        queryKeys.memories("a", ""),
+        queryKeys.memories(null, "berlin"),
+        queryKeys.memory("a"),
+        queryKeys.memoryHistory("a"),
+        queryKeys.runMemory("a"),
+      ],
+    ],
+    ["lessons", [queryKeys.lessons("a")]],
+    ["teammates", [queryKeys.teammates, queryKeys.areas, queryKeys.chats]],
+    ["teammates", [queryKeys.proposal("a"), queryKeys.teammateProfile("a")]],
+    ["vault", [queryKeys.vault]],
+    ["purchases", [queryKeys.spending("a"), queryKeys.spending("b")]],
+    ["notification", [queryKeys.notifications]],
+    ["pages", [queryKeys.pages, queryKeys.page("a"), queryKeys.page("b")]],
+    ["computer", [queryKeys.screens, queryKeys.egress, queryKeys.egressDevices]],
+  ] as const)("refreshes the phone's own reads for %s", async (type, keys) => {
+    expect(await invalidated(keysForAppEvent(type), keys)).toEqual(keys);
+  });
+
+  it("refreshes home for every event but model logs, an event it doesn't know included", async () => {
+    const home = [[...queryKeys.home, null]] as const;
+    for (const type of [...eventTypes.filter((type) => type !== "modelLogs"), "future-event"])
+      expect(await invalidated(keysForAppEvent(type), home), type).toEqual(home);
+    expect(await invalidated(keysForAppEvent("modelLogs"), home)).toEqual([]);
+  });
+
   it.each(eventTypes)("never reloads a signed page link for %s", async (type) => {
     const link = queryKeys.pageLink("a", "dark");
     expect(await invalidated(keysForAppEvent(type), [link])).toEqual([]);
