@@ -1,0 +1,92 @@
+appId: dev.openbot.mobile.dev
+name: Notification channels, where the browser goes online, and the web's settings
+# Run against a signed-in development app, with every notification channel on and the browser
+# set to "Prefer my devices" (the default); the flow leaves it that way:
+#   maestro test maestro/settings.yaml
+---
+- runFlow:
+    file: flows/open-link.yaml
+    env:
+      LINK: openbot://settings
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 20000
+# A link to Settings while it's open keeps where it was scrolled to.
+- scrollUntilVisible:
+    element:
+      id: settings-notifications
+    direction: UP
+- assertVisible: "All on"
+# Each channel is listed with its state; the test row is there too.
+- tapOn:
+    id: settings-notifications
+- extendedWaitUntil:
+    visible:
+      id: notification-settings
+    timeout: 10000
+- assertVisible:
+    id: channel-approvals-state
+    text: "On"
+- assertVisible:
+    id: channel-asking
+- assertVisible:
+    id: channel-messages
+- assertVisible:
+    id: channel-running
+- scrollUntilVisible:
+    element:
+      id: channel-connection
+- assertVisible:
+    id: channel-connection-state
+    text: "On"
+- assertNotVisible:
+    id: notifications-blocked
+- scrollUntilVisible:
+    element:
+      id: test-notification
+- back
+# Where the browser goes online: the same setting as the web's, changed and put back.
+- extendedWaitUntil:
+    visible:
+      id: settings-notifications
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: settings-egress-mode
+- assertVisible: "Prefer my devices"
+- tapOn:
+    id: settings-egress-mode
+- extendedWaitUntil:
+    visible:
+      id: egress-mode-sheet
+    timeout: 5000
+- tapOn:
+    id: egress-mode-require
+# The sheet closes first, so the words found next are the row's, read back from the server.
+- extendedWaitUntil:
+    notVisible:
+      id: egress-mode-sheet
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Only through my devices"
+    timeout: 10000
+- tapOn:
+    id: settings-egress-mode
+- extendedWaitUntil:
+    visible:
+      id: egress-mode-sheet
+    timeout: 5000
+- tapOn:
+    id: egress-mode-prefer
+- extendedWaitUntil:
+    notVisible:
+      id: egress-mode-sheet
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Prefer my devices"
+    timeout: 10000
+# What stays on the web is one tap away.
+- scrollUntilVisible:
+    element:
+      id: settings-web
+- assertVisible: "Model access, connections, skills, email and Telegram are set up on the web"

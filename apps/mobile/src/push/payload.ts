@@ -15,16 +15,44 @@ export type ChannelId = "approvals" | "asking" | "messages" | "running" | "conne
 export const CHANNELS: {
   id: ChannelId;
   name: string;
+  /** What its notifications are, for Settings → Notifications. */
+  about: string;
   importance: "high" | "default" | "low";
   /** False: its notifications put no dot on the app's icon. */
   badge?: false;
 }[] = [
-  { id: "approvals", name: "Approvals", importance: "high" },
-  { id: "asking", name: "Teammates asking for you", importance: "high" },
-  { id: "messages", name: "Messages and results", importance: "default" },
+  {
+    id: "approvals",
+    name: "Approvals",
+    about: "A teammate asks before something risky, and waits for your answer",
+    importance: "high",
+  },
+  {
+    id: "asking",
+    name: "Teammates asking for you",
+    about: "A teammate needs you at its screen, or needs this phone's connection",
+    importance: "high",
+  },
+  {
+    id: "messages",
+    name: "Messages and results",
+    about: "Replies, finished work and pages teammates made",
+    importance: "default",
+  },
   // A run in progress is nothing to read: its result, which badges, comes when it ends.
-  { id: "running", name: "Running work", importance: "low", badge: false },
-  { id: "connection", name: "Phone connection", importance: "low" },
+  {
+    id: "running",
+    name: "Running work",
+    about: "A quiet note with the current step while a teammate works",
+    importance: "low",
+    badge: false,
+  },
+  {
+    id: "connection",
+    name: "Phone connection",
+    about: "While this phone carries teammates' browsing, and why it paused",
+    importance: "low",
+  },
 ];
 
 export interface PushData {

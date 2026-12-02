@@ -4,7 +4,9 @@ import { router, Stack, useNavigation } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import {
   Bell,
+  BellRing,
   Brain,
+  Cable,
   CalendarClock,
   FileText,
   Folder,
@@ -95,7 +97,19 @@ const PAGES: AppPlace[] = [
     title: "Settings",
     href: "/settings",
     icon: Settings,
-    keywords: "account sign out lock appearance dark haptics passkey",
+    keywords: "account sign out lock appearance dark haptics passkey browsing egress",
+  },
+  {
+    title: "Notification settings",
+    href: "/notification-settings",
+    icon: BellRing,
+    keywords: "alerts channels sound vibration test push",
+  },
+  {
+    title: "Phone connection",
+    href: "/phone-connection",
+    icon: Cable,
+    keywords: "browse internet ip mobile data wi-fi egress",
   },
 ];
 

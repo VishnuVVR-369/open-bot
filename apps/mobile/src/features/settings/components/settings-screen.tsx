@@ -1,14 +1,12 @@
 import { RECOVERY_COPY } from "@open-bot/domain";
-import { safe } from "@orpc/client";
 import Constants from "expo-constants";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router, useLocalSearchParams } from "expo-router";
 import {
-  BellOff,
   BellRing,
   Brain,
-  Cable,
   ChevronRight,
+  ExternalLink,
   Fingerprint,
   Globe,
   Info,
@@ -16,6 +14,7 @@ import {
   KeySquare,
   LockKeyhole,
   LogOut,
+  Monitor,
   Moon,
   RotateCcwKey,
   Smartphone,
@@ -24,7 +23,7 @@ import {
   Vibrate,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { Separator } from "@/components/list-row";
 import { PasswordSheet } from "@/features/settings/components/password-sheet";
 import { Card, Section } from "@/components/section";
@@ -35,7 +34,6 @@ import {
   SettingsSwitch,
 } from "@/features/settings/components/settings-row";
 import { Text } from "@/components/text";
-import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { APP_URL } from "@/lib/config";
 import { errorMessage } from "@/lib/errors";
@@ -45,10 +43,11 @@ import { setPreference, usePreferences, type Preferences } from "@/lib/preferenc
 import { useApprovalRules } from "@/features/approvals/hooks";
 import { signOutWarning } from "@/features/chat/outbox/pending";
 import { getOutbox } from "@/lib/outbox";
-import { useNativeEgress } from "@/features/settings/hooks";
-import { phoneState } from "@/features/settings/phone-connection";
+import { BrowsingSection } from "@/features/settings/components/browsing-section";
+import { Dot } from "@/features/settings/components/phone-connection-parts";
+import { useNotificationAccess } from "@/features/settings/hooks";
+import { notificationSummary } from "@/features/settings/notification-settings";
 import { signOut } from "@/lib/session";
-import { hasFirebase } from "@/push/firebase";
 import { useSafeBottom } from "@/lib/use-safe-bottom";
 import { fonts, radius, space, useColors } from "@/theme";
 
@@ -73,6 +72,15 @@ function useCanLock(): boolean | null {
   return canLock;
 }
 
+/** The web's Settings, in the phone's browser, where you're likely signed in already. */
+async function openWebSettings() {
+  try {
+    await Linking.openURL(new URL("/settings", APP_URL).toString());
+  } catch (error) {
+    Alert.alert("Couldn't open the browser", errorMessage(error));
+  }
+}
+
 /** Your account on this phone, and how the app looks, feels and keeps itself safe. */
 export default function Settings() {
   const bottom = useSafeBottom();
@@ -81,8 +89,6 @@ export default function Settings() {
   const preferences = usePreferences();
   const { data: rules } = useApprovalRules();
   const canLock = useCanLock();
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [passkeyResult, setPasskeyResult] = useState<string | null>(null);
   // "?password=new": you just signed in with a passkey from "Forgot password?".
@@ -90,10 +96,8 @@ export default function Settings() {
   const [passwordOpen, setPasswordOpen] = useState<false | "change" | "passkey">(
     password === "new" ? "change" : false,
   );
-  const phone = useNativeEgress();
-  const phoneConnectionSubtitle = phone.status.paired
-    ? phoneState(phone.status).label
-    : "Let teammates browse through this phone when your Mac is offline";
+  const { access } = useNotificationAccess();
+  const notifications = access ? notificationSummary(access) : null;
   const name = session?.user.name?.trim() || "You";
   const host = new URL(APP_URL).host;
 
@@ -120,20 +124,6 @@ export default function Settings() {
     }
     haptics.tap();
     setPreference("appLock", value);
-  }
-
-  async function sendTest() {
-    setTesting(true);
-    setTestResult(null);
-    const result = await safe(api.push.test());
-    setTesting(false);
-    setTestResult(
-      result.error
-        ? errorMessage(result.error)
-        : result.data.sent === 0
-          ? "No device is set up for notifications yet."
-          : `Sent to ${result.data.sent} ${result.data.sent === 1 ? "device" : "devices"}.`,
-    );
   }
 
   function confirmSignOut() {
@@ -208,25 +198,19 @@ export default function Settings() {
 
         <Section title="Notifications">
           <Card>
-            {hasFirebase ? (
-              <SettingsRow
-                icon={(color) => <BellRing size={18} color={color} />}
-                title="Send a test notification"
-                subtitle={
-                  testResult ?? "Approvals and replies come to this phone, even when it's closed"
-                }
-                busy={testing}
-                onPress={() => void sendTest()}
-                testID="test-notification"
-              />
-            ) : (
-              <SettingsRow
-                icon={(color) => <BellOff size={18} color={color} />}
-                title="Phone alerts"
-                subtitle="Phone alerts aren't available in this build yet. Approvals and replies show here and in the bell."
-                testID="test-notification"
-              />
-            )}
+            <SettingsRow
+              icon={(color) => <BellRing size={18} color={color} />}
+              title="Notifications"
+              subtitle={notifications?.label ?? "Approvals, requests and replies on this phone"}
+              onPress={() => router.push("/notification-settings")}
+              aside={
+                <View style={styles.aside}>
+                  {notifications?.attention ? <Dot color={colors.attention} /> : null}
+                  <ChevronRight size={18} color={colors.mutedForeground} />
+                </View>
+              }
+              testID="settings-notifications"
+            />
           </Card>
         </Section>
 
@@ -243,18 +227,7 @@ export default function Settings() {
           </Card>
         </Section>
 
-        <Section title="Browsing">
-          <Card>
-            <SettingsRow
-              icon={(color) => <Cable size={18} color={color} />}
-              title="Phone connection"
-              subtitle={phoneConnectionSubtitle}
-              onPress={() => router.push("/phone-connection")}
-              aside={<ChevronRight size={18} color={colors.mutedForeground} />}
-              testID="settings-phone-connection"
-            />
-          </Card>
-        </Section>
+        <BrowsingSection />
 
         <Section title="Security">
           <Card>
@@ -328,6 +301,19 @@ export default function Settings() {
           </Card>
         </Section>
 
+        <Section title="On the web">
+          <Card>
+            <SettingsRow
+              icon={(color) => <Monitor size={18} color={color} />}
+              title="More settings"
+              subtitle="Model access, connections, skills, email and Telegram are set up on the web"
+              onPress={() => void openWebSettings()}
+              aside={<ExternalLink size={18} color={colors.mutedForeground} />}
+              testID="settings-web"
+            />
+          </Card>
+        </Section>
+
         <Section title="About">
           <Card>
             <SettingsRow
@@ -390,4 +376,5 @@ const styles = StyleSheet.create({
   initialText: { fontFamily: fonts.heading, fontWeight: "600", fontSize: 22, lineHeight: 28 },
   theme: { padding: space(4), gap: space(3) },
   value: { maxWidth: 180 },
+  aside: { flexDirection: "row", alignItems: "center", gap: space(2) },
 });

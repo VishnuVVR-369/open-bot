@@ -141,8 +141,22 @@ Android's notification channels still control sound and alert prominence; delive
 
 ## Settings
 
-Settings, from your initial on Home, has Light, Dark or System appearance, a switch for haptics, notifications, the [phone connection](#phone-connection), and security (app lock, password and passkeys, Always allowed rules, the [vault](#vault)).
+Settings, from your initial on Home, has Light, Dark or System appearance, a switch for haptics, notifications, browsing, and security (app lock, password and passkeys, Always allowed rules, the [vault](#vault)).
 Animations follow Android's Remove animations setting.
+
+Settings → Notifications lists each kind of notification the phone gets, which Android calls a channel: Approvals, Teammates asking for you, Messages and results, Running work and Phone connection.
+Each shows whether it's on, and tapping it opens its page in Android's settings, where you turn it off or change its sound; the list reads them again when you come back.
+Approvals or Teammates asking for you turned off shows in amber, on the list and on Settings, since a teammate then waits without you knowing.
+When Android doesn't let open-bot notify at all, the screen says so first: Turn on notifications asks, and opens Android's settings when Android won't ask again (it stops after two refusals).
+Until then, every kind reads as off, and tapping one opens the app's page in Android's settings, since a channel can't be turned on while the app can't notify.
+Send a test notification sends one to every phone and browser that gets them; it arrives as Messages and results, so the screen says when that channel is off here.
+
+Browsing has where the browser goes online (Prefer my devices, Only through my devices, or Off), the same setting as the web's Settings → Browsing, and the [phone connection](#phone-connection).
+It can't change while the phone is offline.
+On the web opens the web's Settings in the phone's browser: model access, connections, skills, email and Telegram are set up there.
+
+Sign out asks first, and says when messages you wrote haven't been sent yet, since signing out deletes them.
+It then removes running work's notifications, deletes the unsent messages, stops the phone connection and forgets its credential, revokes this phone's pairing, stops notifications to this phone, and ends the session, in that order, so nothing for the account you left keeps running.
 
 ## The computer on your phone
 
