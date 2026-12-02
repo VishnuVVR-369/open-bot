@@ -46,6 +46,8 @@ Shared types and the mobile contract belong in `packages/domain` and `packages/a
 - A service throws `ApiError` (`apps/web/src/lib/server/api/errors.ts`) for a refusal you see, with a code the router turns into the API's error and status.
 - Route handlers are wrapped in `authed()` (`apps/web/src/lib/server/route.ts`), which also refuses writes from other sites.
   A route that takes writes without `authed()` must be listed, with why, in `apps/web/src/app/api/routes.test.ts`.
+- `authed()` and the API handler refuse an Android build made for another `MOBILE_API_VERSION` with a 426, before the session is read (`mobileVersionRefusal()` in `apps/web/src/lib/server/mobile-version.ts`); the browser, which sends an `Origin` on every write and never says the number, is not affected.
+  A route the phone calls without `authed()` calls it itself, as `apps/web/src/app/api/stream/route.ts` and `apps/web/src/app/api/auth/[...all]/route.ts` do.
 - Every oRPC procedure is built with `os` from `apps/web/src/lib/server/api/rpc.ts`, so it goes through the session middleware there.
 - `apps/web/src/components/ui` is shadcn output (`apps/web/components.json`); do not edit it by hand, and eslint ignores it.
 - A new workspace dependency must be added to `transpilePackages` in `apps/web/next.config.ts`.

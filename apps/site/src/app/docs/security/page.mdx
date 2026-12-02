@@ -44,6 +44,7 @@ The web app issues them only to a signed-in session, and they say what they're f
 - Every page, API procedure and route checks the session on the server. The middleware redirect is only a convenience.
 - The page to return to after signing in (`/login?next=...`) can't send you to another site. `safeNext()` (`apps/web/src/lib/sign-in-return.ts`) accepts only a path on the app's own origin, refuses `//host`, `/\host`, any scheme, control characters (also once percent-decoded), and `/login`, `/setup` and `/api`, and answers `/` for anything else.
 - A write sent from another site's page is refused before it runs: the API and `authed()` routes answer 403 to a foreign `Origin` (`crossSiteRefusal()` in `apps/web/src/lib/server/origin.ts`), and the API runs no procedure for a GET.
+- The Android app's version check runs before the session check, so a signed-out caller can learn one thing: the number of the phone API this server runs, a small integer, from a 426 or from `GET /api/mobile/version`. It refuses requests and never admits one: a request that passes it still needs the session ([the version check](/docs/architecture/mobile#the-version-check)).
 
 ## Secrets at rest
 

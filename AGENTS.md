@@ -152,6 +152,8 @@ Read the matching page before changing a subsystem, and update it when behavior 
   All services (web, worker, computer, pages) deploy from one commit, and a deploy is a short maintenance window.
   Do not add fallbacks for an older worker, web app, botd or phone build, and do not keep fields, routes or schema shapes for old rows or old files.
   A schema change ships with a migration that rewrites the data.
+  The installed Android build is the one thing a deploy can't replace, so one number says whether it fits the server: bump `MOBILE_API_VERSION` (`packages/api/src/version.ts`) by one, in the same PR, when a change would break a phone build made before it (a procedure, route or field the phone uses is removed, renamed or changes meaning, an input gains a required field, an output loses one, or the stream, the upload headers or the push payload change shape).
+  Leave it alone for a change the phone never sees: after a bump every installed build shows "Update the app" until a new one is installed.
 - Keep implementation work to one PR or bounded phase per thread. For a multi-phase task, keep the parent for coordination and use a delegate with a separate checkout for each independent implementation; return the diff summary, checks and remaining work. Start a new thread only when the owner asks.
 - Batch independent reads and searches in one tool turn. Find paths and symbols with `rg` first, then read the relevant code once; avoid repeated whole-file dumps. Keep large screenshot sets in the UI-review delegate and return a short summary.
 - Run at most two delegates concurrently, including reviewers. On a rate limit, preserve partial results and wait for access rather than starting replacement delegates in parallel.

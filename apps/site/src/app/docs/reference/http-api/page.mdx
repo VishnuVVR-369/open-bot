@@ -85,6 +85,11 @@ Browsers may only write from the app's own pages.
 The API answers a GET only for a procedure whose route says GET, and none does, so a link or image on another site can never reach a write.
 `apps/web/src/app/api/routes.test.ts` fails when a route that takes writes skips that check without saying why.
 
+The Android app says the number it was built with in `x-openbot-mobile-api` on every request (`MOBILE_API_VERSION` in `packages/api/src/version.ts`).
+`mobileVersionRefusal()` in `apps/web/src/lib/server/mobile-version.ts` answers 426 with the server's number in the same header and `{ error }` to any other number, older or newer, before the session is read, for the API, every `authed()` route, the stream and `/api/auth/*`.
+A request that says no number passes, since the browser never sends one, unless it is a write with no `Origin`, which only a phone build older than the check sends.
+`GET /api/mobile/version` needs no session and treats a missing number as a mismatch: it answers `{ version }` to the server's own number and the same 426 to anything else, and is what the phone asks when you come back to it ([the version check](/docs/architecture/mobile#the-version-check)).
+
 `PUT /api/files/upload?dir=` puts a file into a folder on the computer, as the raw request body with its URI-encoded name in `x-upload-name`, up to 40 MB.
 It reads no further than the limit, answers `{ path }`, and gives a taken name a number, so the browser sends it once rather than retrying.
 Deleting a file is the `files.remove` procedure.
