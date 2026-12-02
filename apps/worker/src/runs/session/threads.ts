@@ -1,7 +1,7 @@
-// The Codex thread a run continues: resume or fork the chat's thread, or start a fresh one when its
-// tools, instructions or memory generation changed.
+// The Codex thread a run continues: resume or fork the thread of its lane of the chat, or start a
+// fresh one when its tools, instructions or memory generation changed.
 import type { CodexClient, v2 } from "@open-bot/agent";
-import { teammateThreads, chatLaneThreads, configurationRevision } from "@open-bot/db";
+import { teammateThreads, configurationRevision } from "@open-bot/db";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "../../context";
 import type { Teammate, Run } from "../../core/db-types";
@@ -30,7 +30,7 @@ export interface ThreadSession {
   };
 }
 
-/** The thread for this teammate and chat, on the access mode this run uses. */
+/** The thread for this teammate, chat and lane, on the access mode this run uses. */
 export async function ensureThread(session: ThreadSession, client: CodexClient): Promise<string> {
   const { ctx, run, teammate } = session;
   const mode = session.authMode;
@@ -57,7 +57,6 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
   // Threads keep the tools and instructions they started with; a change starts a fresh one.
   const dynamicTools = session.services.tools.specs();
   const revision = toolsRevision(DEVELOPER_INSTRUCTIONS, dynamicTools);
-  const automationLane = run.lane && run.lane !== "chat" ? run.lane : null;
   const save = async (threadId: string, fresh: boolean) => {
     const values = {
       codexThreadId: threadId,
@@ -66,56 +65,30 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
       authMode: mode,
       configurationKey,
     };
-    const updated = {
-      ...values,
-      ...(fresh ? { profileSeenAt: new Date(), lessonsSeenAt: new Date() } : {}),
-    };
-    if (automationLane) {
-      await ctx.db
-        .insert(chatLaneThreads)
-        .values({
+    await ctx.db
+      .insert(teammateThreads)
+      .values({ ...values, chatId: run.chatId, teammateId: teammate.id, lane: run.lane })
+      .onConflictDoUpdate({
+        target: [teammateThreads.chatId, teammateThreads.teammateId, teammateThreads.lane],
+        set: {
           ...values,
-          chatId: run.chatId,
-          teammateId: teammate.id,
-          lane: automationLane,
-        })
-        .onConflictDoUpdate({
-          target: [chatLaneThreads.chatId, chatLaneThreads.teammateId, chatLaneThreads.lane],
-          set: updated,
-        });
-    } else {
-      await ctx.db
-        .insert(teammateThreads)
-        .values({
-          ...values,
-          chatId: run.chatId,
-          teammateId: teammate.id,
-        })
-        .onConflictDoUpdate({
-          target: [teammateThreads.chatId, teammateThreads.teammateId],
-          set: updated,
-        });
-    }
+          ...(fresh ? { profileSeenAt: new Date(), lessonsSeenAt: new Date() } : {}),
+        },
+      });
     ctx.codex.markLoaded(threadId);
     return threadId;
   };
-  const [existing] = automationLane
-    ? await ctx.db
-        .select()
-        .from(chatLaneThreads)
-        .where(
-          and(
-            eq(chatLaneThreads.chatId, run.chatId),
-            eq(chatLaneThreads.teammateId, teammate.id),
-            eq(chatLaneThreads.lane, automationLane),
-          ),
-        )
-    : await ctx.db
-        .select()
-        .from(teammateThreads)
-        .where(
-          and(eq(teammateThreads.chatId, run.chatId), eq(teammateThreads.teammateId, teammate.id)),
-        );
+  // Each lane of the chat (the conversation, an automation, the inbox) has its own thread.
+  const [existing] = await ctx.db
+    .select()
+    .from(teammateThreads)
+    .where(
+      and(
+        eq(teammateThreads.chatId, run.chatId),
+        eq(teammateThreads.teammateId, teammate.id),
+        eq(teammateThreads.lane, run.lane),
+      ),
+    );
 
   if (
     existing &&

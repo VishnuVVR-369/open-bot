@@ -47,7 +47,7 @@ describe.skipIf(!databaseServer)("memory with real Postgres", () => {
   }, 30000);
   beforeEach(async () => {
     await pool.query(
-      "truncate memory_items,memory_generations,memory_imports,memory_usage,teammates cascade",
+      "truncate memory_items,memory_generations,memory_forgotten,memory_usage,teammates cascade",
     );
     teammate = randomUUID();
     peer = randomUUID();

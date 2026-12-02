@@ -92,8 +92,8 @@ export function ThreadDecisionDiagram() {
             y={10}
             w={260}
             h={56}
-            title="A thread saved for this pair?"
-            sub="teammate_threads (chat, teammate)"
+            title="A thread saved for this lane?"
+            sub="teammate_threads (chat, teammate, lane)"
           />
           <Box
             x={0}

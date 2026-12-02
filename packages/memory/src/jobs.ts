@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, isNull, lt, lte, notExists, or, sql } from "
 import { z } from "zod";
 import {
   memoryEmbeddings,
-  memoryImports,
+  memoryForgotten,
   memoryItems,
   memoryJobs,
   memoryUsage,
@@ -470,8 +470,8 @@ export class MemoryJobs {
           notExists(
             this.memory.db
               .select({ one: sql`1` })
-              .from(memoryImports)
-              .where(eq(memoryImports.key, sql`'forget-source:' || ${messages.id}`)),
+              .from(memoryForgotten)
+              .where(eq(memoryForgotten.key, sql`'forget-source:' || ${messages.id}`)),
           ),
         ),
       );
