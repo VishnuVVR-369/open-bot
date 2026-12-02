@@ -33,7 +33,7 @@ Five of them are processes you run, and the sixth is an optional desktop app on 
 - **The worker** (`apps/worker`) runs the teammates. It claims queued work from Postgres, drives the agent, serves the agent's tools, and runs schedules, approvals and integrations.
 - **Postgres** stores everything, and is also the job queue, the event log and the pub/sub bus.
 - **The computer** (`images/computer`) is a Docker container with a Linux desktop. Inside it, a small daemon called **botd** (`apps/botd`) starts every process, owns the screens, and is the only way in.
-- **The pages service** (`apps/pages`) shows the [pages](/docs/flows/pages) teammates publish, on a domain of its own, so a page never runs with your session.
+- **The pages service** (`apps/pages`) shows the [pages](/docs/architecture/pages) teammates publish, on a domain of its own, so a page never runs with your session.
 - **The desktop app** (`apps/desktop`) wraps the web UI in Electron and adds an egress agent, so the computer's browser reaches websites through your home internet.
 
 ## Five decisions that shape everything
@@ -65,7 +65,6 @@ Each one is explained in detail in the architecture pages.
 <SectionCards section="Getting started" />
 
 The **Architecture** section takes each process apart: what it owns, how it starts, and what it talks to.
-The **How it works** section follows real features end to end, across every process, usually with a sequence diagram.
 The **Reference** section lists every tool, endpoint and setting.
 
 <SectionCards section="Architecture" />

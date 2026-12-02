@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
 import { Callout, Figure, SchemaMap, SectionCards } from "@/components/docs/content";
 import * as diagrams from "@/components/docs/diagrams";
-import { Sequence } from "@/components/docs/sequence";
 
 function heading(Tag: "h2" | "h3" | "h4") {
   return function Heading({ id, children, ...props }: ComponentPropsWithoutRef<"h2">) {
@@ -37,7 +36,6 @@ const components: MDXComponents = {
   Figure,
   SchemaMap,
   SectionCards,
-  Sequence,
   ...diagrams,
 };
 

@@ -34,5 +34,4 @@ It does not render the app UI, publish pages or know who the owner is: publishin
 ## Docs
 
 - `apps/site/src/app/docs/architecture/pages/page.mdx`
-- `apps/site/src/app/docs/flows/pages/page.mdx`
 - `apps/site/src/app/docs/security/page.mdx`

@@ -10,7 +10,6 @@
 //
 // The check fails on any import that breaks either rule. There is nothing to baseline or update:
 // fix the import.
-import { fileURLToPath } from "node:url";
 import { repoRoot } from "./baseline.mjs";
 import { buildGraph, cycleGroups, importPath, isApp, workspaceOf } from "./import-graph.mjs";
 
@@ -20,7 +19,7 @@ const key = (from, to) => `${from} -> ${to}`;
  * `{ cycles, appImports, groups }`: the imports inside a cycle and the cross-app imports, each a
  * sorted map from `from -> to` to its details, and the cycles' groups of files.
  */
-export function analyze(edges) {
+function analyze(edges) {
   const groups = cycleGroups(edges);
   const groupOf = new Map();
   groups.forEach((group, i) => group.forEach((file) => groupOf.set(file, i)));
@@ -61,7 +60,7 @@ const RULES = {
 };
 
 /** Every import that breaks a rule, with how to fix it; empty when the graph is clean. */
-export function problems(found) {
+function problems(found) {
   return Object.entries(RULES)
     .filter(([name]) => found[name].size > 0)
     .map(([name, rule]) =>
@@ -80,6 +79,4 @@ function main() {
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = main();
-}
+process.exitCode = main();

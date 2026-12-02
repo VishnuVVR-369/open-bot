@@ -114,12 +114,11 @@ Stopping a run sets `runs.cancel_requested_at` and sends `NOTIFY openbot_worker,
 A `RunSession` (`src/runs/session/run-session.ts`) executes one run.
 Its folder, `src/runs/session/`, splits it along its steps: the class holds the run's state, the turn and the fallback from the plan to the API key, steering and interrupt.
 `threads.ts` chooses the Codex thread, `notifications.ts` maps Codex notifications, `approvals.ts` answers tool calls and native approvals, and `finalize.ts` finishes the run.
-It is covered step by step in [Life of a message](/docs/flows/chat-turn).
-In short, it:
+It:
 
 1. writes the teammate's workspace (`AGENTS.md`, skills, the memory pointer);
 2. builds the prompt: the time, group chat context, memory, Always allow rules, the request and attachments;
-3. picks the plan or the API key (see [Models and usage](/docs/flows/models-and-usage));
+3. picks the plan or the API key (see [Usage](/docs/architecture/data#usage));
 4. finds or creates the Codex thread (see [Agent runtime](/docs/architecture/agent-runtime#choosing-a-thread));
 5. starts a turn, and maps every Codex notification to timeline items in `run_events`;
 6. answers Codex's requests: dynamic tool calls, and approvals for commands and file changes;

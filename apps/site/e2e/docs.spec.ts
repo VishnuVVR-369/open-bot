@@ -84,11 +84,11 @@ test("the sidebar marks the current page, and previous and next walk the docs in
 test("on this page follows the reading position", async ({ page, isMobile }) => {
   test.skip(isMobile, "The table of contents shows on wide screens");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/docs/flows/chat-turn");
+  await page.goto("/docs/architecture/worker");
   const toc = page.getByRole("navigation", { name: "On this page" });
-  await toc.getByRole("link", { name: "Finishing" }).click();
-  await expect(page).toHaveURL(/#finishing$/);
-  await expect(toc.locator("a.font-medium")).toHaveText("Finishing");
+  await toc.getByRole("link", { name: "Tool calls", exact: true }).click();
+  await expect(page).toHaveURL(/#tool-calls$/);
+  await expect(toc.locator("a.font-medium")).toHaveText("Tool calls");
 });
 
 test("the menu on phones opens, navigates and closes", async ({ page, isMobile }) => {

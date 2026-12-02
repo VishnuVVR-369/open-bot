@@ -69,7 +69,6 @@ Parsed with zod in `apps/worker/src/env.ts`.
 
 Optional, and off unless the URLs are set.
 Read by the worker, through `memoryAIConfig` in `packages/memory/src/jobs.ts`.
-See [Memory](/docs/flows/memory#optional-ai).
 
 | Variable                        | Default | Purpose                                                  |
 | ------------------------------- | ------- | -------------------------------------------------------- |
@@ -86,7 +85,7 @@ See [Memory](/docs/flows/memory#optional-ai).
 
 Gmail, Google Calendar and Notion need no environment variables.
 Your Google OAuth client is pasted into Settings, and Notion's client registers itself on the first connect.
-See [Your accounts](/docs/flows/accounts#setting-up-google).
+Settings walks you through creating the Google client the first time you press **Connect**.
 
 The redirect URIs are built from `BETTER_AUTH_URL`, the app's public URL:
 
@@ -276,19 +275,18 @@ Run with `pnpm test:pocket-inbox`.
 Run with `pnpm test:computer-sleep`.
 It needs Docker and the computer image (`pnpm computer:build`), and starts its own computer, Postgres and worker, never touching the normal Compose project.
 
-| Variable                     | Read by                                                                         | Purpose                                                                                           |
-| ---------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `COMPUTER_TEST_IMAGE`        | `scripts/test/computer-sleep.sh`                                                | The computer image to run. Default `open-bot-computer:dev`.                                       |
-| `SLEEP_TEST_WORKER_PORT`     | `scripts/test/computer-sleep.sh`                                                | The test worker's port. Default `14092`.                                                          |
-| `SLEEP_TEST_LOG`             | `scripts/test/computer-sleep.sh`                                                | Where the test worker logs. Default `/tmp/openbot-sleep-worker.log`.                              |
-| `SLEEP_TEST_FIXTURE_PORT`    | `scripts/test/computer-sleep.sh`, `apps/worker/scripts/computer-sleep-smoke.ts` | The fake model server the test runs. Default `14799` from the script.                             |
-| `SLEEP_TEST_WORKER_URL`      | both smoke scripts in `apps/worker/scripts/`                                    | The test worker. The web smoke defaults to `http://127.0.0.1:14097`.                              |
-| `SLEEP_TEST_COMPUTER_URL`    | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | The test computer's botd                                                                          |
-| `SLEEP_TEST_CONTAINER`       | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | The container to read memory use from with `docker exec`                                          |
-| `SLEEP_TEST_CYCLES`          | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | Sleep and wake cycles to run. Default `20`.                                                       |
-| `SLEEP_TEST_RESOURCE_CHECKS` | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | When set, also check screen limits with more teammates                                            |
-| `SLEEP_TEST_REPORT`          | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | Where the JSON report goes. Default `/tmp/openbot-sleep-smoke.json`.                              |
-| `SLEEP_TEST_APP_URL`         | `apps/worker/scripts/computer-sleep-web-smoke.ts`                               | The web app for the browser smoke. Default `http://127.0.0.1:13001`. Only `127.0.0.1` is allowed. |
+| Variable                     | Read by                                                                         | Purpose                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `COMPUTER_TEST_IMAGE`        | `scripts/test/computer-sleep.sh`                                                | The computer image to run. Default `open-bot-computer:dev`.           |
+| `SLEEP_TEST_WORKER_PORT`     | `scripts/test/computer-sleep.sh`                                                | The test worker's port. Default `14092`.                              |
+| `SLEEP_TEST_LOG`             | `scripts/test/computer-sleep.sh`                                                | Where the test worker logs. Default `/tmp/openbot-sleep-worker.log`.  |
+| `SLEEP_TEST_FIXTURE_PORT`    | `scripts/test/computer-sleep.sh`, `apps/worker/scripts/computer-sleep-smoke.ts` | The fake model server the test runs. Default `14799` from the script. |
+| `SLEEP_TEST_WORKER_URL`      | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | The test worker, set by `scripts/test/computer-sleep.sh`.             |
+| `SLEEP_TEST_COMPUTER_URL`    | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | The test computer's botd                                              |
+| `SLEEP_TEST_CONTAINER`       | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | The container to read memory use from with `docker exec`              |
+| `SLEEP_TEST_CYCLES`          | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | Sleep and wake cycles to run. Default `20`.                           |
+| `SLEEP_TEST_RESOURCE_CHECKS` | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | When set, also check screen limits with more teammates                |
+| `SLEEP_TEST_REPORT`          | `apps/worker/scripts/computer-sleep-smoke.ts`                                   | Where the JSON report goes. Default `/tmp/openbot-sleep-smoke.json`.  |
 
 ### Mobile UI tests and tooling
 

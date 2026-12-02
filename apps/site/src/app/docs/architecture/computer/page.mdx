@@ -89,7 +89,7 @@ memories = false
 
 These are only defaults.
 The worker sets the model, the approval policy and the sandbox per thread and per turn.
-Codex's own sandbox is off because the container is the boundary, and approvals are handled by open-bot (see [Approvals](/docs/flows/approvals)).
+Codex's own sandbox is off because the container is the boundary, and approvals are handled by open-bot (see [Approvals](/docs/concepts#approvals)).
 
 ### The supervisor
 
@@ -110,7 +110,7 @@ botd serves it from `apps/botd/src/router.ts` and validates every request; the w
 A route marked `wakesComputer` in the contract wakes the computer first and counts as activity in botd while it runs; status reads and the lifecycle's own calls never do.
 If the computer doesn't wake, or Codex on it can't be reached, the route answers 503, so the web app and the phone say the computer is away rather than that something broke.
 botd numbers its lease changes with a version (`LeaseVersion` in `packages/domain/src/computer/protocol.ts`): `boot` names its start and `seq` counts every change on any screen, so a screen started again never counts from zero.
-Lease events, the answers to a take-over and a hand-back, and health carry it, and the worker drops an event older than what its copy already includes ([Screens and takeover](/docs/flows/screens-and-takeover)).
+Lease events, the answers to a take-over and a hand-back, and health carry it, and the worker drops an event older than what its copy already includes.
 There are four websocket endpoints:
 
 | Path                 | Purpose                                                                                                        |
@@ -131,7 +131,22 @@ Its id is the teammate's id, or a swarm task's id for a helper.
 | Desktop | `dbus-launch --exit-with-session xfce4-session`                                                                           |
 | VNC     | Two `x11vnc` servers: a view-only one on port `5910 + 2 * slot` and a control one on `5911 + 2 * slot`, both on localhost |
 | Browser | Chromium with its own profile at `/home/desktop/screens/<id>/chromium`, controlled through a DevTools pipe                |
-| Lease   | A `ScreenLease` object in botd (see [Screens and takeover](/docs/flows/screens-and-takeover#the-lease))                   |
+| Lease   | A `ScreenLease` object in botd (see [The lease](#the-lease))                                                              |
+
+### The lease
+
+Each screen has one lease, owned by botd (`apps/botd/src/lease.ts`): a run holds it, you hold it, or nobody does.
+It lives in botd's memory, so a computer restart frees every screen.
+
+| Rule                                   | Value                                                                                   |
+| -------------------------------------- | --------------------------------------------------------------------------------------- |
+| A run takes the lease                  | on its first desktop action                                                             |
+| A run keeps it                         | until the run ends, or 2 minutes pass without a desktop action                          |
+| Another run of the same teammate waits | up to 30 seconds, then gets `desktop_busy`                                              |
+| You take it                            | at once, even from a run (`preempted`), and botd kills that run's in-flight input       |
+| You lose it automatically              | after 10 minutes without input, or 90 seconds after your last control connection closed |
+
+While you hold a screen, every desktop tool of its teammate fails, screenshots and page reads included, so a teammate never sees what you type.
 
 ### Lifecycle
 

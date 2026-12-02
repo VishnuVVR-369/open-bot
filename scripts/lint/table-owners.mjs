@@ -161,7 +161,7 @@ function insertColumns(rest) {
 }
 
 /** Tables written by SQL text: `{ table, op, columns }` for each write. */
-export function sqlWrites(text) {
+function sqlWrites(text) {
   const sql = code(text);
   const found = [];
   for (const match of sql.matchAll(SQL_WRITE)) {

@@ -41,7 +41,6 @@ export type ScheduleView = z.infer<typeof scheduleViewSchema>;
  * ask with the same run id already had (its answer was lost), so nothing more started.
  */
 export const runNowAnswerSchema = z.object({ ok: z.literal(true), started: z.boolean() });
-export type RunNowAnswer = z.infer<typeof runNowAnswerSchema>;
 
 /** A page watch, a webhook, or a Gmail or Calendar trigger that wakes a teammate. */
 export const triggerViewSchema = z.object({

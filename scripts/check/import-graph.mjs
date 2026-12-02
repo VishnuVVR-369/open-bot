@@ -10,14 +10,14 @@ import path from "node:path";
 import ts from "typescript";
 
 /** Where code lives: each folder here is one workspace. */
-export const WORKSPACE_ROOTS = ["apps", "packages", "tools"];
+const WORKSPACE_ROOTS = ["apps", "packages", "tools"];
 /** Code outside a workspace folder that still imports workspace code. */
-export const OTHER_CODE = ["e2e"];
+const OTHER_CODE = ["e2e"];
 
-export const CODE = ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"];
+const CODE = ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"];
 
 /** Generated or vendored code: never edited by hand, so never part of a fix. */
-export const GENERATED = [
+const GENERATED = [
   /^packages\/agent\/src\/protocol\//,
   /^apps\/mobile\/src\/computer\/viewer-html\.ts$/,
   /^apps\/web\/src\/components\/ui\//, // shadcn.

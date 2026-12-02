@@ -40,7 +40,6 @@ export const computerActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export type ComputerAction = z.infer<typeof computerActionSchema>;
-export type ComputerActionName = ComputerAction["action"];
 
 /** You hold a screen: from the screen view (`user`), or while a one-time code is typed (`user-code`). */
 export const ownerLeaseSchema = z.object({
@@ -95,7 +94,6 @@ export const computerErrorCodeSchema = z.enum([
   "wrong_site",
   "failed",
 ]);
-export type ComputerErrorCode = z.infer<typeof computerErrorCodeSchema>;
 
 /** A desktop action botd didn't do, with a message for the teammate. */
 export const computerActionErrorSchema = z.object({

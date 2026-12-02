@@ -58,6 +58,5 @@ Paths are relative to the repo root; symbols are in parentheses.
 ## Docs
 
 - `apps/site/src/app/docs/architecture/computer/page.mdx`
-- `apps/site/src/app/docs/flows/screens-and-takeover/page.mdx`
 - `apps/site/src/app/docs/architecture/desktop-and-egress/page.mdx`
 - `apps/site/src/app/docs/security/page.mdx`

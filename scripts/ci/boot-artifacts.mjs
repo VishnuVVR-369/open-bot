@@ -29,7 +29,7 @@ const DEV_DATABASE_PORT = "54329";
 export const NOWHERE = "http://127.0.0.1:1";
 
 /** A port nothing listens on right now. */
-export async function freePort() {
+async function freePort() {
   const server = net.createServer();
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -86,14 +86,14 @@ export function artifacts(home) {
 }
 
 /** Output that means the bundle is broken even when the process stays up (a lazy import failed). */
-export const MODULE_ERROR = /ERR_MODULE_NOT_FOUND|Cannot find (module|package) /;
+const MODULE_ERROR = /ERR_MODULE_NOT_FOUND|Cannot find (module|package) /;
 
 /**
  * Starts `node <file>` with exactly `env`, waits until `healthUrl` answers 200, sends SIGTERM and
  * waits for exit code 0. Resolves to `{ ok: true }` or `{ ok: false, reason }`; `output` holds
  * what the process printed either way.
  */
-export async function boot({
+async function boot({
   file,
   env,
   healthUrl,

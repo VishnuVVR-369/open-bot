@@ -123,7 +123,6 @@ export const updatedTeammateSchema = z.object({
   revision: z.string(),
   workspaceSynced: z.boolean(),
 });
-export type UpdatedTeammate = z.infer<typeof updatedTeammateSchema>;
 
 /** Everything a new teammate starts with, resolved from its template and the request. */
 export interface TeammateCreationPlan {

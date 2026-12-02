@@ -19,7 +19,7 @@ Each teammate has:
 
 - a **name** and a URL-safe **slug**, which names its workspace folder on the computer;
 - a **role** ("chief of staff") and free-form **instructions** (its job description);
-- an **autonomy** level: `full`, `risky` or `everything`, which decides what needs your approval (see [Approvals](/docs/flows/approvals));
+- an **autonomy** level: `full`, `risky` or `everything`, which decides what needs your approval (see [Approvals](#approvals));
 - a **model** and a **reasoning effort**, passed to Codex on every turn;
 - an optional **monthly budget** and **auto-approve amount** for purchases.
 
@@ -98,7 +98,7 @@ Screens start when needed and stop when idle.
 Each screen has a **lease**: at any moment it is free, held by one run of its teammate, or held by you.
 Desktop actions need the lease.
 When you **take over** a screen, you get its lease at once, and the teammate can't use the screen until you **hand it back**.
-See [Screens and takeover](/docs/flows/screens-and-takeover).
+See [The lease](/docs/architecture/computer#the-lease).
 
 ## Workspace
 
@@ -134,11 +134,11 @@ Automations wake a teammate without you:
 - **Webhooks**: a secret URL that other services can call.
 
 All three start runs in the teammate's main chat, each in its own lane.
-See [Automations](/docs/flows/automations).
+The tools that create them are on [Teammate tools](/docs/reference/tools#automations).
 
 ## Memory
 
 Memory is what teammates know about you and their work, stored as versioned items in Postgres.
 It is either **shared** by every teammate or belongs to one.
 A bounded packet of relevant memory goes into every run.
-See [Memory](/docs/flows/memory).
+The memory tools are on [Teammate tools](/docs/reference/tools#memory-and-history).

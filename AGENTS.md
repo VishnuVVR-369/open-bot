@@ -142,7 +142,6 @@ Read the matching page before changing a subsystem, and update it when behavior 
 
 - System overview: `apps/site/src/app/docs/architecture/page.mdx`
 - Web app, worker, computer, agent runtime, data, pages, desktop and egress, Android app: `apps/site/src/app/docs/architecture/*/page.mdx`
-- End-to-end flows (chat turn, screens and takeover, approvals, automations, teamwork, memory, accounts, pages, ...): `apps/site/src/app/docs/flows/*/page.mdx`
 - Tools, internal HTTP API, configuration: `apps/site/src/app/docs/reference/*/page.mdx`
 - Commands, tests, stand-ins and conventions: `apps/site/src/app/docs/development/page.mdx`
 - Security model: `apps/site/src/app/docs/security/page.mdx`

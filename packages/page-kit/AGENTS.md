@@ -41,4 +41,3 @@ Paths are relative to the repo root; symbols are in parentheses.
 ## Docs
 
 - `apps/site/src/app/docs/architecture/pages/page.mdx`
-- `apps/site/src/app/docs/flows/pages/page.mdx`

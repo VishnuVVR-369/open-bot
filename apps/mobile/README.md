@@ -2,7 +2,7 @@
 
 The Expo app (React Native) for open-bot: your teammates, chats, approvals, the computer's screens and pages on your phone.
 It talks to your open-bot deployment through the same RPC contract the web app serves (`packages/api`), and is installed over USB; there is no Play Store listing.
-What the app does for its user is described on the site, in `apps/site/src/app/docs/flows/android-app/page.mdx`.
+How it is built is described on the site, in `apps/site/src/app/docs/architecture/mobile/page.mdx`.
 This README is for building, configuring and testing it.
 
 ## What you need

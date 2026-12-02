@@ -9,15 +9,14 @@
 // which is reported, never enforced. Generated code is skipped. Needs git, Node and `typescript`.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { readBaseline, repoRoot, writeBaseline } from "./baseline.mjs";
 import { codeFiles } from "./import-graph.mjs";
 
-export const TARGET = 400;
-export const LIMIT = 600;
-export const BASELINE = "scripts/check/file-size-baseline.json";
-export const FOLDERS = ["apps", "packages"];
+const TARGET = 400;
+const LIMIT = 600;
+const BASELINE = "scripts/check/file-size-baseline.json";
+const FOLDERS = ["apps", "packages"];
 
 const SCRIPT_KIND = {
   ".tsx": ts.ScriptKind.TSX,
@@ -32,7 +31,7 @@ const SCRIPT_KIND = {
  * (rather than matching `//`) keeps "https://" in a string or JSX text from looking like a comment,
  * and counts every line of a multi-line string or template.
  */
-export function linesOfCode(text, fileName = "file.ts") {
+function linesOfCode(text, fileName = "file.ts") {
   const kind = SCRIPT_KIND[path.extname(fileName)] ?? ts.ScriptKind.TS;
   const source = ts.createSourceFile(
     fileName,
@@ -66,7 +65,7 @@ export function linesOfCode(text, fileName = "file.ts") {
 }
 
 /** `{ file: linesOfCode }` for every code file in apps/* and packages/*, generated code skipped. */
-export function measure(root) {
+function measure(root) {
   const result = {};
   for (const file of codeFiles(root, FOLDERS)) {
     result[file] = linesOfCode(readFileSync(path.join(root, file), "utf8"), file);
@@ -75,7 +74,7 @@ export function measure(root) {
 }
 
 /** The files over the limit, as the baseline records them. */
-export function overLimit(sizes) {
+function overLimit(sizes) {
   return Object.fromEntries(
     Object.keys(sizes)
       .filter((file) => sizes[file] > LIMIT)
@@ -88,7 +87,7 @@ const SPLIT =
   "Split it: move a part that stands on its own (a component, a group of handlers, a set of helpers) into a new file beside it and import it.";
 
 /** Compares the code with the baseline; returns problems for the developer to fix. */
-export function compare(sizes, baseline) {
+function compare(sizes, baseline) {
   const problems = [];
   for (const [file, lines] of Object.entries(sizes)) {
     const allowed = baseline[file];
@@ -119,7 +118,7 @@ export function compare(sizes, baseline) {
 const total = (baseline) => Object.values(baseline).reduce((sum, lines) => sum + lines, 0);
 
 /** Why the baseline may not become `next`: a file grew, or the debt rose in count or lines. */
-export function growth(next, baseline) {
+function growth(next, baseline) {
   const grown = Object.entries(next)
     .filter(([file, lines]) => baseline[file] !== undefined && lines > baseline[file])
     .map(([file, lines]) => `${file} ${baseline[file]} -> ${lines}`);
@@ -178,6 +177,4 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.argv.slice(2));
-}
+process.exitCode = main(process.argv.slice(2));

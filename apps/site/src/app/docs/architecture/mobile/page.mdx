@@ -5,7 +5,6 @@ export const metadata = docMetadata("/docs/architecture/mobile");
 # The Android app
 
 The Android app is an Expo (React Native) client for one open-bot deployment.
-What it does for you is covered in [The Android app](/docs/flows/android-app).
 This page covers how it is built: where its parts live, how it signs in, how it stays live, how pushes reach it, and how it keeps untrusted web content away from your session.
 Building and device testing are in `apps/mobile/README.md`.
 
@@ -168,7 +167,7 @@ Data messages have a `type` of `notification`, `dismiss`, `egress-needed` or `ru
 
 ### Run progress
 
-A teammate's run that goes on for more than 20 seconds shows an ongoing, silent notification on the Running work channel, from `run-progress` messages (see [The Android app](/docs/flows/android-app) for what you see).
+A teammate's run that goes on for more than 20 seconds shows an ongoing, silent notification on the Running work channel, from `run-progress` messages.
 JavaScript never draws it: these messages are normal priority, and Android may refuse to start headless JavaScript for them.
 
 - The egress module owns FCM's service slot (`EgressMessagingService` in `modules/egress`), and hands `run-progress` to `RunProgress.onPush()` in `modules/run-progress`; its receiver starts no JavaScript for them.
@@ -221,7 +220,7 @@ The WebView never gets your session.
 It refuses a non-`wss://` URL outside development builds.
 The WebView has shared and third-party cookies off, blocks navigation away from `about:blank`, and ignores new windows.
 Messages carry a version and a generation, and a message from an older connection is dropped.
-Control mode retries on its own, and the worker enforces who may take over (see [Screens and takeover](/docs/flows/screens-and-takeover)).
+Control mode retries on its own, and the worker enforces who may take over (see [The lease](/docs/architecture/computer#the-lease)).
 
 ## The pages viewer
 

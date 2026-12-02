@@ -82,4 +82,3 @@ Paths are relative to the repo root; symbols are in parentheses.
 - `apps/site/src/app/docs/architecture/web-app/page.mdx`
 - `apps/site/src/app/docs/architecture/data/page.mdx`
 - `apps/site/src/app/docs/security/page.mdx`
-- `apps/site/src/app/docs/flows/chat-turn/page.mdx`

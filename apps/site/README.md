@@ -25,7 +25,6 @@ The technical documentation lives under `/docs`, as MDX pages in `src/app/docs/*
 - `src/mdx-components.tsx` maps Markdown to components, and makes the diagram components available in every page without imports.
 - `src/components/docs/diagrams/` holds the architecture and state diagrams, one file each, drawn as SVG with the helpers in `svg.tsx`; its `index.ts` lists them for MDX.
   They are laid out for the 744px article column, so their text renders at its real size on desktop, and they scroll sideways on phones.
-- `src/components/docs/sequence.tsx` draws sequence diagrams from data, in HTML, so their labels wrap like normal text.
 - Code blocks are highlighted at build time by `rehype-pretty-code`, so pages ship no highlighter.
 
 To add a page, add its entry to `src/lib/docs.ts`, then create `src/app/docs/<path>/page.mdx` starting with:

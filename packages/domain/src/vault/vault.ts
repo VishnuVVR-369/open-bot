@@ -35,8 +35,6 @@ export interface CardSecret {
   zip: string;
 }
 
-export type VaultSecret = LoginSecret | CardSecret;
-
 /** What a teammate can fill from each kind of item, in the order a form usually asks. */
 export const VAULT_FIELDS = {
   login: ["username", "password"],
