@@ -2,6 +2,7 @@ import { runEvents } from "@open-bot/db";
 import { and, asc, eq, gt } from "drizzle-orm";
 import { DEPLOYMENT_ID } from "@/lib/deployment";
 import { db } from "@/lib/server/db";
+import { mobileVersionRefusal } from "@/lib/server/mobile-version";
 import { realtime } from "@/lib/server/realtime";
 import { sessionOrNull } from "@/lib/server/session";
 import type { StreamRunEvent } from "@/lib/types";
@@ -33,6 +34,9 @@ function turnedAway() {
  * - `run`: a new run event in the chat the tab is looking at, in order, starting after `after`.
  */
 export async function GET(request: Request) {
+  // The phone follows this stream too: a build that wasn't made for this server gets none.
+  const refused = mobileVersionRefusal(request);
+  if (refused) return refused;
   const session = await sessionOrNull();
   if (!session) return new Response("Sign in first.", { status: 401 });
   if (realtime.stopping) return turnedAway();
