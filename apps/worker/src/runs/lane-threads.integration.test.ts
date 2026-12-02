@@ -68,6 +68,8 @@ describe.skipIf(!url)("lane threads with Postgres", () => {
         },
       });
     }
+    // Every lane has its thread before any case runs, so each case passes on its own too.
+    for (const lane of LANES) await ensureThread(session(lane), client);
   });
   afterAll(() => database.drop());
 
