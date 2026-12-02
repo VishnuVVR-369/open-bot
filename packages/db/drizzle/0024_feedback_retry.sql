@@ -1,1 +1,0 @@
-ALTER TABLE "messages" ADD COLUMN "feedback_request" jsonb;
