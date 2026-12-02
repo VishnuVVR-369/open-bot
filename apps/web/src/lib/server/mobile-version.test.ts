@@ -48,10 +48,22 @@ describe("the check that an Android build was made for this server", () => {
     );
   });
 
-  it("refuses a write that says no number and that no browser sent", async () => {
-    for (const method of ["POST", "PUT", "DELETE"])
-      await expectRefusal(mobileVersionRefusal(request(method)), /older than your open-bot server/);
-    // A number that isn't one says none.
+  it("refuses a write that says no number and carries no Origin, in words for either caller", async () => {
+    // A build older than the check, or a browser whose Origin something removed: the same
+    // status, header and shape, and words that take it for neither.
+    for (const method of ["POST", "PUT", "DELETE"]) {
+      const refusal = mobileVersionRefusal(request(method));
+      await expectRefusal(
+        refusal?.clone() ?? null,
+        /^open-bot can't tell what sent this request\./,
+      );
+      const { error } = (await refusal!.json()) as { error: string };
+      expect(error).toMatch(
+        /In a browser, .*Origin header\. On the Android app, install the latest build\./,
+      );
+      expect(error).not.toMatch(/This build/);
+    }
+    // A header that isn't a number came from a build all the same.
     await expectRefusal(
       mobileVersionRefusal(request("POST", { version: "latest" })),
       /older than your open-bot server/,

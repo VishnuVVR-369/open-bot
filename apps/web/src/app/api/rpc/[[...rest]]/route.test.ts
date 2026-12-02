@@ -69,17 +69,19 @@ describe("the API route", () => {
   });
 
   it("refuses an Android build that wasn't made for this server, before running anything", async () => {
-    for (const refused of [
-      // Older than the server, newer than it, and older than the check itself (no number).
-      post(null, MOBILE_API_VERSION - 1),
-      post(null, MOBILE_API_VERSION + 1),
-      post(null),
-    ]) {
+    for (const [refused, words] of [
+      // Older than the server, and newer than it.
+      [post(null, MOBILE_API_VERSION - 1), /older than your open-bot server/],
+      [post(null, MOBILE_API_VERSION + 1), /newer than your open-bot server/],
+      // No number and no Origin: a build older than the check itself, or a browser whose Origin
+      // something removed. The same refusal, in words that take it for neither.
+      [post(null), /^open-bot can't tell what sent this request\./],
+    ] as const) {
       const response = await POST(refused);
       expect(response.status).toBe(426);
       // The refusal the phone knows: this status, with the number the server runs.
       expect(response.headers.get(MOBILE_API_HEADER)).toBe(String(MOBILE_API_VERSION));
-      expect(((await response.json()) as { error: string }).error).toMatch(/open-bot server/);
+      expect(((await response.json()) as { error: string }).error).toMatch(words);
     }
     expect(archived).toEqual([]);
   });

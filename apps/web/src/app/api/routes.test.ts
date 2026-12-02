@@ -19,15 +19,45 @@ const NOT_COOKIE_AUTHENTICATED: Record<string, string> = {
   "api/inbound/email/[token]": "the email provider, authenticated by the secret in its path",
 };
 
+/**
+ * Routes that don't check the Android build's number, each for its reason. Every other route
+ * answers a build that wasn't made for this server with `mobileVersionRefusal` before anything
+ * else, on every method, directly or by `authed()`: a route that reads the owner's session
+ * itself, as the stream does, would otherwise serve a build the rest of the API refuses.
+ */
+const NOT_VERSION_CHECKED: Record<string, string> = {
+  ".well-known/assetlinks.json": "a public file Android reads to verify app links: no session",
+  "api/accounts/[provider]/callback":
+    "a browser GET: the provider sends the owner's browser back here, and the phone never calls it",
+  "api/egress/device/push-token":
+    "the phone connection's own credential (its device token), not the owner's session",
+  "api/egress/device/token":
+    "the phone connection's own credential (its device token), not the owner's session",
+  "api/egress/device/unavailable":
+    "the phone connection's own credential (its device token), not the owner's session",
+  "api/hooks/[token]": "a webhook's sender, authenticated by the secret in its path",
+  "api/inbound/email/[token]": "the email provider, authenticated by the secret in its path",
+};
+
 const METHODS = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
+interface Handler {
+  method: string;
+  /** Refuses a write from another site (`crossSiteRefusal`). */
+  checked: boolean;
+  /** Refuses an Android build that wasn't made for this server (`mobileVersionRefusal`). */
+  versioned: boolean;
+}
+
 /**
- * Each HTTP method a route file exports, however it's exported, and whether that handler refuses
- * other sites: it's `authed(...)`, or a function that calls `crossSiteRefusal`, or a name for one
- * declared in the same file. Anything else, like a handler imported from elsewhere, counts as not.
+ * Each HTTP method a route file exports, however it's exported, and which refusals that handler
+ * makes. It makes one when it's `authed(...)`, which makes both, or a function that calls the
+ * refusal, or a name for one declared in the same file, or what a wrapper declared in the same
+ * file returns when the wrapper calls it. Anything else, like a handler imported from elsewhere,
+ * counts as not.
  */
-function handlers(source: string): { method: string; checked: boolean }[] {
+function handlers(source: string): Handler[] {
   const file = ts.createSourceFile("route.ts", source, ts.ScriptTarget.Latest, true);
   const locals = new Map<string, ts.Node>();
   for (const statement of file.statements) {
@@ -39,42 +69,49 @@ function handlers(source: string): { method: string; checked: boolean }[] {
           locals.set(declaration.name.text, declaration.initializer);
   }
 
-  const callsRefusal = (node: ts.Node): boolean =>
+  const calls = (refusal: string, node: ts.Node): boolean =>
     (ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === "crossSiteRefusal") ||
-    (ts.forEachChild(node, (child) => callsRefusal(child) || undefined) ?? false);
+      node.expression.text === refusal) ||
+    (ts.forEachChild(node, (child) => calls(refusal, child) || undefined) ?? false);
 
-  const checked = (node: ts.Node | undefined, seen = new Set<string>()): boolean => {
+  const makes = (refusal: string, node: ts.Node | undefined, seen = new Set<string>()): boolean => {
     if (!node) return false;
     if (ts.isIdentifier(node)) {
       if (seen.has(node.text)) return false;
-      return checked(locals.get(node.text), new Set(seen).add(node.text));
+      return makes(refusal, locals.get(node.text), new Set(seen).add(node.text));
     }
-    if (ts.isCallExpression(node))
-      return ts.isIdentifier(node.expression) && node.expression.text === "authed";
+    if (ts.isCallExpression(node)) {
+      if (!ts.isIdentifier(node.expression)) return false;
+      // `authed(handler)`, or a wrapper of this file's own, like the sign-in route's.
+      return node.expression.text === "authed" || makes(refusal, node.expression, seen);
+    }
     if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node))
-      return node.body !== undefined && callsRefusal(node.body);
+      return node.body !== undefined && calls(refusal, node.body);
     return false;
   };
+  const handler = (method: string, node: ts.Node | undefined): Handler => ({
+    method,
+    checked: makes("crossSiteRefusal", node),
+    versioned: makes("mobileVersionRefusal", node),
+  });
 
   const exported = (node: ts.Node) =>
     ts.canHaveModifiers(node) &&
     (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
 
-  const found: { method: string; checked: boolean }[] = [];
+  const found: Handler[] = [];
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name && exported(statement))
-      found.push({ method: statement.name.text, checked: checked(statement) });
+      found.push(handler(statement.name.text, statement));
     if (ts.isVariableStatement(statement) && exported(statement))
       for (const declaration of statement.declarationList.declarations) {
         if (ts.isIdentifier(declaration.name))
-          found.push({ method: declaration.name.text, checked: checked(declaration.initializer) });
+          found.push(handler(declaration.name.text, declaration.initializer));
         // `export const { GET, POST } = handler`: whatever made them, it isn't a check here.
         if (ts.isObjectBindingPattern(declaration.name))
           for (const element of declaration.name.elements)
-            if (ts.isIdentifier(element.name))
-              found.push({ method: element.name.text, checked: false });
+            if (ts.isIdentifier(element.name)) found.push(handler(element.name.text, undefined));
       }
     if (
       ts.isExportDeclaration(statement) &&
@@ -82,13 +119,22 @@ function handlers(source: string): { method: string; checked: boolean }[] {
       ts.isNamedExports(statement.exportClause)
     )
       for (const element of statement.exportClause.elements)
-        found.push({
-          method: element.name.text,
-          // `export { x } from "./elsewhere"` can't be seen from here.
-          checked: !statement.moduleSpecifier && checked(element.propertyName ?? element.name),
-        });
+        found.push(
+          handler(
+            element.name.text,
+            // `export { x } from "./elsewhere"` can't be seen from here.
+            statement.moduleSpecifier ? undefined : (element.propertyName ?? element.name),
+          ),
+        );
   }
   return found.filter((handler) => METHODS.has(handler.method));
+}
+
+/** The methods a route file exports without checking the Android build's number. */
+function unversioned(source: string): string[] {
+  return handlers(source)
+    .filter((handler) => !handler.versioned)
+    .map((handler) => handler.method);
 }
 
 /** The write methods a route file exports without refusing other sites. */
@@ -112,6 +158,7 @@ const routes = routeFiles(APP).map((file) => {
     route: relative(APP, file).replace(/\/route\.ts$/, ""),
     methods: handlers(source).map((handler) => handler.method),
     unchecked: uncheckedWrites(source),
+    unversioned: unversioned(source),
   };
 });
 
@@ -146,6 +193,45 @@ describe("telling checked writes from unchecked ones", () => {
   });
 });
 
+describe("telling routes that check the Android build's number from ones that don't", () => {
+  it("counts authed() and a mobileVersionRefusal call, on reads as on writes", () => {
+    const source = `
+      export const PUT = authed(async (request) => new Response());
+      export async function GET(request) {
+        const refused = mobileVersionRefusal(request);
+        if (refused) return refused;
+        const session = await sessionOrNull();
+        return new Response();
+      }`;
+    expect(unversioned(source)).toEqual([]);
+  });
+
+  it("sees a route that reads the session itself without the check", () => {
+    const source = `
+      export async function GET(request) {
+        const session = await sessionOrNull();
+        if (!session) return new Response("Sign in first.", { status: 401 });
+        return new Response();
+      }
+      export async function POST(request) {
+        const refused = crossSiteRefusal(request);
+        if (refused) return refused;
+        return new Response();
+      }`;
+    expect(unversioned(source)).toEqual(["GET", "POST"]);
+  });
+
+  it("follows a wrapper declared in the same file, and no other", () => {
+    const source = `
+      const versioned = (handler) => (request) => mobileVersionRefusal(request) ?? handler(request);
+      const plain = (handler) => (request) => handler(request);
+      export const GET = versioned(handlers.GET);
+      export const POST = plain(handlers.POST);
+      export const PUT = deviceRoute(async (device) => new Response());`;
+    expect(unversioned(source)).toEqual(["POST", "PUT"]);
+  });
+});
+
 describe("routes that take writes", () => {
   it("finds the routes", () => {
     expect(routes.find((r) => r.route === "api/rpc/[[...rest]]")?.methods).toEqual(["GET", "POST"]);
@@ -164,5 +250,24 @@ describe("routes that take writes", () => {
       routes.filter((r) => r.methods.some((m) => !SAFE.has(m))).map((r) => r.route),
     );
     expect(Object.keys(NOT_COOKIE_AUTHENTICATED).filter((route) => !writes.has(route))).toEqual([]);
+  });
+});
+
+describe("every route", () => {
+  it("finds the routes that check for themselves", () => {
+    for (const route of ["api/stream", "api/rpc/[[...rest]]", "api/auth/[...all]"])
+      expect(routes.find((r) => r.route === route)?.unversioned, route).toEqual([]);
+  });
+
+  it("checks the Android build's number, unless it's listed with its reason", () => {
+    const unversioned = routes
+      .filter((r) => r.unversioned.length > 0 && !(r.route in NOT_VERSION_CHECKED))
+      .map((r) => `${r.route}: ${r.unversioned.join(", ")}`);
+    expect(unversioned).toEqual([]);
+  });
+
+  it("is listed only while it exists and doesn't check", () => {
+    const unchecked = new Set(routes.filter((r) => r.unversioned.length > 0).map((r) => r.route));
+    expect(Object.keys(NOT_VERSION_CHECKED).filter((route) => !unchecked.has(route))).toEqual([]);
   });
 });

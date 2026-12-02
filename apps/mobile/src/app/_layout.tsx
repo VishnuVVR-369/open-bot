@@ -54,12 +54,16 @@ function App() {
   const signedIn = Boolean(session);
   // The server refuses this build (`lib/version-check.ts`): the update screen takes the app's
   // place, and nothing below talks to the server until the two match. You stay signed in, and
-  // what you wrote and hadn't sent stays in the outbox.
+  // what you wrote and hadn't sent stays in the outbox. `running` switches off only what talks to
+  // the server or opens a screen; what keeps your words or shows you something stays mounted and
+  // holds itself back (notifications, the outbox).
   const refused = useVersionMismatch() !== null;
   useCheckVersionOnReturn(refused);
   const running = signedIn && !refused;
   const lock = useAppLock(isPending ? "pending" : signedIn ? "signedIn" : "signedOut");
-  usePushNotifications(running ? (session?.session.id ?? null) : null);
+  // Not `running`: a reply typed into a notification with the update screen in front still needs
+  // its listener. The hook registers no token and opens no screen while the build is refused.
+  usePushNotifications(session?.session.id ?? null);
   useSignOutWhenSessionEnds({ data: session, isPending, error });
   useTrackPresence(signedIn);
   // A phone connection that an offline sign-out couldn't revoke is revoked once back.

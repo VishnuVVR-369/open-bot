@@ -50,18 +50,25 @@ Nothing keeps an older phone build working after a deploy, so one check tells yo
 `MOBILE_API_VERSION` in `packages/api/src/version.ts` is a number bumped by hand, in the same pull request as any change that would break a build made before it.
 It is not the git commit or the version you see in Settings: a deploy that changes nothing the phone uses must not ask for a reinstall.
 
-- **The phone says its number on every request.** `requestHeaders()` in `src/lib/auth.ts` adds the `x-openbot-mobile-api` header next to the session cookie, for the API client, the live stream, uploads, downloads, thumbnails and the screen token; Better Auth's own client sends it too.
-- **The server refuses any other number before anything runs.** `mobileVersionRefusal()` (`apps/web/src/lib/server/mobile-version.ts`) answers 426 with its own number in the same header, ahead of the session check, for `/api/rpc`, every `authed()` route, the stream and Better Auth's routes.
-  A browser never sends the number and is left alone; a write with no `Origin` and no number can only be a build older than the check, so it is refused as well.
-- **A newer build is refused the same way.** A phone updated before the deploy finished would call procedures the server doesn't have yet, so the server accepts only its own number, and the phone tells the two cases apart by comparing the numbers.
-- **The phone keeps the refusal in memory** (`src/lib/version-check.ts`). `checked()` wraps every `fetch`: it notes a 426 that carries the header and throws `VersionMismatchError`, and from then on refuses each request on the phone, so nothing else reaches the server.
+- **The phone says its number on every request.**
+  `requestHeaders()` in `src/lib/auth.ts` adds the `x-openbot-mobile-api` header next to the session cookie, for the API client, the live stream, uploads, downloads, thumbnails and the screen token; Better Auth's own client sends it too.
+- **The server refuses any other number before anything runs.**
+  `mobileVersionRefusal()` (`apps/web/src/lib/server/mobile-version.ts`) answers 426 with its own number in the same header, ahead of the session check, for `/api/rpc`, every `authed()` route, the stream and Better Auth's routes.
+  A browser never sends the number and is left alone; a write with no `Origin` and no number is a build older than the check, or a browser whose `Origin` something removed, so it is refused as well, in words that fit either (`MOBILE_API_UNSAID_WORDS`).
+- **A newer build is refused the same way.**
+  A phone updated before the deploy finished would call procedures the server doesn't have yet, so the server accepts only its own number, and the phone tells the two cases apart by comparing the numbers.
+- **The phone keeps the refusal in memory** (`src/lib/version-check.ts`).
+  `checked()` wraps every `fetch`: it notes a 426 that carries the header and throws `VersionMismatchError`, and from then on refuses each request on the phone, so nothing else reaches the server.
   Only that status together with that header counts, so being offline, a server error or a lost session can never show the update screen.
 - **One screen takes the place of the app** (`src/features/update/components/update-screen.tsx`): "Update the app" when the build is older, "The server is behind" when it is newer, with both numbers in small text.
   `mobileApiMismatchWords()` in `packages/api/src/version.ts` is the only place that words either state, for the screen and for notifications.
 - **It asks again only when you come back to the app**, or when you press Check again on a build that is waiting for the server (`useCheckVersionOnReturn()` and `askServerAgain()` in `src/lib/use-version-check.ts`).
   That question goes to `GET /api/mobile/version`, which needs no session, and nothing retries on a timer.
-- **Nothing is lost while it shows.** You stay signed in and stored data is untouched; the live stream, push registration and incoming shares stop, and the outbox's sender stops before the refused attempt is read (`runWhileAccepted()` in `src/features/chat/outbox/sender.ts`), so an unsent message is neither failed nor retried and goes out once the two fit again.
-- **The phone connection's native calls are not part of it.** The Kotlin service signs its own requests with the pairing credential, outside app JavaScript, and its protocol is pinned by the shared test vectors.
+- **Nothing is lost while it shows.**
+  You stay signed in and stored data is untouched; the live stream, push registration and incoming shares stop, and the outbox's sender stops before the refused attempt is read (`runWhileAccepted()` in `src/features/chat/outbox/sender.ts`), so an unsent message is neither failed nor retried and goes out once the two fit again.
+  The notification listeners stay mounted (`usePushNotifications()` in `src/push/register.ts`), so a push still shows and a notification's buttons still answer with the update screen in front; only registering the token and opening a screen from a notification wait.
+- **The phone connection's native calls are not part of it.**
+  The Kotlin service signs its own requests with the pairing credential, outside app JavaScript, and its protocol is pinned by the shared test vectors.
 
 ## Sign-in and session
 
@@ -183,8 +190,13 @@ Data messages have a `type` of `notification`, `dismiss`, `egress-needed` or `ru
 - `handlePushData()` skips a push for the chat you are looking at, and re-checks a pending approval over RPC first, so a late push never asks about something already decided.
 - `planNotification()` in `src/push/payload.ts` picks the channel and the actions. Approve and Deny decide without opening the app. A purchase gets only Review, which opens the app, where the phone's authentication check is required. Message notifications get an inline Reply that sends to the teammate who wrote them, by mentioning them; one that doesn't name its teammate (`teammateId`) gets no Reply, since in a group chat a message that mentions nobody goes to the lead. A reply that isn't sent (a failed send, or a stored notification without its teammate) replaces the notification with one of its own showing the full text, without auto-cancel, opening its chat even when the notification was about a page. Its id comes from `unsentReplyId()` (the notification replied to and the text), never a push's tag, and `handlePushData()` ignores any push in that id space, so a later push about the same run, or a dismiss, can't replace or remove it. It's marked `unsentReply`, so `clearChatNotifications()` leaves it.
 - A tap opens the route in the notification's `url`. `src/lib/links.ts` builds the same routes for items in the notification list.
-- A notification can arrive while the server refuses this build, because pushes come from the worker. Its buttons fail safe: Approve or Deny decides nothing and the notification says "Not decided: update the app" (or "the server is behind"), a reply stays in the notification as not sent, and a tap opens the app on the update screen.
-- `usePushNotifications()` creates the channels, asks for permission, and registers the FCM token with `push.registerDevice`. Without Firebase config, `hasFirebase` is false and none of this runs.
+- A notification can arrive while the server refuses this build, because pushes come from the worker.
+  Its buttons fail safe, with the app closed, in the background or in front on the update screen: Approve or Deny decides nothing and the notification says "Not decided: update the app" (or "the server is behind"), and a reply is kept in a notification of its own titled "Your reply wasn't sent: update the app".
+  In front, Notifee hands a button to the foreground listener only, so `_layout.tsx` keeps `usePushNotifications()` mounted for the whole sign-in, refused or not.
+  A tap opens the app on the update screen and no other; a notification pressed meanwhile opens its screen once the two match.
+- `usePushNotifications()` creates the channels, asks for permission, and registers the FCM token with `push.registerDevice`.
+  While the server refuses this build it registers nothing, and registers the token the phone has by then as soon as the two match, without a restart.
+  Without Firebase config, `hasFirebase` is false and no token is registered.
 - `CHANNELS` in `src/push/payload.ts` lists the channels with a line about each. Settings → Notifications (`src/features/settings/components/notification-settings-screen.tsx`) reads Android's permission and each channel's `blocked` state through Notifee (`useNotificationAccess()` in `src/features/settings/hooks.ts`), creating the channels first, and opens Android's page for a channel with `openNotificationSettings()`. The phone connection's and run progress's native code create their channels with the same ids, names and importance.
 
 ### Run progress

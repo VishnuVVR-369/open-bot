@@ -284,15 +284,21 @@ test.describe("isolated pocket inbox regression", () => {
         ...(method === "POST" ? { body: "{}" } : {}),
       });
     /** The refusal the phone knows: its status, with the number this server runs. */
-    const expectRefused = async (response: Response) => {
+    const expectRefused = async (response: Response, words = /open-bot server/) => {
       expect(response.status).toBe(426);
       expect(response.headers.get(MOBILE_API_HEADER)).toBe(String(MOBILE_API_VERSION));
-      expect(((await response.json()) as { error: string }).error).toMatch(/open-bot server/);
+      expect(((await response.json()) as { error: string }).error).toMatch(words);
     };
 
-    // The API: signed in or not, older or newer, or saying no number (a build before the check).
-    for (const headers of [{ cookie, ...older }, { cookie, ...newer }, older, { cookie }])
+    // The API: signed in or not, older or newer.
+    for (const headers of [{ cookie, ...older }, { cookie, ...newer }, older])
       await expectRefused(await call("/api/rpc/chats/list", "POST", headers));
+    // A write saying no number, with no Origin: a build before the check, or a browser whose
+    // Origin something removed. The same refusal, in words that take it for neither.
+    await expectRefused(
+      await call("/api/rpc/chats/list", "POST", { cookie }),
+      /^open-bot can't tell what sent this request\./,
+    );
     // The stream, a file, sign-in, the session and the route a refused build asks again.
     await expectRefused(await call("/api/stream", "GET", { cookie, ...older }));
     await expectRefused(

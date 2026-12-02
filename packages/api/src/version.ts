@@ -67,6 +67,15 @@ export function readMobileApiRefusal(
   return server === null || server === app ? null : { app, server };
 }
 
+/**
+ * The words of a refusal for a write that said no number at all. It is a build older than the
+ * check, or a browser whose `Origin` header something removed (a privacy extension, a setting),
+ * and the server can't tell which, so the words blame neither. The phone never shows them: it
+ * words a refusal from the two numbers (`mobileApiMismatchWords`).
+ */
+export const MOBILE_API_UNSAID_WORDS =
+  "open-bot can't tell what sent this request. In a browser, let this site send the Origin header. On the Android app, install the latest build.";
+
 /** Which side has to change: the phone's build is older than the server, or newer. */
 export function mobileApiBehind({ app, server }: MobileApiMismatch): "app" | "server" {
   return app === null || app < server ? "app" : "server";
