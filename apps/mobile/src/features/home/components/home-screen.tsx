@@ -23,7 +23,7 @@ import { useComputerOffline } from "@/features/computer/hooks";
 import { useHome } from "@/features/home/hooks";
 import { usePages } from "@/features/pages/hooks";
 import { useTasks } from "@/features/tasks/hooks";
-import { useTeammates } from "@/features/teammates/hooks";
+import { useAreas, useTeammates } from "@/features/teammates/hooks";
 import { useChats } from "@/features/chat/hooks";
 import { useUnsent } from "@/features/chat/outbox/use-outbox";
 import { takePasswordResetRequest } from "@/lib/password";
@@ -34,6 +34,7 @@ export default function HomeScreen() {
   const colors = useColors();
   const home = useHome();
   const teammates = useTeammates();
+  const areas = useAreas();
   const chats = useChats();
   const pages = usePages();
   const tasks = useTasks();
@@ -54,6 +55,7 @@ export default function HomeScreen() {
     Promise.all([
       home.refetch(),
       teammates.refetch(),
+      areas.refetch(),
       chats.refetch(),
       pages.refetch(),
       tasks.refetch(),
@@ -118,6 +120,7 @@ export default function HomeScreen() {
         <>
           <Teammates
             teammates={allTeammates}
+            areas={areas.data ?? []}
             chats={chats.data ?? []}
             computerOffline={computerOffline}
           />

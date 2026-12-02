@@ -12,7 +12,7 @@ import type { Context } from "../context";
 import { createHttpServer, type HttpDeps } from "../http";
 import { ApprovalService } from "../features/approvals";
 import { APPROVAL_OUTCOMES } from "../approval-outcomes";
-import { TeammateService } from "../features/teammates";
+import { AreaService, TeammateService } from "../features/teammates";
 import { ChatService } from "../features/chat";
 import { RunRequests } from "../runs/requests";
 import { CodexAccountService } from "../features/codex-account";
@@ -192,6 +192,7 @@ export function rpcHarness() {
   const services = {
     ctx,
     teammates,
+    areas: new AreaService(ctx),
     chats: chatService,
     runRequests: new RunRequests(ctx, chatService, memory, () => executor.processCancellations()),
     executor,

@@ -6,6 +6,7 @@ import {
   errorMessage,
   FileError,
   isGone,
+  isMissingProcedure,
   isNotFound,
   isRetryable,
   isStateConflict,
@@ -33,6 +34,7 @@ describe("call errors", () => {
     expect(isRetryable(error)).toBe(false);
     // Not the chat that's missing: the whole API.
     expect(isGone(error)).toBe(false);
+    expect(isMissingProcedure(error)).toBe(true);
   });
 
   it("uses the server's words for its own errors, and doesn't retry them", async () => {
@@ -50,6 +52,8 @@ describe("call errors", () => {
     expect(isRetryable(error)).toBe(false);
     expect(isGone(error)).toBe(true);
     expect(isNotFound(error)).toBe(true);
+    // The server has the procedure: what it was asked about is gone.
+    expect(isMissingProcedure(error)).toBe(false);
   });
 
   it("reads a link whose id was turned down as not found, not as worth retrying", async () => {

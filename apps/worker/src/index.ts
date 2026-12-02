@@ -60,7 +60,7 @@ import { TakeoverService } from "./features/screens";
 import { TelegramService, telegramFeature } from "./features/telegram";
 import { PageService } from "./features/pages";
 import { ToolHandlers } from "./tools/handlers";
-import { TeammateService } from "./features/teammates";
+import { AreaService, TeammateService } from "./features/teammates";
 import { Integrations } from "@open-bot/integrations/adapters";
 import {
   AccountAccess,
@@ -489,6 +489,7 @@ const chats = new ChatService(ctx, (messageId) => executor.dispatchMessage(messa
 const server = createHttpServer({
   ctx,
   teammates: teammateService,
+  areas: new AreaService(ctx),
   chats,
   runRequests: new RunRequests(ctx, chats, memory.store, () => executor.processCancellations()),
   executor,

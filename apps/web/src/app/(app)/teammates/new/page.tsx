@@ -5,8 +5,10 @@ import { nextColor } from "@/features/teammates/server";
 
 export const metadata: Metadata = { title: "New teammate" };
 
-export default async function NewTeammatePage() {
+export default async function NewTeammatePage({ searchParams }: PageProps<"/teammates/new">) {
   const color = await nextColor();
+  // From an area's "New teammate in ..." button: the new one starts in that area.
+  const { area } = await searchParams;
   return (
     <Page
       title="New teammate"
@@ -14,6 +16,7 @@ export default async function NewTeammatePage() {
     >
       <TeammateForm
         initial={{ name: "", role: "", instructions: "", color, emoji: "", autonomy: "risky" }}
+        initialAreaId={typeof area === "string" ? area : null}
         submitLabel="Create teammate"
       />
     </Page>

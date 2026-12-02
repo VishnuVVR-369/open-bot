@@ -1,7 +1,7 @@
 import type { InferContractRouterInputs, InferContractRouterOutputs } from "@orpc/contract";
 import { appContract, homeContract } from "./contracts/home";
 import { screensContract, takeoversContract, screenOperationsContract } from "./contracts/screens";
-import { teammatesContract, proposalsContract } from "./contracts/teammates";
+import { teammatesContract, proposalsContract, areasContract } from "./contracts/teammates";
 import { schedulesContract, triggersContract } from "./contracts/automations";
 import { skillsContract } from "./contracts/skills";
 import { tasksContract } from "./contracts/tasks";
@@ -57,6 +57,7 @@ export const contract = {
   screenOperations: screenOperationsContract,
   home: homeContract,
   teammates: teammatesContract,
+  areas: areasContract,
   proposals: proposalsContract,
   schedules: schedulesContract,
   triggers: triggersContract,

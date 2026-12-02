@@ -1,5 +1,6 @@
 import "server-only";
-import { teammates, chats, runs } from "@open-bot/db";
+import { areas, teammates, chats, runs } from "@open-bot/db";
+import type { Area } from "@open-bot/domain";
 import { ACTIVE_RUN_STATUSES } from "@open-bot/domain";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/server/db";
@@ -54,6 +55,7 @@ export async function listTeammates(): Promise<TeammateSummary[]> {
       emoji: teammate.emoji,
       autonomy: teammate.autonomy,
       isLead: teammate.isLead,
+      areaId: teammate.areaId,
       directChatId: mainChats.find((chat) => chat.teammateId === teammate.id)?.id ?? null,
       lastActiveAt:
         latest.find((entry) => entry.teammateId === teammate.id)?.at.toISOString() ?? null,
@@ -62,4 +64,12 @@ export async function listTeammates(): Promise<TeammateSummary[]> {
         : null,
     };
   });
+}
+
+/** The areas of life your teammates are grouped under, in your order. */
+export function listAreas(): Promise<Area[]> {
+  return db
+    .select({ id: areas.id, name: areas.name, emoji: areas.emoji })
+    .from(areas)
+    .orderBy(asc(areas.position), asc(areas.createdAt));
 }

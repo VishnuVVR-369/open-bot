@@ -26,6 +26,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { attempt } from "@/lib/client/mutate";
 import { api, orpc } from "@/lib/client/rpc";
 import { cn } from "@/lib/utils";
+import { useAppState } from "@/features/app-shell";
+import { useAreaActions } from "../areas";
+import { saveTeammate } from "../save";
+import { AreaPicker } from "./area-picker";
 
 export interface TeammateFormValues {
   name: string;
@@ -118,16 +122,34 @@ function InstructionsField({
 export function TeammateForm({
   editing,
   initial,
+  initialAreaId = null,
   submitLabel,
 }: {
   /** The teammate being edited, at the revision the form loaded; none for a new one. */
   editing?: { teammateId: string; revision: string };
   initial: TeammateFormValues;
+  /** The area a new teammate starts in. */
+  initialAreaId?: string | null;
   submitLabel: string;
 }) {
   const [values, setValues] = useState<TeammateFormValues>(initial);
   const [baseline, setBaseline] = useState<TeammateFormValues>(initial);
-  const dirty = !sameValues(values, baseline);
+  // Its area isn't part of the profile (it has no revision), so it's saved on its own. A teammate's
+  // is read live, as the sidebar shows it, since dragging it there moves it meanwhile; an area
+  // deleted meanwhile counts as none.
+  const { data: appState } = useAppState();
+  const areaActions = useAreaActions();
+  const known = (id: string | null | undefined) =>
+    id && appState?.areas.some((area) => area.id === id) ? id : null;
+  const savedAreaId = known(
+    editing
+      ? appState?.teammates.find((teammate) => teammate.id === editing.teammateId)?.areaId
+      : initialAreaId,
+  );
+  const [pickedArea, setPickedArea] = useState<string | null | undefined>(undefined);
+  const areaId = pickedArea === undefined ? savedAreaId : known(pickedArea);
+  const profileDirty = !sameValues(values, baseline);
+  const dirty = profileDirty || areaId !== savedAreaId;
   const [justSaved, setJustSaved] = useState(() => {
     const at = editing ? savedAt.get(editing.teammateId) : undefined;
     return at !== undefined && Date.now() - at < SAVED_FOR_MS;
@@ -193,29 +215,44 @@ export function TeammateForm({
   function submit() {
     startTransition(async () => {
       if (editing) {
-        const result = await attempt(
-          api.teammates.update({
-            teammateId: editing.teammateId,
-            profile: changedValues(values, baseline),
-            revision: editing.revision,
-          }),
-        );
-        if (!result.ok) {
-          toast.error(result.error);
-          return;
-        }
-        savedAt.set(editing.teammateId, Date.now());
-        setBaseline(values);
-        setJustSaved(true);
-        toast("Saved", {
-          description: `${values.name} uses the new settings from the next message.`,
+        const { teammateId } = editing;
+        let moveError: string | null = null;
+        const outcome = await saveTeammate(values.name, {
+          profile: profileDirty
+            ? async () => {
+                const result = await attempt(
+                  api.teammates.update({
+                    teammateId,
+                    profile: changedValues(values, baseline),
+                    revision: editing.revision,
+                  }),
+                );
+                return result.ok ? null : result.error;
+              }
+            : undefined,
+          area:
+            areaId !== savedAreaId
+              ? async () => {
+                  await areaActions.setArea(teammateId, areaId, (error) => (moveError = error));
+                  return moveError;
+                }
+              : undefined,
         });
+        const say = { success: toast, warning: toast.warning, error: toast.error }[outcome.tone];
+        say(outcome.title, outcome.description ? { description: outcome.description } : undefined);
+        if (outcome.profileSaved) setBaseline(values);
+        if (outcome.moved) {
+          setPickedArea(undefined);
+          savedAt.set(teammateId, Date.now());
+          setJustSaved(true);
+        }
+        if (!outcome.profileSaved) return;
         await queryClient.invalidateQueries({ queryKey: orpc.app.state.key() });
         router.refresh();
         return;
       }
       const result = await attempt(
-        api.teammates.create({ profile: values, templateId, starterIds }),
+        api.teammates.create({ profile: values, templateId, starterIds, areaId }),
       );
       if (!result.ok) {
         toast.error(result.error);
@@ -516,6 +553,9 @@ export function TeammateForm({
             </span>
           </div>
         </div>
+        <div className="border-t pt-5">
+          <AreaPicker value={areaId} onChange={setPickedArea} />
+        </div>
       </aside>
 
       {/* Solid and flush with the bottom edge while there's something to save; once saved, it
@@ -569,7 +609,10 @@ export function TeammateForm({
                 variant="ghost"
                 size="lg"
                 disabled={pending}
-                onClick={() => setValues(baseline)}
+                onClick={() => {
+                  setValues(baseline);
+                  setPickedArea(undefined);
+                }}
               >
                 Discard
               </Button>

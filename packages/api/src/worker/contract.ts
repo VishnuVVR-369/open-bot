@@ -1,6 +1,6 @@
 import type { InferContractRouterInputs, InferContractRouterOutputs } from "@orpc/contract";
 import { statusContract } from "./contracts/status";
-import { teammatesContract, proposalsContract } from "./contracts/teammates";
+import { areasContract, teammatesContract, proposalsContract } from "./contracts/teammates";
 import { chatsContract, messagesContract, runsContract, swarmsContract } from "./contracts/chat";
 import { approvalsContract } from "./contracts/approvals";
 import { screensContract, screenOperationsContract, takeoversContract } from "./contracts/screens";
@@ -39,6 +39,7 @@ export {
 export const workerContract = {
   status: statusContract,
   teammates: teammatesContract,
+  areas: areasContract,
   proposals: proposalsContract,
   chats: chatsContract,
   messages: messagesContract,

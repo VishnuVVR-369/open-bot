@@ -1,5 +1,6 @@
 import { base, computer, id, ok } from "../base";
 import {
+  areaInputSchema,
   teammateProfileChangesSchema,
   teammateProfileSchema,
   createTeammateSchema,
@@ -68,6 +69,11 @@ export const teammatesContract = {
         paused: z.number().int().nonnegative(),
       }),
     ),
+  /** Put a teammate in an area, or in none with null; a deleted area is refused with 404. */
+  setArea: base
+    .route({ method: "POST", path: "/internal/teammates/{teammateId}/area" })
+    .input(z.object({ teammateId: id, areaId: id.nullable() }))
+    .output(ok),
   /** Make this teammate the lead. */
   setLead: base
     .route({ method: "POST", path: "/internal/teammates/{teammateId}/lead" })
@@ -89,6 +95,28 @@ export const teammatesContract = {
   sync: computer
     .route({ method: "POST", path: "/internal/teammates/{teammateId}/sync" })
     .input(z.object({ teammateId: id }))
+    .output(ok),
+};
+
+/** Areas of life that group your teammates; a name you already have is refused with 409. */
+export const areasContract = {
+  create: base
+    .route({ method: "POST", path: "/internal/areas" })
+    .input(areaInputSchema)
+    .output(z.object({ areaId: z.string() })),
+  update: base
+    .route({ method: "POST", path: "/internal/areas/{areaId}" })
+    .input(areaInputSchema.extend({ areaId: id }))
+    .output(ok),
+  /** The areas in this order; ones left out keep their order after these. */
+  reorder: base
+    .route({ method: "POST", path: "/internal/areas/order" })
+    .input(z.object({ areaIds: z.array(id).max(100) }))
+    .output(ok),
+  /** Its teammates stay, in no area. */
+  remove: base
+    .route({ method: "POST", path: "/internal/areas/{areaId}/remove" })
+    .input(z.object({ areaId: id }))
     .output(ok),
 };
 

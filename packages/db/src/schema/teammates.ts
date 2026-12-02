@@ -1,7 +1,25 @@
 // Teammates.
 import { type Autonomy } from "@open-bot/domain";
+import { sql } from "drizzle-orm";
 import { boolean, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt } from "./columns";
+
+/**
+ * Areas of life (Career, Finance) that group your teammates in the app's lists. Names are unique
+ * however they're capitalized; `position` is the order you put them in.
+ */
+export const areas = pgTable(
+  "areas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    emoji: text("emoji").notNull().default(""),
+    position: integer("position").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [uniqueIndex("areas_name_unique").on(sql`lower(${table.name})`)],
+);
 
 export const teammates = pgTable(
   "teammates",
@@ -17,6 +35,8 @@ export const teammates = pgTable(
     model: text("model").notNull().default("gpt-6.1-sol"),
     reasoningEffort: text("reasoning_effort").notNull().default("medium"),
     isLead: boolean("is_lead").notNull().default(false),
+    /** The area it's grouped under; none when null, or once the area is deleted. */
+    areaId: uuid("area_id").references(() => areas.id, { onDelete: "set null" }),
     /** What it may spend from the vault's cards each month, in cents. Null: it can't pay. */
     monthlyBudgetCents: integer("monthly_budget_cents"),
     /** Purchases up to this go ahead without asking you; larger ones ask. */

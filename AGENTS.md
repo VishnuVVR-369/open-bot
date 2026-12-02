@@ -59,6 +59,7 @@ The header of `scripts/check/vocabulary.mjs` explains `--show <file>`, `--allow-
 | --------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | teammate        | One AI agent the owner works with                                                    | bot (the old `bots` table, `botId`, `/bots/[botId]`)                                    |
 | lead            | The teammate that answers group chats when nobody is mentioned                       | primary (the old `is_primary` column)                                                   |
+| area            | An area of life (Career, Finance) that groups teammates in lists; one per teammate   | group (that is a group chat), category                                                  |
 | computer        | The botd container on Railway, with a persistent `/home` volume                      | -                                                                                       |
 | browser         | Chromium run by botd inside the computer, never the owner's own browser              | -                                                                                       |
 | screen          | A desktop session on the computer, one per teammate                                  | desktop                                                                                 |

@@ -7,7 +7,7 @@ import { uploadsRoutes, type UploadService } from "../features/uploads";
 import type { RunExecutor } from "../runs/executor";
 import { approvalRoutes, type ApprovalService } from "../features/approvals";
 import type { ModelAccess } from "../features/model-access";
-import { teammateRoutes, type TeammateService } from "../features/teammates";
+import { type AreaService, teammateRoutes, type TeammateService } from "../features/teammates";
 import { codexAccountRoutes, type CodexAccountService } from "../features/codex-account";
 import { settingsRoutes, type SettingsService } from "../features/settings";
 import { connectionsRoutes, type ConnectionService } from "../features/connections";
@@ -39,6 +39,7 @@ import { vaultRoutes, type VaultService } from "../features/vault";
 export interface WorkerServices {
   ctx: Context;
   teammates: TeammateService;
+  areas: AreaService;
   chats: ChatService;
   runRequests: RunRequests;
   executor: RunExecutor;
@@ -94,7 +95,7 @@ export function createWorkerRouter(services: WorkerServices) {
         apiFallbackOff: await s.model.fallbackOff(),
       })),
     },
-    ...teammateRoutes(s.teammates, s.executor),
+    ...teammateRoutes(s.teammates, s.areas, s.executor),
     ...automationRoutes(s.schedules, s.triggers, s.accountTriggers),
     chats: chatRoutes(s.chats),
     messages: {

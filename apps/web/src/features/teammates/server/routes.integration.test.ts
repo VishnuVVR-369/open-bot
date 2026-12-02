@@ -372,4 +372,116 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       await db.update(s.teammates).set(rest).where(eq(s.teammates.id, ids.teammate));
     }
   });
+
+  it("reads your areas in order with each teammate's, and passes area changes to the worker", async () => {
+    const s = await import("@open-bot/db");
+    const db = database.db;
+    const [finance, career] = await db
+      .insert(s.areas)
+      .values([
+        { name: "Finance", emoji: "💰", position: 1 },
+        { name: "Career", emoji: "💼", position: 0 },
+      ])
+      .returning();
+    try {
+      await db
+        .update(s.teammates)
+        .set({ areaId: career!.id })
+        .where(eq(s.teammates.id, ids.teammate));
+      const expected = [
+        { id: career!.id, name: "Career", emoji: "💼" },
+        { id: finance!.id, name: "Finance", emoji: "💰" },
+      ];
+      expect(await api.areas.list()).toEqual(expected);
+      const state = await api.app.state();
+      expect(state.areas).toEqual(expected);
+      expect(state.teammates.find((t) => t.id === ids.teammate)?.areaId).toBe(career!.id);
+      expect((await api.teammates.list()).find((t) => t.id === ids.teammate)?.areaId).toBe(
+        career!.id,
+      );
+
+      const areaId = finance!.id;
+      const ok = { status: 200, body: { ok: true } };
+      const calls: [string, () => Promise<unknown>, unknown][] = [
+        [
+          "/internal/areas",
+          () => api.areas.create({ name: " Health ", emoji: "🌿" }),
+          {
+            name: "Health",
+            emoji: "🌿",
+          },
+        ],
+        [
+          `/internal/areas/${areaId}`,
+          () => api.areas.update({ areaId, name: "Money", emoji: "" }),
+          {
+            name: "Money",
+            emoji: "",
+          },
+        ],
+        [
+          "/internal/areas/order",
+          () => api.areas.reorder({ areaIds: [areaId] }),
+          {
+            areaIds: [areaId],
+          },
+        ],
+        [`/internal/areas/${areaId}/remove`, () => api.areas.remove({ areaId }), {}],
+        [
+          `/internal/teammates/${ids.teammate}/area`,
+          () => api.teammates.setArea({ teammateId: ids.teammate, areaId: null }),
+          { areaId: null },
+        ],
+      ];
+      answers.set("/internal/areas", { status: 200, body: { areaId: randomUUID() } });
+      for (const [path] of calls.slice(1)) answers.set(path, ok);
+      for (const [path, call, body] of calls) {
+        await call();
+        expect(workerBodies.findLast((b) => b.path === path)?.body ?? {}).toMatchObject(
+          body as object,
+        );
+      }
+      // The worker's refusals keep its words.
+      answers.set("/internal/areas", {
+        status: 409,
+        body: { error: "You already have an area called Career.", code: "CONFLICT" },
+      });
+      await expect(api.areas.create({ name: "career", emoji: "" })).rejects.toMatchObject({
+        code: "STATE_CONFLICT",
+        message: "You already have an area called Career.",
+      });
+      // An emoji that's two is refused here, before the worker.
+      const sent = workerBodies.length;
+      await expect(api.areas.create({ name: "Two", emoji: "💼💰" })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+      expect(workerBodies).toHaveLength(sent);
+
+      // A new teammate names its area only when it has one, as a worker from before areas takes.
+      const created = {
+        teammateId: randomUUID(),
+        name: "Iris",
+        chatId: randomUUID(),
+        chatPath: "/chats/x",
+        revision: "r1",
+        skills: 0,
+        schedules: 0,
+        failed: [],
+        workspaceSynced: true,
+      };
+      answers.set("/internal/teammates", { status: 200, body: created });
+      await api.teammates.create({ profile: PROFILE, templateId: null, starterIds: [], areaId });
+      expect(workerBodies.findLast((b) => b.path === "/internal/teammates")?.body).toMatchObject({
+        area_id: areaId,
+      });
+      await api.teammates.create({ profile: PROFILE, templateId: null, starterIds: [] });
+      expect(
+        workerBodies.findLast((b) => b.path === "/internal/teammates")?.body,
+      ).not.toHaveProperty("area_id");
+    } finally {
+      answers.clear();
+      await db.update(s.teammates).set({ areaId: null }).where(eq(s.teammates.id, ids.teammate));
+      await db.delete(s.areas);
+    }
+  });
 });

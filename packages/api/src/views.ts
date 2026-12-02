@@ -34,6 +34,8 @@ export const teammateSummarySchema = z.object({
   emoji: z.string(),
   autonomy: autonomySchema,
   isLead: z.boolean(),
+  /** The area of life it's grouped under (`areas.list`), or null for none. Missing from older servers. */
+  areaId: z.string().nullable().optional(),
   /** The teammate's main chat, where work that isn't started from a chat arrives. */
   directChatId: z.string().nullable(),
   /** When they last worked: their latest run's finish, or its start while it's still going. Null if they never have. */

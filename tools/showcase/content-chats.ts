@@ -1,7 +1,7 @@
 // Teammates and their conversations: direct chats, group chats, runs, approvals, swarm, takeover.
 import { randomUUID } from "node:crypto";
 import type { InferInsertModel } from "drizzle-orm";
-import { teammates, screenTakeovers, swarmTasks, swarms } from "@open-bot/db";
+import { areas, teammates, screenTakeovers, swarmTasks, swarms } from "@open-bot/db";
 import {
   ago,
   approval,
@@ -147,9 +147,29 @@ Your job is to keep Alex's week moving: plan, delegate, follow up, and make sure
   },
 ];
 
+/** Areas of life grouping the team, in order; Health is empty, to show an area with nobody yet. */
+const SHOWCASE_AREAS = [
+  { key: "career", name: "Career", emoji: "💼" },
+  { key: "home", name: "Home & family", emoji: "🏡" },
+  { key: "health", name: "Health", emoji: "🌿" },
+];
+/** Each teammate's area; Iris, the lead, is in none. */
+const TEAMMATE_AREAS: Record<string, string> = {
+  scout: "career",
+  kit: "career",
+  juno: "career",
+  mira: "home",
+};
+
 export async function seedTeam(ctx: SeedContext) {
   const { db } = ctx;
   ctx.teammates = {};
+  const areaIds = new Map<string, string>();
+  for (const [position, area] of SHOWCASE_AREAS.entries()) {
+    const id = randomUUID();
+    areaIds.set(area.key, id);
+    await db.insert(areas, { id, name: area.name, emoji: area.emoji, position });
+  }
   for (const def of TEAMMATE_DEFS) {
     const id = randomUUID();
     const created = ago(def.created);
@@ -164,6 +184,7 @@ export async function seedTeam(ctx: SeedContext) {
       autonomy: def.autonomy,
       reasoningEffort: def.reasoningEffort,
       isLead: def.isLead ?? false,
+      areaId: areaIds.get(TEAMMATE_AREAS[def.key] ?? "") ?? null,
       monthlyBudgetCents: def.monthlyBudgetCents ?? null,
       autoApproveCents: def.autoApproveCents ?? 0,
       createdAt: created,
