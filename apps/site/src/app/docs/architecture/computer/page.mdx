@@ -148,6 +148,10 @@ It lives in botd's memory, so a computer restart frees every screen.
 
 While you hold a screen, every desktop tool of its teammate fails, screenshots and page reads included, so a teammate never sees what you type.
 
+On a hand-back, the worker saves your note on the takeover before it asks botd to release the lease (`handBack()` in `apps/worker/src/features/screens/takeovers.ts`).
+Keep that order: if botd refuses the release, the lease ends some other way later (the idle or connection timeout, a computer restart, the worker's 30-second check), and the teammate still gets the note, after the reason control came back.
+Whatever ends a takeover keeps the note and reason already stored on it, so a hand-back that saved its note a moment earlier is never undone.
+
 ### Lifecycle
 
 - **Start.** `ScreenManager.ensure(id)` starts a screen the first time its teammate acts on the desktop, or when you take it over or wake it from the app. Watching never starts a screen, so an open tab doesn't keep one running. Concurrent starts of the same screen share one promise.

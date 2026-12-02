@@ -127,6 +127,18 @@ It:
 The `SessionRegistry` (`src/runs/registry.ts`) keeps executing sessions by run id and by chat and teammate.
 Steering, approvals and takeovers use it to find a live session to deliver to.
 
+### Plan or API key
+
+Every path that could pick the key goes through one decision, `ModelAccess.decide()` (`src/features/model-access/service.ts`): the start of a run, and its one retry.
+
+1. A turn on the plan fails with `codexErrorInfo` of `usageLimitExceeded`.
+2. `markPlanLimited()` reads the plan's windows and stores the latest reset time among the exhausted ones as `plan_limited_until`. If it can't read them, it assumes one hour.
+3. The run decides again. If it may use the key, it adds a note to the timeline and retries the turn once on the key.
+4. If there is no key, or the monthly cap is reached, the run fails with a message that says which.
+
+Later runs go straight to the key while `plan_limited_until` is in the future, and back to the plan on their own once it has passed.
+How the key's spend is counted toward the cap is under [Usage](/docs/architecture/data#usage).
+
 ### Writing events efficiently
 
 `RunEventWriter` (`src/runs/events.ts`) is the only way a session writes events.
