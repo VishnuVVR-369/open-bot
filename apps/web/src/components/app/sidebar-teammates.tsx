@@ -107,7 +107,11 @@ export function SidebarTeammates({
                       {members.length || null}
                     </span>
                   ) : (
-                    <FoldedFaces members={members} needsYou={summary.needsYou > 0} />
+                    // The row shown under it isn't a face too.
+                    <FoldedFaces
+                      members={members.filter((member) => !shown.includes(member))}
+                      needsYou={summary.needsYou > 0}
+                    />
                   )}
                 </button>
                 <span className="hidden items-center group-hover/area:flex group-has-[:focus-visible]/area:flex has-data-[state=open]:flex pointer-coarse:flex">

@@ -69,7 +69,12 @@ export function useAreaActions() {
         "Couldn't move the teammate",
         onError,
       );
-      if (!done) put(before);
+      if (!done) {
+        put(before);
+        // The refresh this move cancelled may have carried why it failed (the area was deleted on
+        // another device), and another device may have moved this teammate meanwhile.
+        await queryClient.invalidateQueries({ queryKey: key });
+      }
       return done;
     },
   };

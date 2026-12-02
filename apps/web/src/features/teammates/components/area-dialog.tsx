@@ -35,7 +35,17 @@ export function AreaDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onKeyDown={(event) => {
+          // React passes events up through the portal: ⌘S anywhere in the dialog, its close
+          // button too, mustn't reach the teammate form around it and save that.
+          if ((event.metaKey || event.ctrlKey) && event.key === "s") {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
         {/* Mounted while open, so each opening starts from the area as it is now. */}
         {open && (
           <AreaFields
@@ -83,13 +93,6 @@ function AreaFields({
   return (
     <form
       className="flex flex-col gap-4"
-      onKeyDown={(event) => {
-        // ⌘S here mustn't reach the teammate form around the dialog and save that.
-        if ((event.metaKey || event.ctrlKey) && event.key === "s") {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
       onSubmit={(event) => {
         event.preventDefault();
         // React passes events up through the portal: a form around the dialog (the teammate's)
