@@ -43,7 +43,7 @@ export function createRpcHandler(
         }
       },
     ],
-    // `error` is the message, where workers deployed before the contract read it.
+    // `error` is the message.
     customErrorResponseBodyEncoder: (error) => ({ error: error.message, code: error.code }),
   });
 }

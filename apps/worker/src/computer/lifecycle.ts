@@ -5,7 +5,10 @@ import { ComputerUnreachable } from "../core/errors";
 import { errorMessage } from "../logger";
 
 export interface LifecycleHooks {
-  /** Only retryable lifecycle calls belong here. Never retry user actions. */
+  /**
+   * Only retryable lifecycle calls belong here. Never retry user actions. False when the computer
+   * runs with its sleep and wake off, so it stays awake.
+   */
   wake(owner: string, signal: AbortSignal): Promise<boolean>;
   restore(signal: AbortSignal): Promise<void>;
   /** False when the computer stays awake because work is still running on it. */
@@ -28,7 +31,8 @@ export class ComputerLifecycle {
   private renewal: NodeJS.Timeout | null = null;
   private renewing = false;
   private stopped = false;
-  private compatible = true;
+  /** False once the computer said its own sleep and wake is off: it then stays awake. */
+  private sleeps = true;
   private state: ComputerLifecycleStatus;
 
   constructor(
@@ -125,7 +129,7 @@ export class ComputerLifecycle {
     try {
       await abortable(
         this.scope.run(scope, async () => {
-          this.compatible = await this.hooks.wake(this.owner, signal);
+          this.sleeps = await this.hooks.wake(this.owner, signal);
           if (this.stopped) throw new Error("Computer lifecycle is stopping");
           await this.hooks.restore(signal);
         }),
@@ -133,7 +137,7 @@ export class ComputerLifecycle {
       );
       if (this.stopped) throw new Error("Computer lifecycle is stopping");
       this.update("awake");
-      if (this.compatible && !this.renewal) {
+      if (this.sleeps && !this.renewal) {
         this.renewal = setInterval(() => void this.renew(), 15_000);
         this.renewal.unref();
       }
@@ -163,7 +167,7 @@ export class ComputerLifecycle {
   }
 
   private grace() {
-    if (this.stopped || this.transition || this.state.phase === "idle" || !this.compatible) return;
+    if (this.stopped || this.transition || this.state.phase === "idle" || !this.sleeps) return;
     this.update("grace", this.state.error);
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -175,7 +179,7 @@ export class ComputerLifecycle {
 
   /** Used by the idle timer, and by integration tests. No automatic retry of user work. */
   async idle(): Promise<void> {
-    if (this.transition || this.demands.size || this.stopped || !this.compatible) return;
+    if (this.transition || this.demands.size || this.stopped || !this.sleeps) return;
     if (this.hooks.busy()) {
       this.grace();
       return;

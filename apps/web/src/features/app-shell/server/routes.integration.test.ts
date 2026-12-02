@@ -98,7 +98,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     const itemId = randomUUID();
     const pageId = randomUUID();
     const login = {
-      id: null,
+      id: itemId,
       kind: "login" as const,
       name: "GitHub",
       domain: "github.com",
@@ -108,10 +108,10 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     const ok = { status: 200, body: { ok: true } };
     const calls: [string, () => Promise<unknown>, unknown, { status: number; body: unknown }][] = [
       [
-        "/internal/vault",
-        () => api.vault.save(login),
+        "/internal/vault/create",
+        () => api.vault.create(login),
         login,
-        { status: 200, body: { id: itemId } },
+        { status: 200, body: { id: itemId, created: true } },
       ],
       [`/internal/vault/${itemId}/delete`, () => api.vault.remove({ itemId }), {}, ok],
       [
@@ -145,7 +145,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
         message: "That page was deleted.",
       });
       // The contract refuses an item nobody may use before it reaches the worker.
-      await expect(api.vault.save({ ...login, teammateIds: [] })).rejects.toMatchObject({
+      await expect(api.vault.create({ ...login, teammateIds: [] })).rejects.toMatchObject({
         message: "Pick at least one teammate, or everyone.",
       });
     } finally {

@@ -89,8 +89,6 @@ describe.skipIf(!url)("model access", () => {
       // On the plan, and last month on the key: not this month's key spend.
       { ...request(now), route: "plan", costMicros: 0 },
       { ...request(lastMonth(now)), route: "api", costMicros: 9_000_000 },
-      // Logged by a worker that wrote usage_entries, which counted it: never again here.
-      { ...request(now), route: "api", costMicros: 8_000_000, countsUsage: false },
     ]);
     expect(await access(true).monthSpendMicros(now)).toBe(4_000_000);
     await db.insert(modelRequests).values({ ...request(now), route: "api", costMicros: 1_000_000 });
@@ -255,7 +253,7 @@ function lastMonth(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 12));
 }
 
-/** A request as a worker that counts usage from the model logs saved it. */
+/** A request as the model log writer saves it. */
 function request(startedAt: Date) {
   return {
     source: "codex" as const,
@@ -264,21 +262,16 @@ function request(startedAt: Date) {
     endpoint: "/responses",
     startedAt,
     requestHeaders: {},
-    countsUsage: true,
   };
 }
 
-/**
- * An API key request as the proxy records it, priced at `costMicros`: without `counts_usage`,
- * which the writer sets as it saves it.
- */
+/** An API key request as the proxy records it, priced at `costMicros`. */
 function apiRecord(
   costMicros: number,
   row: Partial<ModelRequestRecord["row"]> = {},
 ): ModelRequestRecord {
-  const { countsUsage: _, ...fields } = request(new Date());
   return {
-    row: { id: randomUUID(), ...fields, route: "api", costMicros, ...row },
+    row: { id: randomUUID(), ...request(new Date()), route: "api", costMicros, ...row },
     blobs: [],
     items: [],
     toolCalls: [],

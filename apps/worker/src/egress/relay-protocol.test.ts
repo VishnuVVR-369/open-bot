@@ -65,15 +65,6 @@ describe("egress relay", () => {
     expect(await pending).toBeInstanceOf(Error);
   });
 
-  it("treats an agent that ignores role messages as a working desktop", async () => {
-    const env = await setup({ phoneMode: "off" });
-    const raw = env.rawAgent({ kind: "desktop", id: "desktop", name: "Desktop app" });
-    await until(() => env.relay.status.agentOnline, "the legacy agent");
-    expect(env.relay.status.agents).toMatchObject([{ id: "desktop", role: "active" }]);
-    // The relay counts the agent online when it sends the role; the agent reads it a moment later.
-    await until(() => raw.texts.some((m) => m.type === "role"), "the role message");
-  });
-
   it("terminates an agent that stops answering pings", async () => {
     const env = await setup();
     const raw = env.rawAgent({ kind: "desktop", id: "mac-0004", name: "Mac" }, { autoPong: false });

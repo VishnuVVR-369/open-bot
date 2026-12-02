@@ -196,6 +196,7 @@ describe("the outbox store", () => {
     });
     outbox.messageDelivered(item.clientId, {
       id: "m1",
+      clientId: item.clientId,
       role: "user",
       text: "hi",
       attachments: [],

@@ -117,7 +117,6 @@ const screens: ScreenManager = new ScreenManager(
     desktopUser,
     browserSandbox,
     socksPort: PORTS.socks,
-    legacyProfile: `${desktopUser.home}/.config/chromium`,
     applyGuardExtraDomains: env.applyGuardExtraDomains,
     log,
   },

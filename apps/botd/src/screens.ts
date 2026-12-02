@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { access, chmod, chown, mkdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
+import { chmod, chown, mkdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import { hostname } from "node:os";
 import type { Readable, Writable } from "node:stream";
@@ -35,8 +35,6 @@ export interface ScreenDeps {
   browserSandbox: boolean;
   /** Where every browser sends its traffic (botd's egress SOCKS proxy). */
   socksPort: number;
-  /** A profile from before screens existed. New screens start from a copy of it. */
-  legacyProfile: string;
   /** Sites the apply guard covers besides the job portals. */
   applyGuardExtraDomains?: string[];
   log: (message: string) => void;
@@ -62,13 +60,6 @@ async function browserRunning(pid: number): Promise<boolean> {
 /** `args` as one string a POSIX shell reads back as the same arguments. */
 export function shellQuote(args: string[]): string {
   return args.map((arg) => `'${arg.replaceAll("'", `'\\''`)}'`).join(" ");
-}
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
 }
 
 /**
@@ -161,13 +152,6 @@ export class Screen {
       await mkdir(path, { recursive: true });
       await chown(path, owner.uid, owner.gid);
       await chmod(path, 0o700);
-    }
-    const legacyCookies = `${this.deps.legacyProfile}/Default/Cookies`;
-    if (!(await exists(this.profile)) && (await exists(legacyCookies))) {
-      // Bring the sign-ins from the browser you used before screens existed. The cookie jar shares
-      // them from here, so only the cookies are copied, not the whole profile.
-      await runAs(desktopUser, "mkdir", ["-p", `${this.profile}/Default`]);
-      await runAs(desktopUser, "cp", ["-a", legacyCookies, `${this.profile}/Default/Cookies`]);
     }
     // A profile lock names the container that held it, and the hostname changes on every start.
     for (const lock of ["SingletonLock", "SingletonSocket", "SingletonCookie"])

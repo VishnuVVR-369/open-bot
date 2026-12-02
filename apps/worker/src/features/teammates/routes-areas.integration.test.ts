@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { areas, teammates } from "@open-bot/db";
 import { MAX_AREAS } from "@open-bot/domain";
 import { asc, eq } from "drizzle-orm";
@@ -135,6 +136,7 @@ describe.skipIf(!rpcEnabled)("areas of life, end to end", () => {
       teammateId: tutor.teammateId,
       name: "Tutor 2",
       copyMemory: false,
+      copyId: randomUUID(),
     });
     expect(await areaOf(copy.teammateId)).toBe(areaId);
   });

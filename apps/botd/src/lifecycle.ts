@@ -28,7 +28,7 @@ export class ComputeLifecycle {
   }
 
   get status() {
-    return { version: 1, enabled: this.enabled, phase: this.phase };
+    return { enabled: this.enabled, phase: this.phase };
   }
   get hasWork(): boolean {
     return Boolean(

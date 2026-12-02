@@ -11,7 +11,6 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
 
   describe("vault, page and notification writes", () => {
     const login = {
-      id: null,
       kind: "login" as const,
       name: "GitHub",
       domain: "https://github.com/login",
@@ -24,29 +23,25 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     };
 
     it("saves a login encrypted, keeps fields left empty when editing, and removes it", async () => {
-      const { id } = await worker.vault.save(login);
+      const { id } = await worker.vault.create({ ...login, id: randomUUID() });
       const [saved] = await db.select().from(vaultItems).where(eq(vaultItems.id, id));
       expect(saved).toMatchObject({ domain: "github.com", hint: "alex" });
       expect(saved!.encrypted).not.toContain("hunter22");
-      await worker.vault.save({
-        ...login,
-        id,
+      await worker.vault.patch({
+        itemId: id,
         name: "GitHub work",
         secret: { username: "alex", password: "" },
       });
       expect(await vaultSecret(id)).toEqual({ username: "alex", password: "hunter22" });
-      expect(await failure(worker.vault.save({ ...login, id, kind: "card" }))).toEqual({
-        status: 400,
-        message: "An item can't change its kind.",
-      });
-      expect(await failure(worker.vault.save({ ...login, id: ID }))).toEqual({
+      expect(await failure(worker.vault.patch({ itemId: ID, name: "Gone" }))).toEqual({
         status: 404,
         message: "That item is no longer in the vault.",
       });
-      expect(await failure(worker.vault.save({ ...login, secret: { username: "alex" } }))).toEqual({
-        status: 400,
-        message: "Add the password.",
-      });
+      expect(
+        await failure(
+          worker.vault.create({ ...login, id: randomUUID(), secret: { username: "alex" } }),
+        ),
+      ).toEqual({ status: 400, message: "Add the password." });
       await worker.vault.remove({ itemId: id });
       await worker.vault.remove({ itemId: id });
       expect(await db.select().from(vaultItems).where(eq(vaultItems.id, id))).toEqual([]);
@@ -54,8 +49,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
 
     it("adds a new item once under the client's id, however often it's sent", async () => {
       const id = randomUUID();
-      const { id: _, ...fields } = login;
-      const item = { ...fields, id };
+      const item = { ...login, id };
       expect(await worker.vault.create(item)).toEqual({ id, created: true });
       // The answer was lost and the phone sends it again: the item it made, not a second one.
       expect(await worker.vault.create(item)).toEqual({ id, created: false });
@@ -106,7 +100,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
 
     it("keeps both of two card edits made at once", async () => {
       const card = {
-        id: null,
+        id: randomUUID(),
         kind: "card" as const,
         name: "Visa",
         domain: "",
@@ -119,8 +113,8 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
           zip: "",
         },
       };
-      const { id } = await worker.vault.save(card);
-      const edit = (secret: Record<string, string>) => worker.vault.save({ ...card, id, secret });
+      const { id } = await worker.vault.create(card);
+      const edit = (secret: Record<string, string>) => worker.vault.patch({ itemId: id, secret });
       await racedWhileLocked(
         "select 1 from vault_items where id = $1 for update",
         () => [edit({ cvc: "999" }), edit({ zip: "10115" })],
@@ -131,10 +125,10 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     });
 
     it("patches only what's given, so an edit made elsewhere meanwhile stays", async () => {
-      const { id } = await worker.vault.save(login);
+      const { id } = await worker.vault.create({ ...login, id: randomUUID() });
       const teammate = (await h.newTeammate("Vault user", "helper")).id;
       // Renamed and limited on the web while the phone's edit was open.
-      await worker.vault.save({ ...login, id, name: "GitHub (web)", teammateIds: [teammate] });
+      await worker.vault.patch({ itemId: id, name: "GitHub (web)", teammateIds: [teammate] });
       await worker.vault.patch({ itemId: id, secret: { password: "new-pass" } });
       const read = async () =>
         (await db.select().from(vaultItems).where(eq(vaultItems.id, id)))[0]!;
@@ -177,8 +171,8 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     });
 
     it("keeps both of two patches made at once, and refuses a card's site", async () => {
-      const { id } = await worker.vault.save({
-        id: null,
+      const { id } = await worker.vault.create({
+        id: randomUUID(),
         kind: "card",
         name: "Visa",
         domain: "",

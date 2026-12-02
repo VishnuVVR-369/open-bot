@@ -11,7 +11,7 @@ describe.skipIf(!apiTestUrl)("the computer's API, end to end", () => {
     api = harness.api;
   });
 
-  it("says whether dismissing a teammate's request dismissed it, also behind an older worker", async () => {
+  it("says whether dismissing a teammate's request dismissed it", async () => {
     const takeoverId = randomUUID();
     const path = `/internal/takeover/${takeoverId}/dismiss`;
     answers.set(path, { status: 200, body: { ok: true, dismissed: false } });
@@ -20,12 +20,6 @@ describe.skipIf(!apiTestUrl)("the computer's API, end to end", () => {
       dismissed: false,
     });
     answers.set(path, { status: 200, body: { ok: true, dismissed: true } });
-    await expect(api.takeovers.dismiss({ takeoverId })).resolves.toEqual({
-      ok: true,
-      dismissed: true,
-    });
-    // A worker from before `dismissed` answers only `ok`: the request was dismissed.
-    answers.set(path, { status: 200, body: { ok: true } });
     await expect(api.takeovers.dismiss({ takeoverId })).resolves.toEqual({
       ok: true,
       dismissed: true,

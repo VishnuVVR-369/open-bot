@@ -1,7 +1,7 @@
 import type http from "node:http";
 import { BOTD_SOCKETS } from "@open-bot/api/botd";
 import { isOwnerLease, isScreenId, type ScreenViewMode } from "@open-bot/domain";
-import { LEGACY_DESKTOP_AGENT, readToken, verifyToken } from "@open-bot/domain/server";
+import { readToken, verifyToken } from "@open-bot/domain/server";
 import WebSocket, { WebSocketServer } from "ws";
 import type { Context } from "./context";
 import type { ModelProxy } from "./features/model-logs";
@@ -59,8 +59,7 @@ export function handleUpgrades(
     }
     if (url.pathname === "/egress/agent") {
       const claims = readToken(token, "egress", ctx.env.WORKER_SECRET);
-      // Tokens from a web server older than phone egress name no device: the desktop app.
-      const agent = egressAgentClaimSchema.safeParse(claims?.agent ?? LEGACY_DESKTOP_AGENT);
+      const agent = egressAgentClaimSchema.safeParse(claims?.agent);
       if (!claims || !agent.success) {
         socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n");
         return;

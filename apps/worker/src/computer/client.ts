@@ -35,17 +35,10 @@ export { BotdError };
  * botd numbers its lease changes (`LeaseVersion`). Its events and its answers come on different
  * connections, so an event can arrive after the answer to a later take-over: this copy keeps the
  * newest it has seen of each screen and drops an event older than that, so it never shows a screen
- * released that you hold again, and never tells listeners it was. A botd without numbers is
- * believed in the order its news arrives, as before.
+ * released that you hold again, and never tells listeners it was.
  */
 export class ComputerClient extends EventEmitter<{
-  lease: [
-    string,
-    LeaseHolder,
-    LeaseHolder,
-    LeaseChangeReason | undefined,
-    LeaseVersion | undefined,
-  ];
+  lease: [string, LeaseHolder, LeaseHolder, LeaseChangeReason | undefined, LeaseVersion];
   health: [ComputerHealth | null];
   connected: [];
 }> {
@@ -53,7 +46,7 @@ export class ComputerClient extends EventEmitter<{
   private lastHealth: ComputerHealth | null = null;
   /** Who holds each running screen, by screen (teammate) id. */
   private readonly leases = new Map<string, LeaseHolder>();
-  /** The newest lease change this copy includes, by screen, from a botd that numbers them. */
+  /** The newest lease change this copy includes, by screen. */
   private readonly leaseVersions = new Map<string, LeaseVersion>();
   private stopped = false;
   lifecycle?: ComputerLifecycle;
@@ -247,7 +240,7 @@ export class ComputerClient extends EventEmitter<{
 
   async takeByUser(
     screenId: string,
-  ): Promise<{ previous: LeaseHolder; holder: LeaseHolder; version?: LeaseVersion }> {
+  ): Promise<{ previous: LeaseHolder; holder: LeaseHolder; version: LeaseVersion }> {
     const result = await this.botd.leases.take({ screenId }, timeout(180_000));
     // Update right away, so your control connection is accepted without waiting for the event.
     this.setLease(screenId, result.holder, "preempted", result.version);
@@ -260,7 +253,6 @@ export class ComputerClient extends EventEmitter<{
    */
   private withNewerLeases(health: ComputerHealth): ComputerHealth {
     const version = health.leaseVersion;
-    if (!version) return health;
     return {
       ...health,
       screens: health.screens.map((screen) =>
@@ -279,17 +271,15 @@ export class ComputerClient extends EventEmitter<{
     screenId: string,
     holder: LeaseHolder,
     reason: LeaseChangeReason,
-    version?: LeaseVersion,
+    version: LeaseVersion,
     { stopped = false } = {},
   ) {
-    if (version) {
-      const known = this.leaseVersions.get(screenId);
-      const stale = stopped
-        ? known !== undefined && leaseVersionBefore(version, known)
-        : leaseVersionKnown(version, known);
-      if (stale) return;
-      this.leaseVersions.set(screenId, version);
-    }
+    const known = this.leaseVersions.get(screenId);
+    const stale = stopped
+      ? known !== undefined && leaseVersionBefore(version, known)
+      : leaseVersionKnown(version, known);
+    if (stale) return;
+    this.leaseVersions.set(screenId, version);
     const previous = this.lease(screenId);
     if (JSON.stringify(previous) === JSON.stringify(holder)) return;
     if (holder) this.leases.set(screenId, holder);
@@ -313,9 +303,7 @@ export class ComputerClient extends EventEmitter<{
   ): Promise<{ released: boolean }> {
     const result = await this.botd.leases.release({ screenId, reason, clearCode });
     // Update right away, as for a take, so the page doesn't show the screen yours until the event.
-    // A botd without versions is left to its event: its answer can't say what it is newer than.
-    if (result.version && result.holder !== undefined)
-      this.setLease(screenId, result.holder, result.holder ? "acquired" : reason, result.version);
+    this.setLease(screenId, result.holder, result.holder ? "acquired" : reason, result.version);
     return { released: result.released };
   }
 
@@ -343,9 +331,8 @@ export class ComputerClient extends EventEmitter<{
   /**
    * The computer's health. With the lifecycle on and outside a call that woke the computer, this is
    * the copy its events keep, so reading it never wakes the computer. `fresh` asks botd all the
-   * same while the computer is connected, which is awake: for deciding something about a screen
-   * that this copy may have learned in the wrong order from a botd that doesn't number its changes.
-   * A computer that isn't connected rejects it.
+   * same while the computer is connected, which is awake: for a decision that must rest on botd's
+   * own word, like ending a takeover. A computer that isn't connected rejects it.
    */
   fetchHealth({ fresh = false }: { fresh?: boolean } = {}): Promise<ComputerHealth> {
     if (this.lifecycle?.enabled && !this.lifecycle.inScope) {

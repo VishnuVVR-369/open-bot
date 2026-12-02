@@ -5,7 +5,6 @@ import {
   describeAccountWatch,
   formatWhen,
   intervalChoices,
-  isDailyCheckIn,
   isFinishedReminder,
   leadChoices,
   nextRunLabel,
@@ -120,8 +119,6 @@ describe("automations as the app shows them", () => {
     expect(dailyCheckInOn([{ ...checkIn, enabled: false }], "t1")).toBe(false);
     // A schedule the owner named "Daily check-in" isn't the check-in.
     expect(dailyCheckInOn([{ ...checkIn, checkIn: false }], "t1")).toBe(false);
-    // A server from before the mark sends none.
-    expect(isDailyCheckIn({})).toBe(false);
   });
 
   it("describes what a trigger watches in a few words", () => {

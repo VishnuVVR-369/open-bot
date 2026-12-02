@@ -55,11 +55,6 @@ export interface TaskPatch {
   status?: TaskStatus;
   ownerTeammateId?: string | null;
   dueOn?: string | null;
-  /**
-   * Deprecated: where a web app from before `move` dropped it. It goes before the first task past
-   * this position in its column.
-   */
-  position?: number;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -88,18 +83,6 @@ function checkDue(dueOn: string | null): string | null {
 /** When it was finished, for a task that changes column. */
 const completedAt = (from: TaskStatus, to: TaskStatus) =>
   from === to ? {} : { completedAt: to === "done" ? new Date() : null };
-
-/** The placement a web app from before `move` meant by a raw position. */
-function placementAt(
-  column: readonly { id: string; position: number }[],
-  id: string,
-  position: number,
-): TaskPlacement {
-  const next = column
-    .filter((task) => task.id !== id && task.position > position)
-    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))[0];
-  return next ? { kind: "before", taskId: next.id } : { kind: "end" };
-}
 
 /** The team's task board: you and the teammates add tasks, own them and move them along. */
 export class TaskService {
@@ -134,17 +117,13 @@ export class TaskService {
     tx: Tx,
     id: string,
     status: TaskStatus,
-    placement: TaskPlacement | ((column: { id: string; position: number }[]) => TaskPlacement),
+    placement: TaskPlacement,
   ): Promise<number> {
     const column = await tx
       .select({ id: tasks.id, position: tasks.position })
       .from(tasks)
       .where(eq(tasks.status, status));
-    const changes = placeTask(
-      column,
-      id,
-      typeof placement === "function" ? placement(column) : placement,
-    );
+    const changes = placeTask(column, id, placement);
     if (!changes)
       throw new TaskError("The task it was moved next to isn't in that column anymore.");
     const [own, ...others] = changes;
@@ -215,11 +194,7 @@ export class TaskService {
       const task = await this.lockTask(tx, id);
       const status = patch.status ?? task.status;
       const position =
-        patch.position !== undefined
-          ? await this.place(tx, id, status, (column) => placementAt(column, id, patch.position!))
-          : status !== task.status
-            ? await this.place(tx, id, status, { kind: "end" })
-            : undefined;
+        status !== task.status ? await this.place(tx, id, status, { kind: "end" }) : undefined;
       const reassigned =
         fields.ownerTeammateId !== undefined && fields.ownerTeammateId !== task.ownerTeammateId;
       const [row] = await tx

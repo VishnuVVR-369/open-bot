@@ -80,16 +80,6 @@ describe.skipIf(!apiTestUrl)("the task board's writes, through the web app", () 
     expect(sent()).toHaveLength(1);
   });
 
-  it("forwards the position a tab loaded before move still sends with update", async () => {
-    const id = await seed([["A", 1]]);
-    answers.set(`/internal/tasks/${id.A}`, ok);
-    // The old board's drag: `update` with where it was dropped.
-    await api.tasks.update({ taskId: id.A!, status: "doing", position: 0.5 });
-    expect(sent()).toEqual([
-      { path: `/internal/tasks/${id.A}`, body: { status: "doing", position: 0.5 } },
-    ]);
-  });
-
   it("forwards a start's id and the owner it was meant for", async () => {
     const id = await seed([["A", 1]]);
     answers.set(`/internal/tasks/${id.A}/start`, { status: 200, body: { chatId: null } });

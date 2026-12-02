@@ -18,7 +18,6 @@ const deps = () =>
     desktopUser: { uid: 1001, gid: 1001, home: "/tmp/sleep-test-desktop", name: "desktop" },
     browserSandbox: false,
     socksPort: 1080,
-    legacyProfile: "/tmp/unused",
     log: () => {},
   }) as unknown as ScreenDeps;
 afterEach(() => {

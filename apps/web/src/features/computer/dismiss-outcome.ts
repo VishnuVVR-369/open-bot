@@ -7,8 +7,7 @@ export type DismissNotice =
 
 export function dismissNotice(result: Result<TakeoverDismissed>): DismissNotice {
   if (!result.ok) return { kind: "error", message: result.error };
-  // A web server from before `dismissed` says nothing, which means dismissed.
-  if (result.data.dismissed !== false) return null;
+  if (result.data.dismissed) return null;
   return {
     kind: "taken",
     title: "Already taken over",

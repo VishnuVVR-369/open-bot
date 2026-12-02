@@ -51,7 +51,7 @@ export async function getLocked(tx: Tx, id: string, actor: MemoryActor): Promise
   return row;
 }
 
-/** Legacy tables are compatibility views maintained transactionally, never independent writers. */
+/** The projections are rebuilt in the change's own transaction, never written on their own. */
 export async function recordChange(
   tx: Tx,
   teammateId: string | null,

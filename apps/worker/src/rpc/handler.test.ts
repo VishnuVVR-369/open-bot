@@ -24,8 +24,7 @@ const OPERATION = {
 
 /**
  * The worker's HTTP transport with stand-in services: which procedures wake the computer, how
- * errors come back, and that callers written before the contract (raw JSON on the same paths)
- * still work, since the web app and the worker deploy separately.
+ * errors come back, and what plain JSON on its REST paths does.
  */
 describe("worker internal API transport", () => {
   /** What the computer was woken for, and the signal it was woken with. */
@@ -271,10 +270,10 @@ describe("worker internal API transport", () => {
     expect(log.error).not.toHaveBeenCalled();
   });
 
-  it("answers callers written before the contract the same way", async () => {
+  it("answers plain JSON on its REST paths", async () => {
     expect((await fetch(`${url}/internal/status`)).status).toBe(401);
     expect((await raw("/internal/nothing-here")).status).toBe(404);
-    // A POST without a body, but with a JSON content type, like the old web app sent.
+    // A POST without a body, but with a JSON content type.
     expect(await (await raw(`/internal/screens/${ID}/wake`, { method: "POST" })).json()).toEqual({
       ok: true,
     });
@@ -288,7 +287,7 @@ describe("worker internal API transport", () => {
     // GET input comes from the query string.
     const list = await raw(`/internal/files/list?path=${encodeURIComponent("/home/bot/shared")}`);
     expect(await list.json()).toEqual({ path: "/home/bot/shared", entries: [] });
-    // Errors carry `error`, the message the old web app shows.
+    // Errors carry `error`, the message to show.
     const conflict = await raw(`/internal/triggers/${ID}/enabled`, {
       method: "POST",
       body: JSON.stringify({ enabled: true }),
@@ -308,25 +307,6 @@ describe("worker internal API transport", () => {
     const unknown = await raw("/internal/email/inbound/other", { method: "POST", body: "{}" });
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toMatchObject({ error: "Not found." });
-  });
-
-  it("reads an old worker's errors, which have only a message", async () => {
-    const old = await import("node:http").then(({ createServer }) =>
-      createServer((_request, response) => {
-        response.writeHead(409, { "content-type": "application/json" });
-        response.end(JSON.stringify({ error: "That run is still going." }));
-      }),
-    );
-    await new Promise<void>((resolve) => old.listen(0, "127.0.0.1", resolve));
-    try {
-      const port = (old.address() as AddressInfo).port;
-      const error = await createWorkerClient({ url: `http://127.0.0.1:${port}`, secret: SECRET })
-        .runs.retry({ runId: ID })
-        .catch((failure: unknown) => failure as ORPCError<string, unknown>);
-      expect(error).toMatchObject({ status: 409, message: "That run is still going." });
-    } finally {
-      await new Promise<void>((resolve) => old.close(() => resolve()));
-    }
   });
 
   it("streams an upload's raw bytes outside the contract, keeping the computer awake", async () => {

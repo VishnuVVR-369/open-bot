@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
-import type { AddressInfo } from "node:net";
 import { createDb, runs, tasks, teammates } from "@open-bot/db";
 import type { TaskStatus } from "@open-bot/domain";
 import { asc, eq, inArray } from "drizzle-orm";
 import pg from "pg";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { rpcEnabled, rpcHarness, failure, SECRET } from "../../testing/rpc";
+import { rpcEnabled, rpcHarness, failure } from "../../testing/rpc";
 import { TaskService } from "./service";
 
 describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   const h = rpcHarness();
-  const { db, ctx, pool, worker, server, newTeammate, racedWhileLocked } = h;
+  const { db, ctx, pool, worker, newTeammate, racedWhileLocked } = h;
   const BOARD_LOCK = "select pg_advisory_xact_lock(hashtextextended('task_board', 0))";
 
   beforeEach(async () => {
@@ -30,6 +29,13 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
 
   /** The runs asking the task's owner to work on it. */
   const runsFor = (taskId: string) => db.select().from(runs).where(eq(runs.taskId, taskId));
+
+  /** A fresh ask of `expectedOwnerId` to start `taskId`. */
+  const ask = (taskId: string, expectedOwnerId: string) => ({
+    taskId,
+    startId: randomUUID(),
+    expectedOwnerId,
+  });
 
   /** Tasks with these titles in To do, at these positions (all 1 by default), by title. */
   async function seed(titles: string[], positions: number[] = titles.map(() => 1)) {
@@ -151,24 +157,12 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     expect(await column("doing")).toEqual(["B@1"]);
   });
 
-  it("tasks: places a drop from a web app older than move before the task past its position", async () => {
-    const id = await seed(["A", "B", "C"], [1, 2, 3]);
-    await worker.tasks.update({ taskId: id.C!, position: 1.5 });
-    expect(await column("todo")).toEqual(["A@1", "C@1.5", "B@2"]);
-    // Dropped just above two tied tasks: it goes before them both.
-    await seed(["D", "E"], [5, 5]);
-    await worker.tasks.update({ taskId: id.A!, position: 4.9 });
-    const titles = (await column("todo")).map((entry) => entry.split("@")[0]);
-    expect(titles.slice(0, 3)).toEqual(["C", "B", "A"]);
-    expect(titles.slice(3).sort()).toEqual(["D", "E"]);
-  });
-
   it("tasks: a move and a start at once take their own places at the end of Doing", async () => {
     const ivy = await newTeammate("Ivy", "Travel");
     const id = await seed(["Start me", "Move me", "Move me too"], [1, 2, 3]);
     await db.update(tasks).set({ ownerTeammateId: ivy.id }).where(eq(tasks.id, id["Start me"]!));
     await racedWhileLocked<unknown>(BOARD_LOCK, () => [
-      worker.tasks.start({ taskId: id["Start me"]! }),
+      worker.tasks.start(ask(id["Start me"]!, ivy.id)),
       worker.tasks.move({ taskId: id["Move me"]!, status: "doing", placement: { kind: "end" } }),
       worker.tasks.move({
         taskId: id["Move me too"]!,
@@ -185,7 +179,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     const ivy = await newTeammate("Ivy", "Travel");
     const kit = await newTeammate("Kit", "Research");
     const { id } = await worker.tasks.create({ title: "Book flights", ownerTeammateId: ivy.id });
-    const { chatId } = await worker.tasks.start({ taskId: id });
+    const { chatId } = await worker.tasks.start(ask(id, ivy.id));
     expect(chatId).toBe(ivy.chatId);
     const read = async () => (await db.select().from(tasks).where(eq(tasks.id, id)))[0]!;
     // Saving the same owner keeps the chat.
@@ -197,7 +191,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     await worker.tasks.update({ taskId: id, status: "done" });
     await worker.tasks.update({ taskId: id, status: "todo" });
     expect(await read()).toMatchObject({ ownerTeammateId: kit.id, chatId: null, status: "todo" });
-    await worker.tasks.start({ taskId: id });
+    await worker.tasks.start(ask(id, kit.id));
     expect((await read()).chatId).toBe(kit.chatId);
   });
 
@@ -218,34 +212,37 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       create trigger refuse_task_start before update on tasks
         for each row when (new.status = 'doing') execute function refuse_task_start();`);
     try {
-      expect((await failure(worker.tasks.start({ taskId: id }))).status).toBe(500);
+      expect((await failure(worker.tasks.start(ask(id, ivy.id)))).status).toBe(500);
     } finally {
       await pool.query(
         "drop trigger refuse_task_start on tasks; drop function refuse_task_start();",
       );
     }
     expect(await queued()).toEqual([]);
-    await worker.tasks.start({ taskId: id });
+    await worker.tasks.start(ask(id, ivy.id));
     expect(await queued()).toHaveLength(1);
   });
 
   it("tasks: a retried start answers the same and asks once; a new start id asks again", async () => {
     const ivy = await newTeammate("Ivy", "Travel");
     const { id } = await worker.tasks.create({ title: "Book a hotel", ownerTeammateId: ivy.id });
-    const ask = { taskId: id, startId: randomUUID(), expectedOwnerId: ivy.id };
+    const again = ask(id, ivy.id);
     // The same ask twice at once (a retry sent while the first was still on its way).
     expect(
-      await racedWhileLocked(BOARD_LOCK, () => [worker.tasks.start(ask), worker.tasks.start(ask)]),
+      await racedWhileLocked(BOARD_LOCK, () => [
+        worker.tasks.start(again),
+        worker.tasks.start(again),
+      ]),
     ).toEqual([{ chatId: ivy.chatId }, { chatId: ivy.chatId }]);
     // The answer was lost, so the same ask comes again later.
-    expect(await worker.tasks.start(ask)).toEqual({ chatId: ivy.chatId });
-    expect(await runsFor(id)).toMatchObject([{ id: ask.startId, teammateId: ivy.id }]);
+    expect(await worker.tasks.start(again)).toEqual({ chatId: ivy.chatId });
+    expect(await runsFor(id)).toMatchObject([{ id: again.startId, teammateId: ivy.id }]);
     // Done since, it still answers the ask that went through.
     await worker.tasks.update({ taskId: id, status: "done" });
-    expect(await worker.tasks.start(ask)).toEqual({ chatId: ivy.chatId });
+    expect(await worker.tasks.start(again)).toEqual({ chatId: ivy.chatId });
     await worker.tasks.update({ taskId: id, status: "doing" });
     // "Ask again" is a new ask.
-    await worker.tasks.start({ ...ask, startId: randomUUID() });
+    await worker.tasks.start({ ...again, startId: randomUUID() });
     expect(await runsFor(id)).toHaveLength(2);
   });
 
@@ -257,10 +254,9 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     const startId = randomUUID();
     await worker.tasks.start({ taskId: first.id, startId, expectedOwnerId: ivy.id });
     const reused = "That start id was already used for something else.";
-    expect(await failure(worker.tasks.start({ taskId: second.id, startId }))).toEqual({
-      status: 409,
-      message: reused,
-    });
+    expect(
+      await failure(worker.tasks.start({ taskId: second.id, startId, expectedOwnerId: ivy.id })),
+    ).toEqual({ status: 409, message: reused });
     await worker.tasks.update({ taskId: first.id, ownerTeammateId: kit.id });
     expect(
       await failure(worker.tasks.start({ taskId: first.id, startId, expectedOwnerId: kit.id })),
@@ -287,7 +283,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       message: "That task is Bea's now, so nobody was asked. Check it, then ask again.",
     });
     await worker.tasks.update({ taskId: id, ownerTeammateId: null });
-    expect(await failure(worker.tasks.start({ taskId: id, expectedOwnerId: ada.id }))).toEqual({
+    expect(await failure(worker.tasks.start(ask(id, ada.id)))).toEqual({
       status: 409,
       message: "That task isn't given to a teammate anymore, so nobody was asked.",
     });
@@ -361,23 +357,6 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       expect.objectContaining({ chatId: ivy.chatId }),
     );
     expect(await runsFor(id)).toMatchObject([{ status: "queued" }]);
-  });
-
-  it("tasks: ignores fields it doesn't know, as a worker from before start ids does", async () => {
-    // A web app newer than the worker sends fields the worker doesn't have yet: they're dropped,
-    // and the start goes through as before.
-    const ivy = await newTeammate("Ivy", "Travel");
-    const { id } = await worker.tasks.create({ title: "Order a cake", ownerTeammateId: ivy.id });
-    const response = await fetch(
-      `http://127.0.0.1:${(server.address() as AddressInfo).port}/internal/tasks/${id}/start`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-worker-secret": SECRET },
-        body: JSON.stringify({ fromTheFuture: true }),
-      },
-    );
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ chatId: ivy.chatId });
   });
 
   it("answers a failed query with the database's error, never its SQL or parameters", async () => {

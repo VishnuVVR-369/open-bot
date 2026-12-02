@@ -38,6 +38,7 @@ async function fixture(codexUrl: string) {
       bootedAt: "test",
       agent: "running",
       screens: [],
+      leaseVersion: { boot: "boot-1", seq: 0 },
       egress: {
         mode: "require",
         agentOnline: false,

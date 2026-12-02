@@ -1,5 +1,5 @@
 import { isWorkerSignal, NOTIFY_CHANNELS, WORKER_SIGNALS } from "@open-bot/domain";
-import { BOTD_SOCKETS, type LifecycleCapabilities } from "@open-bot/api/botd";
+import { BOTD_SOCKETS } from "@open-bot/api/botd";
 import { createDb, createPool, errorFields, ownerSettings } from "@open-bot/db";
 import { ComputerLifecycle } from "./computer/lifecycle";
 import { CodexManager } from "./codex/client";
@@ -266,16 +266,9 @@ const lifecycle = new ComputerLifecycle(
         const call = { signal, context: { timeoutMs: WAKE_CALL_MS } };
         try {
           await computer.botd.healthz(undefined, call);
-          let capabilities: LifecycleCapabilities;
-          try {
-            capabilities = await computer.botd.lifecycle.capabilities(undefined, call);
-          } catch (error) {
-            if (!(error instanceof BotdError && error.status === 404)) throw error;
-            log.warn("Computer has no lifecycle capability; retaining eager connections");
-            return false;
-          }
-          if (capabilities.version !== 1 || !capabilities.enabled) {
-            log.warn("Computer lifecycle is disabled or incompatible; retaining eager connections");
+          const capabilities = await computer.botd.lifecycle.capabilities(undefined, call);
+          if (!capabilities.enabled) {
+            log.warn("Computer lifecycle is disabled; retaining eager connections");
             return false;
           }
           await computer.botd.lifecycle.lease({ owner, demand: 1 }, call);

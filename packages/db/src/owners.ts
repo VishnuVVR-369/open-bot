@@ -37,7 +37,7 @@ const MEMORY = "packages/memory/src/";
 /** Better Auth writes its own tables, through the Drizzle adapter configured here. */
 const BETTER_AUTH: TableOwner = { owner: `${WEB}lib/server/auth.ts` };
 
-/** The memory package keeps its compatibility tables current in the same transaction. */
+/** The memory package keeps its projections current in the same transaction. */
 const MEMORY_KEEPS = (columns: readonly string[], why: string) => [{ by: MEMORY, columns, why }];
 
 export const TABLE_OWNERS = {
@@ -82,8 +82,6 @@ export const TABLE_OWNERS = {
   teammate_threads: { owner: `${WORKER}runs/` },
   chat_lane_threads: { owner: `${WORKER}runs/` },
   message_dispatches: { owner: `${WORKER}runs/` },
-  // Written only by migrations and the triggers they create: never by code.
-  legacy_deleted_run_usage: { owner: "packages/db/drizzle/" },
   artifacts: { owner: `${WORKER}features/screens/tools.ts` },
   swarms: { owner: `${WORKER}features/teamwork/service.ts` },
   swarm_tasks: { owner: `${WORKER}features/teamwork/service.ts` },

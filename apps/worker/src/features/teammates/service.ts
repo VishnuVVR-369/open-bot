@@ -1,7 +1,6 @@
 import {
   areas,
   teammates,
-  configurationRevision,
   LOCKS,
   lockUntilCommit,
   notify,
@@ -77,23 +76,6 @@ export class TeammateService {
   /** A teammate's revision: its profile, so other changes to it don't refuse an edit. */
   static revision(teammate: Teammate): string {
     return teammateRevision(teammate);
-  }
-
-  /**
-   * Whether an edit made from `revision` is still current. A revision of the whole row, as the
-   * worker handed out before revisions covered only the profile, still counts while it matches,
-   * so a web app or a teammate's thread from before then isn't refused at every save.
-   *
-   * TODO(2026-12-15): drop the whole-row check. By then "teammates on the phone" (#209) has been
-   * deployed for over a week, so no web app hands out whole-row revisions and open web forms and
-   * teammates' threads have read the teammate again. If #209 deploys later, move the date to a
-   * week after its deploy.
-   */
-  static isCurrent(teammate: Teammate, revision: string): boolean {
-    return (
-      TeammateService.revision(teammate) === revision ||
-      configurationRevision(teammate) === revision
-    );
   }
 
   templates() {
@@ -315,7 +297,7 @@ export class TeammateService {
         .where(and(eq(teammates.id, id), isNull(teammates.archivedAt)))
         .for("update");
       if (!current) throw new TeammateError(404, "That teammate no longer exists.");
-      if (expectedRevision && !TeammateService.isCurrent(current, expectedRevision))
+      if (expectedRevision && TeammateService.revision(current) !== expectedRevision)
         throw new TeammateError(
           409,
           "This teammate was changed since it was loaded. Reload it and try again.",
@@ -438,12 +420,12 @@ export class TeammateService {
    * after a lost answer is safe: it answers with the copy the first ask made, as that ask chose
    * it (its name, and whether memory comes along), and finishes what that ask may not have (its
    * memory, its workspace). An id that's another teammate's, or a copy of someone else's, is
-   * refused. Without one (an app from before it), every ask makes a new copy.
+   * refused.
    */
-  async duplicate(id: string, name: string, copyMemory: boolean, copyId?: string) {
+  async duplicate(id: string, name: string, copyMemory: boolean, copyId: string) {
     if (copyId === id) throw new TeammateError(409, COPY_ID_TAKEN);
     // An ask sent again may find its original archived since: the copy it made still answers.
-    const source = await (copyId ? this.findTeammate(id) : this.requireTeammate(id));
+    const source = await this.findTeammate(id);
     const { lessons: learned, ...parts } = await teammateParts(this.ctx.db, id);
     const { role, instructions, color, emoji, autonomy, areaId } = source;
     const created = await this.addTeammate(
@@ -627,11 +609,11 @@ export class TeammateService {
   /**
    * Takes a teammate's suggested instructions; they apply from its next message. A suggestion
    * still waiting is taken only as you reviewed it: with the teammate's instructions still
-   * `expectedInstructions` (when given) and the teammate not archived, checked with its row
+   * `expectedInstructions` and the teammate not archived, checked with its row
    * locked, so an edit or archive meanwhile waits or refuses this. Taking one already taken
    * succeeds again and changes nothing.
    */
-  async acceptProposal(proposalId: string, expectedInstructions?: string): Promise<void> {
+  async acceptProposal(proposalId: string, expectedInstructions: string): Promise<void> {
     const updated = await this.ctx.db.transaction(async (tx) => {
       await checkReviewed(tx, proposalId, expectedInstructions);
       const proposal = await decideProposal(tx, proposalId, "accepted");

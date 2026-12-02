@@ -176,7 +176,7 @@ describe("computer lifecycle admission", () => {
     lifecycle.stop();
   });
 
-  it("mixed versions stay awake and a disabled lifecycle preserves eager behavior", async () => {
+  it("a computer with its lifecycle off stays awake and a disabled lifecycle preserves eager behavior", async () => {
     const { lifecycle, hooks } = setup({ wake: async () => false });
     await lifecycle.run("file", async () => {});
     await lifecycle.idle();

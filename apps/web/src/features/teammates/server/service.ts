@@ -52,8 +52,7 @@ export async function createTeammate({
     ...profile,
     template_id: templateId ?? undefined,
     starter_ids: starterIds,
-    // Only when there is one: a worker from before areas refuses fields it doesn't know.
-    ...(areaId ? { area_id: areaId } : {}),
+    area_id: areaId,
   });
 }
 

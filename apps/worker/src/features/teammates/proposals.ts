@@ -5,9 +5,6 @@ import { and, eq, gt } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import { TeammateError } from "./errors";
 
-/** The teammate a suggestion is for, under the column's legacy name. */
-export const suggestedFor = instructionProposals.teammateId;
-
 /**
  * Decide a suggestion that's still waiting. Null when it was already decided the same way; one
  * decided the other way is a conflict.
@@ -17,12 +14,15 @@ export async function decideProposal(tx: Tx, proposalId: string, status: "accept
     .update(instructionProposals)
     .set({ status, decidedAt: new Date() })
     .where(and(eq(instructionProposals.id, proposalId), eq(instructionProposals.status, "pending")))
-    .returning({ teammateId: suggestedFor, proposed: instructionProposals.proposed });
+    .returning({
+      teammateId: instructionProposals.teammateId,
+      proposed: instructionProposals.proposed,
+    });
   if (proposal) return proposal;
   const [decided] = await tx
     .select({
       status: instructionProposals.status,
-      teammateId: suggestedFor,
+      teammateId: instructionProposals.teammateId,
       createdAt: instructionProposals.createdAt,
     })
     .from(instructionProposals)
@@ -37,7 +37,7 @@ export async function decideProposal(tx: Tx, proposalId: string, status: "accept
           .from(instructionProposals)
           .where(
             and(
-              eq(suggestedFor, decided.teammateId),
+              eq(instructionProposals.teammateId, decided.teammateId),
               gt(instructionProposals.createdAt, decided.createdAt),
             ),
           )
@@ -51,17 +51,17 @@ export async function decideProposal(tx: Tx, proposalId: string, status: "accept
 
 /**
  * Refuses taking a suggestion still waiting unless it's as you reviewed it: the teammate isn't
- * archived and its instructions are still `expectedInstructions` (when a client sent them). The
+ * archived and its instructions are still `expectedInstructions`. The
  * teammate's row stays locked until the transaction ends, so an edit or archive can't slip in
  * before the suggestion is applied. A suggestion already decided is left to `decideProposal`.
  */
 export async function checkReviewed(
   tx: Tx,
   proposalId: string,
-  expectedInstructions: string | undefined,
+  expectedInstructions: string,
 ): Promise<void> {
   const [proposal] = await tx
-    .select({ teammateId: suggestedFor })
+    .select({ teammateId: instructionProposals.teammateId })
     .from(instructionProposals)
     .where(eq(instructionProposals.id, proposalId));
   if (!proposal) return;
@@ -82,7 +82,7 @@ export async function checkReviewed(
   if (waiting?.status !== "pending") return;
   if (!teammate || teammate.archivedAt)
     throw new TeammateError(409, "That teammate was archived, so its instructions can't change.");
-  if (expectedInstructions !== undefined && teammate.instructions !== expectedInstructions)
+  if (teammate.instructions !== expectedInstructions)
     throw new TeammateError(
       409,
       "The instructions changed since you looked. Review the suggestion again before accepting it.",
@@ -103,7 +103,12 @@ export async function addProposal(ctx: Context, input: InstructionProposalInput)
     await tx
       .update(instructionProposals)
       .set({ status: "dismissed", decidedAt: new Date() })
-      .where(and(eq(suggestedFor, input.teammateId), eq(instructionProposals.status, "pending")));
+      .where(
+        and(
+          eq(instructionProposals.teammateId, input.teammateId),
+          eq(instructionProposals.status, "pending"),
+        ),
+      );
     await tx.insert(instructionProposals).values({
       teammateId: input.teammateId,
       current: input.current,

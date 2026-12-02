@@ -351,6 +351,13 @@
       "when": 1796196925331,
       "tag": "0049_teammate_areas",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796221811524,
+      "tag": "0050_drop_legacy_schema",
+      "breakpoints": true
     }
   ]
 }

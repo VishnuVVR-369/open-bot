@@ -34,7 +34,8 @@ One folder per feature under `packages/domain/src`, each with an `index.ts` barr
   The database types the column with `$type<TaskStatus>()` (and builds a `check()` from the list, like the memory tables), the API composes `taskStatusSchema`, and the apps import `TaskStatus`; nobody spells the values out again.
   A subset is derived (`Exclude`, `Extract`, or a list that `satisfies` the full type), never retyped.
 - The egress enums are also the egress tunnel's wire values: `@open-bot/egress` writes them into its test vectors, and the phone's Kotlin `VectorsTest` checks them.
-- Keep zod schemas for stored or exported data optional or defaulted, so old exports and old rows still parse (`packages/domain/src/teammates/bundle.ts`).
+- Zod schemas for stored or exported data describe only the current shape.
+  A change to one ships with a migration that rewrites the stored data; an exported teammate file from an older version is not supported (`packages/domain/src/teammates/bundle.ts`).
 
 ## Why account definitions live here
 
@@ -53,7 +54,7 @@ Paths are relative to the repo root; symbols are in parentheses.
 The field crosses every layer, from the database to web and mobile.
 
 1. `packages/db/src/schema/teammates.ts` (`teammates`, with a default), then the migration recipe in `packages/db/AGENTS.md`.
-2. `packages/domain/src/teammates/management.ts` (`teammateProfileSchema`, `teammateCreation()`), `packages/domain/src/teammates/bundle.ts` (optional or defaulted so old exports import).
+2. `packages/domain/src/teammates/management.ts` (`teammateProfileSchema`, `teammateCreation()`), `packages/domain/src/teammates/bundle.ts`.
 3. `packages/api/src/views.ts` (`teammateSummarySchema`) if lists or mobile need it; `apps/web/src/features/teammates/server/queries.ts` (`listTeammates`).
 4. Worker: `apps/worker/src/features/teammates/service.ts` (`list`, `get`, `exportBundle`, `addTeammate`, which duplicate and import share), `apps/worker/src/features/teammates/tools.ts` (`profileFields`), `apps/worker/src/features/teammates/changes.ts` (`PROFILE_LABELS`).
 5. Web: `apps/web/src/features/teammates/components/teammate-form.tsx` (`TeammateFormValues`), `apps/web/src/app/(app)/teammates/new/page.tsx`, `apps/web/src/features/teammates/components/teammate-view.tsx`.

@@ -56,13 +56,12 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
 
     it("keeps one main chat per teammate, and hands it on when it's archived", async () => {
       const ada = await newTeammate("Ada", "researcher");
-      const chatTeammate = chats.teammateId;
       const main = async () =>
         (
           await db
             .select({ id: chats.id })
             .from(chats)
-            .where(and(eq(chatTeammate, ada.id), eq(chats.main, true)))
+            .where(and(eq(chats.teammateId, ada.id), eq(chats.main, true)))
         ).map((row) => row.id);
       // The chat a teammate starts with is its main chat; another one isn't.
       expect(await main()).toEqual([ada.chatId]);
@@ -82,15 +81,14 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         message: "That chat is archived.",
       });
 
-      // A worker from before main chats leaves none marked: Ada still links to her direct chat.
-      await db.update(chats).set({ main: false }).where(eq(chats.id, ada.chatId));
+      // Ada links to her main chat.
       const path = `/chats/${ada.chatId}`;
       expect((await teammates.get(ada.id)).chatPath).toBe(path);
       expect((await teammates.list()).find((row) => row.id === ada.id)?.chatPath).toBe(path);
-      await db.update(chats).set({ main: true }).where(eq(chats.id, ada.chatId));
 
-      // A main chat archived by a worker from before main chats is replaced when it's needed.
-      await db.update(chats).set({ archivedAt: new Date() }).where(eq(chats.id, ada.chatId));
+      // With no direct chat left open, work that arrives makes a new main chat.
+      await worker.chats.archive({ chatId: ada.chatId });
+      expect(await main()).toEqual([]);
       const made = await mainChat(ctx, ada.id);
       expect([ada.chatId, second]).not.toContain(made);
       expect(await main()).toEqual([made]);

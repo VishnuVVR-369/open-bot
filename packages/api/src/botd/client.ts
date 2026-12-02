@@ -84,12 +84,12 @@ export function createBotdClient(options: BotdClientOptions): BotdClient {
         }
       },
     ],
-    // `{ error, code }`, or `{ error }` from a botd deployed before the contract.
+    // botd's errors are `{ error, code }`.
     customErrorResponseBodyDecoder: (body, response) => {
       if (typeof body !== "object" || body === null || !("error" in body)) return null;
       const { error, code } = body as { error: unknown; code?: unknown };
-      if (typeof error !== "string") return null;
-      return new ORPCError(typeof code === "string" ? code : "BOTD_ERROR", {
+      if (typeof error !== "string" || typeof code !== "string") return null;
+      return new ORPCError(code, {
         status: response.status,
         message: error,
       });

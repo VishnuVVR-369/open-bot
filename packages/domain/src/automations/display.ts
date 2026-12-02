@@ -225,14 +225,13 @@ export function comingUp<T extends { enabled: boolean; nextRunAt: string | null 
  * Whether a schedule is a teammate's daily check-in, which `schedules.setCheckIn` turns on and off.
  * It's marked when it's made, so renaming or retiming it keeps it the check-in.
  */
-export function isDailyCheckIn(schedule: { checkIn?: boolean }): boolean {
-  // Optional: a server from before the mark doesn't send it.
-  return schedule.checkIn === true;
+export function isDailyCheckIn(schedule: { checkIn: boolean }): boolean {
+  return schedule.checkIn;
 }
 
 /** Whether the teammate's daily check-in is on. */
 export function dailyCheckInOn(
-  schedules: readonly { teammateId: string; checkIn?: boolean; enabled: boolean }[],
+  schedules: readonly { teammateId: string; checkIn: boolean; enabled: boolean }[],
   teammateId: string,
 ): boolean {
   return schedules.some(

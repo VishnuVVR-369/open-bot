@@ -25,13 +25,6 @@ export interface TokenClaims {
   agent?: EgressAgentClaim;
 }
 
-/** The identity of an egress token without an `agent` claim, as older web servers issued them. */
-export const LEGACY_DESKTOP_AGENT: EgressAgentClaim = {
-  kind: "desktop",
-  id: "desktop",
-  name: "Desktop app",
-};
-
 function sign(body: string, secret: string): string {
   return createHmac("sha256", secret).update(body).digest("base64url");
 }

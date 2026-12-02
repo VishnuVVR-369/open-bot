@@ -1,12 +1,6 @@
 import { base, id, ok } from "../base";
 import { z } from "zod";
-import {
-  legacyTaskPositionSchema,
-  taskChangesSchema,
-  taskInputSchema,
-  taskMoveSchema,
-  taskStartSchema,
-} from "../../tasks";
+import { taskChangesSchema, taskInputSchema, taskMoveSchema, taskStartSchema } from "../../tasks";
 
 export const tasksContract = {
   create: base
@@ -15,16 +9,7 @@ export const tasksContract = {
     .output(z.object({ id: z.string() })),
   update: base
     .route({ method: "POST", path: "/internal/tasks/{taskId}" })
-    .input(
-      taskChangesSchema.extend({
-        taskId: id,
-        /**
-         * Deprecated: where web apps from before `move` dropped a task. It goes before the first
-         * task past this position in its column, placed by the worker as `move` does.
-         */
-        position: legacyTaskPositionSchema,
-      }),
-    )
+    .input(taskChangesSchema.extend({ taskId: id }))
     .output(ok),
   move: base
     .route({ method: "POST", path: "/internal/tasks/{taskId}/move" })

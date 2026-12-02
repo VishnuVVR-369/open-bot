@@ -1,4 +1,4 @@
-import { configurationRevision, teammates as teammateRows } from "@open-bot/db";
+import { teammates as teammateRows } from "@open-bot/db";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { rpcEnabled, rpcHarness, failure, ID } from "../../testing/rpc";
@@ -48,7 +48,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       .update(teammateRows)
       .set({ lessonsChangedAt: new Date() })
       .where(eq(teammateRows.id, teammateId));
-    const updated = await worker.teammates.update({
+    await worker.teammates.update({
       teammateId,
       changes: { role: "staff engineer" },
       expected_revision: revision,
@@ -60,25 +60,6 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
           teammateId,
           changes: { instructions: "Stale" },
           expected_revision: revision,
-        }),
-      ),
-    ).toMatchObject({ status: 409 });
-    // A revision of the whole row, as an older worker handed out, counts while it's current.
-    const [row] = await db.select().from(teammateRows).where(eq(teammateRows.id, teammateId));
-    const legacy = configurationRevision(row);
-    expect(legacy).not.toBe(updated.revision);
-    const again = await worker.teammates.update({
-      teammateId,
-      changes: { role: "principal engineer" },
-      expected_revision: legacy,
-    });
-    expect(again.revision).not.toBe(updated.revision);
-    expect(
-      await failure(
-        worker.teammates.update({
-          teammateId,
-          changes: { role: "manager" },
-          expected_revision: legacy,
         }),
       ),
     ).toMatchObject({ status: 409 });

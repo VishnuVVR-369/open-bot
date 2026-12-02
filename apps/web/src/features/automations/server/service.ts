@@ -58,16 +58,11 @@ export async function setCheckIn(
   }
 }
 
-/**
- * Run a schedule now. A worker from before `started` answers only `ok`, and it ignores `runId`, so
- * it started a run whatever was asked (see `POST /internal/schedules/:id/run` in
- * `reference/http-api` in the site docs).
- */
+/** Run a schedule now (see `POST /internal/schedules/:id/run` in `reference/http-api` in the site docs). */
 export async function runScheduleNow(
   input: ApiInputs["schedules"]["runNow"],
 ): Promise<ApiOutputs["schedules"]["runNow"]> {
-  const answer: { started?: boolean } = await worker.schedules.runNow(input);
-  return { ok: true, started: answer.started ?? true };
+  return worker.schedules.runNow(input);
 }
 
 /** Call a webhook with a sample request, as a service would. */

@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { dismissNotice } from "./dismiss-outcome";
 
 describe("dismissNotice", () => {
-  it("says nothing when the request was dismissed, also from a web server that doesn't say", () => {
+  it("says nothing when the request was dismissed", () => {
     expect(dismissNotice({ ok: true, data: { ok: true, dismissed: true } })).toBeNull();
-    expect(dismissNotice({ ok: true, data: { ok: true } })).toBeNull();
   });
 
   it("says it was already taken over when you took over for it first", () => {

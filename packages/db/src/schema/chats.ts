@@ -11,7 +11,6 @@ import {
   check,
   boolean,
   index,
-  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -39,9 +38,8 @@ export const chats = pgTable(
     teammateId: uuid("teammate_id").references(() => teammates.id, { onDelete: "cascade" }),
     /**
      * The teammate's main chat: the direct chat where work that isn't started from a chat arrives,
-     * such as tasks and questions from teammates. At most one per teammate. Archiving it hands the
-     * role to another direct chat; `mainChat()` in the worker also repairs a main chat archived by
-     * an older worker.
+     * such as tasks and questions from teammates. At most one per teammate, and never an archived
+     * chat: archiving it hands the role to another direct chat.
      */
     main: boolean("main").notNull().default(false),
     createdAt: createdAt(),
@@ -87,12 +85,6 @@ export const teammateThreads = pgTable(
     codexThreadId: text("codex_thread_id").notNull(),
     memoryGeneration: text("memory_generation").notNull().default(""),
     /**
-     * 0 once a worker that records tools_revision saved the thread. Workers from before it write
-     * their TOOLS_VERSION here and leave tools_revision alone, so a nonzero value means the
-     * revision can't be trusted. Drop it once no such worker runs.
-     */
-    toolsVersion: integer("tools_version").notNull().default(0),
-    /**
      * A hash of the tools and developer instructions the thread started with. Codex keeps both for
      * a thread's life, so a change starts a new thread.
      */
@@ -113,7 +105,7 @@ export const teammateThreads = pgTable(
   (table) => [primaryKey({ columns: [table.chatId, table.teammateId] })],
 );
 
-/** Independent automation threads; the existing conversation table stays intact for rolling deploys. */
+/** Independent automation threads: one Codex thread per teammate per chat per automation lane. */
 export const chatLaneThreads = pgTable(
   "chat_lane_threads",
   {
@@ -126,12 +118,6 @@ export const chatLaneThreads = pgTable(
     lane: text("lane").$type<Exclude<RunLane, "chat">>().notNull(),
     codexThreadId: text("codex_thread_id").notNull(),
     memoryGeneration: text("memory_generation").notNull().default(""),
-    /**
-     * 0 once a worker that records tools_revision saved the thread. Workers from before it write
-     * their TOOLS_VERSION here and leave tools_revision alone, so a nonzero value means the
-     * revision can't be trusted. Drop it once no such worker runs.
-     */
-    toolsVersion: integer("tools_version").notNull().default(0),
     /**
      * A hash of the tools and developer instructions the thread started with. Codex keeps both for
      * a thread's life, so a change starts a new thread.

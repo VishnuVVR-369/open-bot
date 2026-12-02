@@ -32,9 +32,6 @@ type NewChat = Pick<typeof chats.$inferInsert, "kind" | "title" | "titled" | "ma
   teammateId?: string;
 };
 
-/** The teammate a chat is with. The column's name predates the glossary. */
-const chatTeammate = chats.teammateId;
-
 /** Save a chat. Tell the app (`chats`) once the caller's transaction commits. */
 export async function addChat(db: Queryable, { teammateId, ...chat }: NewChat): Promise<string> {
   const [row] = await db
@@ -49,7 +46,7 @@ async function openMain(db: Queryable, teammateId: string): Promise<string | nul
   const [row] = await db
     .select({ id: chats.id })
     .from(chats)
-    .where(and(eq(chatTeammate, teammateId), eq(chats.main, true), isNull(chats.archivedAt)));
+    .where(and(eq(chats.teammateId, teammateId), eq(chats.main, true), isNull(chats.archivedAt)));
   return row?.id ?? null;
 }
 
@@ -66,15 +63,12 @@ async function ensureMain(
   await lockUntilCommit(tx, LOCKS.mainChat(teammateId));
   const current = await openMain(tx, teammateId);
   if (current) return { id: current, changed: false };
-  // A main chat archived by a worker from before main chats keeps the role until it's handed on.
-  await tx
-    .update(chats)
-    .set({ main: false })
-    .where(and(eq(chatTeammate, teammateId), eq(chats.main, true)));
   const [next] = await tx
     .select({ id: chats.id })
     .from(chats)
-    .where(and(eq(chatTeammate, teammateId), eq(chats.kind, "direct"), isNull(chats.archivedAt)))
+    .where(
+      and(eq(chats.teammateId, teammateId), eq(chats.kind, "direct"), isNull(chats.archivedAt)),
+    )
     .orderBy(desc(chats.lastActivityAt), desc(chats.createdAt))
     .limit(1);
   if (next) {
@@ -110,26 +104,21 @@ export async function mainChat(ctx: Context, teammateId: string): Promise<string
   return result!.id;
 }
 
-/**
- * Each teammate's main chat, to show and link to, by teammate. A teammate whose main chat isn't
- * marked, because a worker from before main chats added or archived it, shows its most recently
- * active open direct chat: the one mainChat() hands the role to when work arrives.
- */
+/** Each teammate's open main chat, to show and link to, by teammate. */
 export async function shownMainChats(
   db: Queryable,
   teammateIds?: string[],
 ): Promise<Map<string, string>> {
   const rows = await db
-    .selectDistinctOn([chatTeammate], { teammateId: chatTeammate, id: chats.id })
+    .select({ teammateId: chats.teammateId, id: chats.id })
     .from(chats)
     .where(
       and(
-        eq(chats.kind, "direct"),
+        eq(chats.main, true),
         isNull(chats.archivedAt),
-        teammateIds ? inArray(chatTeammate, teammateIds) : undefined,
+        teammateIds ? inArray(chats.teammateId, teammateIds) : undefined,
       ),
-    )
-    .orderBy(chatTeammate, desc(chats.main), desc(chats.lastActivityAt), desc(chats.createdAt));
+    );
   return new Map(rows.map((row) => [row.teammateId!, row.id]));
 }
 
@@ -138,7 +127,9 @@ export async function renameDirectChats(tx: Tx, teammateId: string, name: string
   await tx
     .update(chats)
     .set({ title: name })
-    .where(and(eq(chatTeammate, teammateId), eq(chats.kind, "direct"), eq(chats.titled, false)));
+    .where(
+      and(eq(chats.teammateId, teammateId), eq(chats.kind, "direct"), eq(chats.titled, false)),
+    );
 }
 
 /** Archive every chat of an archived teammate. */
@@ -146,7 +137,7 @@ export async function archiveChatsOf(tx: Tx, teammateId: string, at: Date) {
   await tx
     .update(chats)
     .set({ archivedAt: at, main: false })
-    .where(and(eq(chatTeammate, teammateId), isNull(chats.archivedAt)));
+    .where(and(eq(chats.teammateId, teammateId), isNull(chats.archivedAt)));
 }
 
 /** Something happened in the chat, so it moves up the list. */
@@ -242,11 +233,6 @@ export class ChatService {
       await lockUntilCommit(tx, LOCKS.mainChat(teammateId));
       // The first open direct chat is the main one.
       const main = !(await openMain(tx, teammateId));
-      if (main)
-        await tx
-          .update(chats)
-          .set({ main: false })
-          .where(and(eq(chatTeammate, teammateId), eq(chats.main, true)));
       return addChat(tx, { kind: "direct", title: teammate.name, teammateId, main });
     });
     await publishApp(this.ctx, { type: "chats" });
@@ -292,7 +278,7 @@ export class ChatService {
   private async lockedChat(tx: Tx, chatId: string) {
     const read = () =>
       tx
-        .select({ teammateId: chatTeammate, kind: chats.kind, archivedAt: chats.archivedAt })
+        .select({ teammateId: chats.teammateId, kind: chats.kind, archivedAt: chats.archivedAt })
         .from(chats)
         .where(eq(chats.id, chatId))
         .then((rows) => rows[0]);
@@ -328,7 +314,7 @@ export class ChatService {
       await tx
         .update(chats)
         .set({ main: false })
-        .where(and(eq(chatTeammate, chat.teammateId), eq(chats.main, true)));
+        .where(and(eq(chats.teammateId, chat.teammateId), eq(chats.main, true)));
       await tx.update(chats).set({ main: true }).where(eq(chats.id, chatId));
     });
     await publishApp(this.ctx, { type: "chats" });

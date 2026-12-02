@@ -23,7 +23,7 @@ Shared types and pure logic go in `packages/domain`, and schema changes go in `p
 - `apps/worker/build.mjs` keeps only Node built-ins and the worker's own declared dependencies external, and bundles everything else.
 - A new import in a workspace package may need a dependency declared here or it is bundled, so run the built artifact.
 - Procedures that touch the computer must be marked `wakesComputer` (built with `computer` from `packages/api/src/worker/base.ts`) in their `packages/api/src/worker/contracts/<feature>.ts`, or they will not wake it.
-- Internal API paths and input fields stay until no deployed web app calls them: the web app and the worker deploy separately.
+- The web app and the worker deploy from one commit: change an internal API path or input field on both sides in the same change, and keep nothing for an older web app.
 - The lifecycle does no idle polling of the computer, and reading status must not wake it.
 - A timer, listener or connection started in `apps/worker/src/index.ts` registers its stop with the `Runtime` (`apps/worker/src/core/runtime.ts`), which stops everything in reverse at shutdown.
 - A request the worker refuses throws a `WorkerError` subclass (`apps/worker/src/core/errors.ts`); `apps/worker/src/core/errors.test.ts` fails on a new error class that doesn't extend it, and `apps/worker/src/rpc/errors.test.ts` checks features' errors map to their status.

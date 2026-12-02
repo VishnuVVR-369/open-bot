@@ -26,11 +26,9 @@ import { CODE_HANDED_BACK_NOTE } from "./screen-operations";
 import { TakeoverService } from "./takeovers";
 
 // `TakeoverService` and `ScreenOperationService` with the real `ComputerClient` against a stand-in
-// computer that keeps its leases like botd does, on either side of the run lease's rename: `old`
-// serves the routes that take a screen for you at their old paths and names a run's teammate with
-// the old keys, `current` serves the contract's routes and names. While the worker and the computer
-// run different versions, taking over, typing a code and handing back must fail before a screen
-// changes hands, so that once both match, every run you interrupted is continued exactly once.
+// computer that keeps its leases like botd does, and can refuse a call before acting on it (404,
+// as for a screen it doesn't have). A refused takeover or hand-back must leave the screen with
+// whoever held it, so that every run you interrupted is continued exactly once.
 
 const since = "2026-11-14T00:00:00.000Z";
 const OWNER = { kind: "user", since, lastInputAt: since } as const;
@@ -39,7 +37,15 @@ const HEALTH: ComputerHealth = {
   bootedAt: since,
   agent: "running",
   screens: [],
-  egress: { mode: "off", agentOnline: false, tunnelConnected: false },
+  leaseVersion: { boot: "boot-1", seq: 0 },
+  egress: {
+    mode: "off",
+    agentOnline: false,
+    tunnelConnected: false,
+    configured: false,
+    held: 0,
+    refusedRecently: 0,
+  },
 };
 const NOTE = "Only nonstop flights, window seat";
 /**
@@ -62,8 +68,12 @@ function pathOf(procedure: { "~orpc": { route: { path?: string } } }): string {
 }
 
 async function computerStandIn(screenId: string) {
+  let boot = "boot-1";
+  let seq = 0;
+  const version = () => ({ boot, seq });
   const state = {
-    version: "old" as "old" | "current",
+    /** The computer refuses every call before acting on it. */
+    refuses: false,
     holder: null as Holder,
     /** POST calls a handler acted on, in order. */
     handled: [] as string[],
@@ -73,21 +83,21 @@ async function computerStandIn(screenId: string) {
   const lease = (holder: Holder) => {
     if (holder === null) return null;
     if (holder.kind === "owner") return OWNER;
-    const { runId, teammateId, teammateName } = holder.run;
-    const named =
-      state.version === "old"
-        ? { botId: teammateId, botName: teammateName } // vocabulary: allow (the old keys)
-        : { teammateId, teammateName };
-    return { kind: "run", runId, ...named, since, lastActionAt: since };
+    return { kind: "run", ...holder.run, since, lastActionAt: since };
+  };
+  /** One lease change, numbered like botd's. */
+  const hold = (holder: Holder) => {
+    state.holder = holder;
+    seq++;
   };
   const take = () => {
     const previous = state.holder;
-    state.holder = { kind: "owner" };
-    return { previous: lease(previous), holder: lease(state.holder) };
+    hold({ kind: "owner" });
+    return { previous: lease(previous), holder: lease(state.holder), version: version() };
   };
   const release = () => {
-    if (state.holder?.kind === "owner") state.holder = null;
-    return { released: true };
+    if (state.holder?.kind === "owner") hold(null);
+    return { released: true, holder: lease(state.holder), version: version() };
   };
   const touch = () => ({ holder: lease(state.holder) });
   const codeContext = () => {
@@ -98,28 +108,20 @@ async function computerStandIn(screenId: string) {
   const typeCode = () => {
     if (state.holder?.kind === "owner") return { status: "failed", reason: "In use by you." };
     const previous = state.holder;
-    state.holder = { kind: "owner" };
+    hold({ kind: "owner" });
     return { status: "safe", reason: null, previous: lease(previous) };
   };
-  const routes = {
-    old: {
-      "/lease/user/take": take,
-      "/lease/user/release": release,
-      "/lease/user/touch": touch,
-      "/computer/code-context": codeContext,
-      "/computer/type": typeCode,
-    },
-    current: {
-      [pathOf(botdContract.leases.take)]: take,
-      [pathOf(botdContract.leases.release)]: release,
-      [pathOf(botdContract.leases.touch)]: touch,
-      [pathOf(botdContract.computer.codeContext)]: codeContext,
-      [pathOf(botdContract.computer.type)]: typeCode,
-    },
+  const routes: Record<string, () => unknown> = {
+    [pathOf(botdContract.leases.take)]: take,
+    [pathOf(botdContract.leases.release)]: release,
+    [pathOf(botdContract.leases.touch)]: touch,
+    [pathOf(botdContract.computer.codeContext)]: codeContext,
+    [pathOf(botdContract.computer.type)]: typeCode,
   };
   const health = () => ({
     ...HEALTH,
     screens: [{ id: screenId, state: "running", browser: "running", lease: lease(state.holder) }],
+    leaseVersion: version(),
   });
   const server = http.createServer(async (request, response) => {
     for await (const _chunk of request);
@@ -127,8 +129,8 @@ async function computerStandIn(screenId: string) {
     const handler =
       request.method === "GET" && path === "/health"
         ? health
-        : request.method === "POST"
-          ? (routes[state.version] as Record<string, () => unknown>)[path]
+        : request.method === "POST" && !state.refuses
+          ? routes[path]
           : undefined;
     if (request.method === "POST" && handler) state.handled.push(path);
     response.writeHead(handler ? 200 : 404, { "content-type": "application/json" });
@@ -140,7 +142,14 @@ async function computerStandIn(screenId: string) {
     sockets.handleUpgrade(request, socket, head, (ws) => {
       connected.push(ws);
       // Current state first, like botd.
-      ws.send(JSON.stringify({ type: "lease", screenId, holder: lease(state.holder) }));
+      ws.send(
+        JSON.stringify({
+          type: "lease",
+          screenId,
+          holder: lease(state.holder),
+          version: version(),
+        }),
+      );
       ws.send(JSON.stringify({ type: "health", health: health() }));
     }),
   );
@@ -156,17 +165,24 @@ async function computerStandIn(screenId: string) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     state,
-    /** The computer restarted on its new version: every lease is gone and the screen stopped. */
+    /** The lease changes on the computer without an event, as when one is still on its way. */
+    hold,
+    /** The computer restarted: every lease is gone and the screen stopped. */
     restart() {
-      state.version = "current";
+      state.refuses = false;
       state.holder = null;
-      for (const ws of connected) ws.send(JSON.stringify({ type: "health", health: HEALTH }));
+      boot = "boot-2";
+      seq = 0;
+      const restarted = { ...HEALTH, leaseVersion: version() };
+      for (const ws of connected) ws.send(JSON.stringify({ type: "health", health: restarted }));
     },
     /** botd took your lease back on its own: you went idle, or your control connection was gone. */
     expire(reason: LeaseReleaseReason) {
-      state.holder = null;
+      hold(null);
       for (const ws of connected)
-        ws.send(JSON.stringify({ type: "lease", screenId, holder: null, reason }));
+        ws.send(
+          JSON.stringify({ type: "lease", screenId, holder: null, reason, version: version() }),
+        );
     },
   };
 }
@@ -177,7 +193,7 @@ function logger(): Logger {
 }
 
 const url = testDatabaseServer();
-describe.skipIf(!url)("takeovers across a worker and a computer on different versions", () => {
+describe.skipIf(!url)("takeovers on a computer that can refuse", () => {
   const database = testDatabase(url);
   const { pool, db } = database;
   beforeAll(async () => {
@@ -217,20 +233,16 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
       kind: "run",
       run: { runId: run.id, teammateId: screenId, teammateName: "Rex" },
     };
-    /** One worker process: its own connection to the computer, and the shared database. */
-    const worker = () => {
-      const computer = new ComputerClient(botd.url, "secret", logger());
-      cleanup.push(() => computer.stop());
-      const ctx = {
-        db,
-        pool,
-        computer,
-        events: new EventEmitter(),
-        log: logger(),
-      } as unknown as Context;
-      return { computer, ctx, service: new TakeoverService(ctx, new SessionRegistry()) };
-    };
-    const { computer, ctx, service } = worker();
+    const computer = new ComputerClient(botd.url, "secret", logger());
+    cleanup.push(() => computer.stop());
+    const ctx = {
+      db,
+      pool,
+      computer,
+      events: new EventEmitter(),
+      log: logger(),
+    } as unknown as Context;
+    const service = new TakeoverService(ctx, new SessionRegistry());
     const takeovers = () =>
       db.select().from(screenTakeovers).where(eq(screenTakeovers.screenId, screenId));
     const continuationsOf = (runId: string) =>
@@ -244,7 +256,6 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
       run,
       addRun,
       botd,
-      worker,
       computer,
       ctx,
       service,
@@ -267,7 +278,7 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
 
   /**
    * Another run of the teammate asked you for a one-time code, and the screen was free when the
-   * worker looked; then `run`, started by a worker of the other version, took it before typing.
+   * worker looked; then `run` took it before typing.
    */
   async function setUpCodeEntry() {
     const setup = await setUp();
@@ -285,12 +296,11 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
       })
       .returning();
     botd.state.holder = null;
-    botd.state.onCodeContext = () => {
-      botd.state.holder = {
+    botd.state.onCodeContext = () =>
+      botd.hold({
         kind: "run",
         run: { runId: run.id, teammateId: screenId, teammateName: "Rex" },
-      };
-    };
+      });
     const operations = new ScreenOperationService(ctx, service);
     const input = {
       takeoverId: request!.id,
@@ -302,8 +312,9 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
     return { ...setup, requester, operations, input };
   }
 
-  it("refuses a takeover on a computer of the other version before the screen changes hands", async () => {
+  it("fails a takeover the computer refuses before the screen changes hands", async () => {
     const { screenId, run, botd, service, takeovers } = await setUp();
+    botd.state.refuses = true;
     await expect(service.take(screenId)).rejects.toMatchObject({ status: 404 });
     expect(botd.state.handled).toEqual([]);
     expect(botd.state.holder).toMatchObject({ kind: "run", run: { runId: run.id } });
@@ -312,9 +323,10 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
 
   it("continues the interrupted run once: take refused, then take, retry and hand back", async () => {
     const { screenId, run, botd, service, takeovers, continuations } = await setUp();
+    botd.state.refuses = true;
     await expect(service.take(screenId)).rejects.toThrow();
-    // The other side catches up, with the run still holding the screen.
-    botd.state.version = "current";
+    // The computer answers again, with the run still holding the screen.
+    botd.state.refuses = false;
     await service.take(screenId);
     // You press "Take over" again, like after an error: you are the holder botd reports now.
     await service.take(screenId);
@@ -330,22 +342,9 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
     expect(continued[0]!.prompt).toContain('Their note: "Logged in for you"');
   });
 
-  it("refuses a code on a computer of the other version before anything is typed", async () => {
-    const { run, botd, operations, input, takeovers } = await setUpCodeEntry();
-    expect(await operations.type(input)).toMatchObject({
-      status: "failed",
-      reason: expect.stringContaining("nothing was typed"),
-    });
-    expect(botd.state.handled).toEqual(["/computer/code-context"]);
-    // The run that took the screen keeps it, and the request waits for you as before.
-    expect(botd.state.holder).toMatchObject({ kind: "run", run: { runId: run.id } });
-    expect(await takeovers()).toMatchObject([{ status: "requested", interruptedRunId: null }]);
-  });
-
   it("continues the run a code entry preempted, and the run that asked for the code", async () => {
-    const { run, requester, botd, operations, input, takeovers, continuationsOf } =
+    const { run, requester, operations, input, takeovers, continuationsOf } =
       await setUpCodeEntry();
-    botd.state.version = "current";
     expect(await operations.type(input)).toMatchObject({ status: "handed_back" });
     expect(await takeovers()).toMatchObject([
       { status: "ended", interruptedRunId: run.id, requestedByRunId: requester.id },
@@ -366,8 +365,9 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
     "delivers your refused hand-back's note once when $ending ends the takeover",
     async (ending) => {
       const { screenId, run, botd, computer, service, takeovers, continuations } = await setUp();
-      // You took over while both ran the old version; then the worker was deployed.
+      // You took over; then the computer began to refuse.
       botd.state.holder = { kind: "owner" };
+      botd.state.refuses = true;
       const [takeover] = await db
         .insert(screenTakeovers)
         .values({ screenId, status: "active", startedAt: new Date(), interruptedRunId: run.id })
@@ -394,7 +394,7 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
   type Order = { created: "takeover" | "request"; read: "takeover" | "request" };
 
   /**
-   * You hold the screen for `run`; a hand-back the old computer refused saved `NOTE` on your
+   * You hold the screen for `run`; a hand-back the computer refused saved `NOTE` on your
    * takeover (as the tests above show), and a request from another run then joined it with no note
    * of its own. `created` is the row with the older creation time, and `read` the one a query
    * without an order returns first: Postgres returns rows where it stored them, which a fresh
@@ -470,10 +470,9 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
   );
 
   it("keeps your saved note when reconcile hands back a code typed for a request that joined later", async () => {
-    const { screenId, run, requester, botd, service, requestId, continuationsOf } =
+    const { screenId, run, requester, service, requestId, continuationsOf } =
       await setUpJoinedRequest({ created: "takeover", read: "request" });
     // The code was typed and the screen checked safe, then the worker stopped before handing back.
-    botd.state.version = "current";
     await db
       .insert(screenOperations)
       .values({ id: randomUUID(), takeoverId: requestId, screenId, status: "safe" });
@@ -487,39 +486,6 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
     }
   });
 
-  it.each(endings)(
-    "delivers once the note the new worker saved before the old computer refused its hand-back, when the old worker sees $ending",
-    async (ending) => {
-      const { screenId, run, botd, worker, takeovers, continuations } = await setUp();
-      // You took over while everything ran the old version. Then the new worker started next to
-      // the old one, and only the old one is connected to the computer, so it sees your lease end.
-      // It runs this takeover code: #171 brings the same code to the old worker before this ships.
-      botd.state.holder = { kind: "owner" };
-      const [takeover] = await db
-        .insert(screenTakeovers)
-        .values({ screenId, status: "active", startedAt: new Date(), interruptedRunId: run.id })
-        .returning();
-      const older = worker();
-      older.computer.start();
-      await vi.waitFor(() => expect(older.computer.lease(screenId)).toEqual(OWNER), SETTLED);
-      const newer = worker();
-      await expect(newer.service.handBack(screenId, NOTE)).rejects.toMatchObject({ status: 404 });
-      expect(botd.state.handled).toEqual([]);
-      expect(await takeovers()).toMatchObject([{ status: "active", note: NOTE }]);
-      if (ending.auto) botd.expire(ending.auto);
-      else botd.restart();
-      await delivered(takeover!.id);
-      expect(await takeovers()).toMatchObject([{ status: "ended", note: NOTE }]);
-      // Reconciling afterwards, in either worker, delivers nothing again.
-      await older.service.reconcile();
-      await newer.service.reconcile();
-      const continued = await continuations();
-      expect(continued).toHaveLength(1);
-      expect(continued[0]!.prompt).toContain(NOTE);
-      if (ending.auto) expect(continued[0]!.prompt).toContain(ending.says);
-    },
-  );
-
   it("keeps the note a refused hand-back saved after a reconcile read the takeovers", async () => {
     const { screenId, run, botd, computer, ctx, service, takeovers, continuations } = await setUp();
     // Another teammate's takeover on a screen nobody holds any more. Reconcile visits screens in
@@ -531,8 +497,9 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
     await db
       .insert(screenTakeovers)
       .values({ screenId: otherId, status: "active", startedAt: new Date() });
-    // You took over while both ran the old version; then the worker was deployed.
+    // You took over; then the computer began to refuse.
     botd.state.holder = { kind: "owner" };
+    botd.state.refuses = true;
     const [takeover] = await db
       .insert(screenTakeovers)
       .values({ screenId, status: "active", startedAt: new Date(), interruptedRunId: run.id })
@@ -553,13 +520,13 @@ describe.skipIf(!url)("takeovers across a worker and a computer on different ver
     });
     const reconciling = service.reconcile();
     await atHealth;
-    // You hand back through the screen lock, like the worker's route; the old computer refuses.
+    // You hand back through the screen lock, like the worker's route; the computer refuses.
     await expect(
       withScreenLock(ctx, screenId, () => service.handBack(screenId, NOTE)),
     ).rejects.toMatchObject({ status: 404 });
     expect(await takeovers()).toMatchObject([{ status: "active", note: NOTE }]);
     // Then your lease ends on the computer, and reconcile sees that before its event arrives.
-    botd.state.holder = null;
+    botd.hold(null);
     resume();
     await reconciling;
 

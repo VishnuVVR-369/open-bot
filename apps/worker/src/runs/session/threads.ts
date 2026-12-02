@@ -11,12 +11,6 @@ import { errorMessage } from "../../logger";
 import { approvalPolicy } from "../approval-policy";
 import { toolsRevision } from "../tools-revision";
 
-/**
- * `tools_version` of a thread this worker saved. A worker from before `tools_revision` writes its
- * TOOLS_VERSION there and leaves the revision as it was, so only this value vouches for it.
- */
-const REVISED_THREAD = 0;
-
 /** What choosing a thread reads from the session. */
 export interface ThreadSession {
   readonly ctx: Context;
@@ -67,7 +61,6 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
   const save = async (threadId: string, fresh: boolean) => {
     const values = {
       codexThreadId: threadId,
-      toolsVersion: REVISED_THREAD,
       toolsRevision: revision,
       memoryGeneration: session.memoryGeneration,
       authMode: mode,
@@ -91,7 +84,6 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
           set: updated,
         });
     } else {
-      // Keep the existing conversation key so an old worker can run during deployment.
       await ctx.db
         .insert(teammateThreads)
         .values({
@@ -127,7 +119,6 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
 
   if (
     existing &&
-    existing.toolsVersion === REVISED_THREAD &&
     existing.toolsRevision === revision &&
     existing.memoryGeneration === session.memoryGeneration
   ) {

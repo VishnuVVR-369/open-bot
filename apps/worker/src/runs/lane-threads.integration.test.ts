@@ -8,7 +8,6 @@ import {
   runs,
 } from "@open-bot/db";
 import { testDatabase, testDatabaseServer } from "@open-bot/db/testing";
-import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Context } from "../context";
 import { ensureThread, type ThreadSession } from "./session/threads";
@@ -16,7 +15,7 @@ import { ensureThread, type ThreadSession } from "./session/threads";
 const url = testDatabaseServer();
 describe.skipIf(!url)("lane threads with Postgres", () => {
   const database = testDatabase(url);
-  const { db, pool } = database;
+  const { db } = database;
   beforeAll(() => database.create());
   afterAll(() => database.drop());
 
@@ -106,17 +105,5 @@ describe.skipIf(!url)("lane threads with Postgres", () => {
     const fresh = await ensureThread({ ...schedule, memoryGeneration: "2:0:0" }, client);
     expect(fresh).not.toBe(forked);
     expect(request).toHaveBeenLastCalledWith("thread/start", expect.anything());
-
-    // The old worker's exact conflict key remains valid after the additive migration.
-    await pool.query(
-      "insert into teammate_threads (chat_id, teammate_id, codex_thread_id) values ($1, $2, $3) on conflict (chat_id, teammate_id) do update set codex_thread_id = excluded.codex_thread_id",
-      [chat!.id, teammate!.id, "older-worker"],
-    );
-    const [legacy] = await db
-      .select()
-      .from(conversationThreads)
-      .where(eq(conversationThreads.chatId, chat!.id));
-    expect(legacy!.codexThreadId).toBe("older-worker");
-    expect(await db.select().from(chatLaneThreads)).toHaveLength(2);
   });
 });

@@ -20,8 +20,7 @@ const AUTO_NOTES: Record<Exclude<TakeoverEndReason, "handed_back">, string> = {
 
 /**
  * What the teammate hears about how its screen came back. A note you saved with a hand-back botd
- * refused (a computer on another version answers 404) stays yours when control then comes back on
- * its own, so it is delivered with the reason.
+ * refused stays yours when control then comes back on its own, so it is delivered with the reason.
  */
 export function returnNote(note: string | null, reason: TakeoverEndReason): string | null {
   if (reason === "handed_back") return note;

@@ -23,7 +23,7 @@ import { and, desc, eq, gte, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import type { RunSession } from "../../runs/session";
 import type { ApprovalService } from "../approvals";
-import type { VaultItemCreate, VaultItemInput, VaultItemPatch } from "@open-bot/api";
+import type { VaultItemCreate, VaultItemPatch, VaultSecretInput } from "@open-bot/api";
 import { WorkerError } from "../../core/errors";
 
 type Item = typeof vaultItems.$inferSelect;
@@ -124,6 +124,7 @@ export class VaultService {
    * one is that first try, even after it was renamed or moved to another site elsewhere meanwhile;
    * only an item of another kind under it is refused (409). Two tries at once wait on each other's
    * insert. There's one owner per deployment, so an item has no owner of its own to compare.
+   * Secrets are encrypted here and never sent back.
    */
   async createItem(input: VaultItemCreate): Promise<{ id: string; created: boolean }> {
     const values = this.itemValues(input.kind, input.name, input.domain, input.secret, {});
@@ -145,31 +146,6 @@ export class VaultService {
     if (existing.kind !== input.kind)
       throw new VaultItemError(409, "That vault id was already used for something else.");
     return { id: input.id, created: false };
-  }
-
-  /** Save a login or card you entered. Secrets are encrypted here and never sent back. */
-  async saveItem(input: VaultItemInput): Promise<{ id: string }> {
-    const saved = await this.ctx.db.transaction(async (tx) => {
-      if (!input.id) {
-        const values = this.itemValues(input.kind, input.name, input.domain, input.secret, {});
-        const [row] = await tx
-          .insert(vaultItems)
-          .values({ ...values, teammateIds: input.teammateIds })
-          .returning({ id: vaultItems.id });
-        return row!;
-      }
-      const existing = await lockedItem(tx, input.id);
-      if (existing.kind !== input.kind)
-        throw new VaultItemError(400, "An item can't change its kind.");
-      return this.rewrite(tx, existing, {
-        name: input.name,
-        domain: input.domain,
-        teammateIds: input.teammateIds,
-        secret: input.secret,
-      });
-    });
-    await publishApp(this.ctx, { type: "vault" });
-    return saved;
   }
 
   /**
@@ -200,7 +176,7 @@ export class VaultService {
       name: string;
       domain: string;
       teammateIds: string[] | null;
-      secret: VaultItemInput["secret"];
+      secret: VaultSecretInput;
     },
   ): Promise<{ id: string }> {
     const saved: Record<string, string> = JSON.parse(
@@ -223,7 +199,7 @@ export class VaultService {
     kind: VaultKind,
     name: string,
     domainInput: string,
-    given: VaultItemInput["secret"],
+    given: VaultSecretInput,
     saved: Record<string, string>,
   ) {
     const fields = { ...saved };

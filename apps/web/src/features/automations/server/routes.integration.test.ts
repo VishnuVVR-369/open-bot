@@ -38,7 +38,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     }
   });
 
-  it("says whether Run now started the run, and that an older worker did", async () => {
+  it("says whether Run now started the run", async () => {
     const path = `/internal/schedules/${ids.schedule}/run`;
     const runId = randomUUID();
     try {
@@ -47,8 +47,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
         ok: true,
         started: false,
       });
-      // A worker from before `started` ignores the run id and always starts one.
-      answers.set(path, { status: 200, body: { ok: true } });
+      answers.set(path, { status: 200, body: { ok: true, started: true } });
       expect(await api.schedules.runNow({ scheduleId: ids.schedule, runId })).toEqual({
         ok: true,
         started: true,

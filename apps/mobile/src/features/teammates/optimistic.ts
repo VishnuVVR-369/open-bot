@@ -50,7 +50,7 @@ export async function setAreaOptimistically<E>(
   const before = client
     .getQueryData<readonly TeammateSummary[]>(key)
     ?.find((entry) => entry.id === teammateId)?.areaId;
-  const put = (value: string | null | undefined) =>
+  const put = (value: string | null) =>
     client.setQueryData<readonly TeammateSummary[]>(key, (team) =>
       team?.map((teammate) =>
         teammate.id === teammateId ? { ...teammate, areaId: value } : teammate,
@@ -58,6 +58,6 @@ export async function setAreaOptimistically<E>(
     );
   put(areaId);
   const { error } = await write();
-  if (error) put(before);
+  if (error && before !== undefined) put(before);
   return error;
 }

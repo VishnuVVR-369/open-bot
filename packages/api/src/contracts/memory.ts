@@ -26,8 +26,8 @@ export const memoryContract = {
    * `saveOutcome` says which happened. `id` is a fresh id for this save, kept for retries: the
    * memory is saved under it, so sending again after an answer that never came answers with that
    * memory as it is now (`created`) instead of adding another, or with `STATE_CONFLICT` if it was
-   * forgotten since. An id already naming a different memory fails with `CONFLICT`. It's optional
-   * for clients from before it.
+   * forgotten since. An id already naming a different memory fails with `CONFLICT`. Without one,
+   * each save is its own.
    */
   create: base
     .input(memoryInputSchema.extend({ id: id.optional() }))

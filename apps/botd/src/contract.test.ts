@@ -27,7 +27,15 @@ const HEALTH: ComputerHealth = {
   bootedAt: "2026-11-08T00:00:00.000Z",
   agent: "running",
   screens: [],
-  egress: { mode: "off", agentOnline: false, tunnelConnected: false, configured: true },
+  leaseVersion: { boot: "boot-1", seq: 0 },
+  egress: {
+    mode: "off",
+    agentOnline: false,
+    tunnelConnected: false,
+    configured: true,
+    held: 0,
+    refusedRecently: 0,
+  },
 };
 
 const CHECKED: PageCheckResult = {
@@ -125,7 +133,6 @@ describe("botd contract", () => {
     expect(await botd.healthz()).toEqual({ ok: true });
     expect(await botd.health()).toEqual(HEALTH);
     expect(await botd.lifecycle.capabilities()).toEqual({
-      version: 1,
       enabled: true,
       phase: "idle",
     });
@@ -139,7 +146,7 @@ describe("botd contract", () => {
 
   it("says the lifecycle is off without one, and refuses lifecycle calls with 409", async () => {
     const { botd } = await start();
-    expect(await botd.lifecycle.capabilities()).toEqual({ version: 1, enabled: false });
+    expect(await botd.lifecycle.capabilities()).toEqual({ enabled: false });
     const error = await rejection(botd.lifecycle.ensure({ owner: "worker" }));
     expect(error.status).toBe(409);
     expect(error.detail).toBe("Lifecycle disabled");
@@ -262,121 +269,6 @@ describe("botd contract", () => {
     expect(error.detail).toBe("Unknown screen");
   });
 
-  it("refuses a run named the way an older worker names it, before any screen starts", async () => {
-    // Workers before the rename named the teammate with the old keys. A worker and a computer on
-    // different versions must fail the call, never act on another screen or hold a lease without
-    // a teammate.
-    const { url, screens } = await start();
-    const old = { runId: randomUUID(), botId: randomUUID(), botName: "Ada" }; // vocabulary: allow
-    const calls = [
-      ["/computer/action", { run: old, action: { action: "screenshot" } }],
-      ["/computer/read", { run: old }],
-      ["/computer/fill", { run: old, secret: "hunter2", site: null }],
-      // A swarm helper names its own screen, so the missing teammate isn't needed to find one.
-      [
-        "/computer/action",
-        { run: { ...old, screenId: randomUUID() }, action: { action: "wait", seconds: 1 } },
-      ],
-    ] as const;
-    for (const [path, body] of calls) {
-      const response = await fetch(`${url}${path}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      expect(response.status, path).toBe(400);
-      expect(await response.json(), path).toMatchObject({ code: "BAD_REQUEST" });
-    }
-    expect(screens.ensure).not.toHaveBeenCalled();
-  });
-
-  it("refuses the old routes that take a screen for you with 404 and leaves it with its run", async () => {
-    // A worker from before the run lease's rename calls these paths. If botd gave it the screen,
-    // the worker couldn't read the run it took it from, and that run would never hear it back.
-    const { botd, url, running, screens } = await start();
-    const screenId = randomUUID();
-    await botd.screens.start({ screenId });
-    const run = { runId: randomUUID(), teammateId: screenId, teammateName: "Ada" };
-    const lease = running.get(screenId)!.lease;
-    expect(await lease.acquireForRun(run)).toBe("ok");
-    const held = lease.holder;
-    const preempted = vi.fn();
-    lease.on("preempted", preempted);
-    const code = {
-      screenId,
-      takeoverId: randomUUID(),
-      operationId: randomUUID(),
-      expectedSite: "github.com",
-      pressEnter: true,
-      text: "582913",
-    };
-    const calls = [
-      ["/lease/user/take", { screenId }],
-      ["/lease/user/touch", { screenId }],
-      ["/lease/user/release", { screenId }],
-      ["/computer/type", code],
-    ] as const;
-    for (const [path, body] of calls) {
-      const response = await fetch(`${url}${path}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      expect(response.status, path).toBe(404);
-      expect(await response.json(), path).toEqual({ error: "not found", code: "NOT_FOUND" });
-    }
-    expect(lease.holder).toEqual(held);
-    expect(preempted).not.toHaveBeenCalled();
-    expect(screens.typeCode).not.toHaveBeenCalled();
-    // The routes a matching worker calls still reach the screen.
-    expect(await botd.computer.type(code)).toEqual({ status: "safe", reason: null });
-    expect(screens.typeCode).toHaveBeenCalledTimes(1);
-    expect((await botd.leases.take({ screenId })).previous).toMatchObject({
-      kind: "run",
-      runId: run.runId,
-      teammateId: screenId,
-    });
-    expect(preempted).toHaveBeenCalledTimes(1);
-  });
-
-  it("answers an older worker's code entry with 404 after its site check, and leaves a free screen free", async () => {
-    // The older worker's sequence for "Type the code": read the screen, check the code's site,
-    // then type. Only the last step moved, so it is the one refused, before anything is typed or
-    // the screen changes hands. That worker must treat the 404 as nothing having happened; its
-    // side is tested on main in `apps/worker/src/features/screens/computer-refusal.integration.test.ts`
-    // (the precursor to this change).
-    const { botd, url, running, screens } = await start();
-    const screenId = randomUUID();
-    await botd.screens.start({ screenId });
-    const lease = running.get(screenId)!.lease;
-    const changed = vi.fn();
-    lease.on("change", changed);
-    const post = (path: string, body: unknown) =>
-      fetch(`${url}${path}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    const health = await fetch(`${url}/health`, { headers: { authorization: `Bearer ${TOKEN}` } });
-    expect(health.status).toBe(200);
-    const context = await post("/computer/code-context", { screenId });
-    expect(context.status).toBe(200);
-    expect(await context.json()).toEqual({ site: "github.com" });
-    const typed = await post("/computer/type", {
-      screenId,
-      takeoverId: randomUUID(),
-      operationId: randomUUID(),
-      expectedSite: "github.com",
-      pressEnter: true,
-      text: "582913",
-    });
-    expect(typed.status).toBe(404);
-    expect(await typed.json()).toEqual({ error: "not found", code: "NOT_FOUND" });
-    expect(screens.typeCode).not.toHaveBeenCalled();
-    expect(lease.holder).toBeNull();
-    expect(changed).not.toHaveBeenCalled();
-  });
-
   it("answers what became of a lost code entry while the computer is stopping and refuses to type", async () => {
     let stopped = () => {};
     const lifecycle = new ComputeLifecycle(true, {
@@ -452,7 +344,7 @@ describe("botd contract", () => {
     expect(await missing.json()).toEqual({ error: "not found", code: "NOT_FOUND" });
   });
 
-  it("keeps the request bodies workers deployed before the contract send", async () => {
+  it("takes plain JSON bodies on its REST paths", async () => {
     const { url } = await start();
     const post = (path: string, body: unknown) =>
       fetch(`${url}${path}`, {
@@ -464,7 +356,7 @@ describe("botd contract", () => {
     expect(await (await post("/lease/owner/take", { screenId })).json()).toMatchObject({
       previous: null,
     });
-    // `reason` and `clearCode` were optional, and still are.
+    // `reason` and `clearCode` are optional.
     expect(await (await post("/lease/owner/release", { screenId })).json()).toMatchObject({
       released: true,
     });

@@ -212,7 +212,7 @@ export function createRouter(deps: RouterDeps) {
     health: os.health.handler(() => deps.health()),
     lifecycle: {
       capabilities: os.lifecycle.capabilities.handler(
-        () => deps.lifecycle?.status ?? { version: 1, enabled: false },
+        () => deps.lifecycle?.status ?? { enabled: false },
       ),
       lease: os.lifecycle.lease.handler(({ input }) => {
         const current = lifecycle();

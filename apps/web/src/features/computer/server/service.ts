@@ -74,11 +74,9 @@ export async function reportScreenActivity({ screenId }: ApiInputs["screens"]["a
   await worker.screens.touch({ screenId });
   return { ok: true as const };
 }
-/** `dismissed` is false when you took over for the request first. A worker from before says nothing. */
-export async function dismissTakeoverRequest({ takeoverId }: ApiInputs["takeovers"]["dismiss"]) {
-  const { dismissed = true } = await worker.takeovers.dismiss({ takeoverId });
-  return { ok: true as const, dismissed };
-}
+/** `dismissed` is false when you took over for the request first. */
+export const dismissTakeoverRequest = ({ takeoverId }: ApiInputs["takeovers"]["dismiss"]) =>
+  worker.takeovers.dismiss({ takeoverId });
 export const codeContext = (input: ApiInputs["takeovers"]["codeContext"]) =>
   worker.takeovers.codeContext(input);
 export const typeOnScreen = (input: ApiInputs["screenOperations"]["type"]) =>

@@ -40,15 +40,13 @@ export const teammatesContract = {
         profile: profileSchema,
         templateId: z.string().min(1).nullable(),
         starterIds: z.array(z.string().max(80)).max(20),
-        /** The area to put it in; optional for clients from before areas. */
-        areaId: id.nullable().optional(),
+        /** The area to put it in, or null for none. */
+        areaId: id.nullable(),
       }),
     )
     .output(createdTeammateSchema),
   /**
-   * Save the profile: the fields you changed, or all of them (as clients from before sent it).
-   * Only what's sent is checked, so a field saved before today's rules (an older color) doesn't
-   * stop a save that leaves it as it is. `revision` is the profile as you loaded it (`profile`):
+   * Save the profile: the fields you changed. Only what's sent is checked. `revision` is the profile as you loaded it (`profile`):
    * a change to it made since, by you elsewhere or by a teammate, fails with `STATE_CONFLICT`
    * instead of being overwritten. Changes to the rest of the teammate (its budget, the lead) don't.
    */
@@ -70,7 +68,7 @@ export const teammatesContract = {
    * the same ask again after an answer that never came answers with the copy the first ask made
    * (named and with memory as that ask chose) instead of making another. `memoryCopied` then says
    * whether its memory really came along. An id another teammate already has, or a copy of a
-   * different teammate, fails with `CONFLICT`. It's optional for clients from before it.
+   * different teammate, fails with `CONFLICT`.
    */
   duplicate: base
     .input(
@@ -78,7 +76,7 @@ export const teammatesContract = {
         teammateId: id,
         name: profileSchema.shape.name,
         copyMemory: z.boolean(),
-        copyId: id.optional(),
+        copyId: id,
       }),
     )
     .output(z.object({ teammateId: z.string(), chatId: z.string(), memoryCopied: z.boolean() })),

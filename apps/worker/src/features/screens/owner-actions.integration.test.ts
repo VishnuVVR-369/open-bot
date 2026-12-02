@@ -66,20 +66,19 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
 
   /**
    * `lifecycle`: the computer's sleep and wake is on, so the worker's copy of who holds each screen
-   * answers `fetchHealth()` outside a call that woke the computer, as on Railway. `versions`: see
-   * `computerStandIn`. `releaseCheckWaitMs`: how long the check after a release waits its turn.
+   * answers `fetchHealth()` outside a call that woke the computer, as on Railway.
+   * `releaseCheckWaitMs`: how long the check after a release waits its turn.
    */
   async function setUp({
     lifecycle = false,
-    versions = true,
     releaseCheckWaitMs,
-  }: { lifecycle?: boolean; versions?: boolean; releaseCheckWaitMs?: number } = {}) {
+  }: { lifecycle?: boolean; releaseCheckWaitMs?: number } = {}) {
     const [teammate] = await db
       .insert(teammates)
       .values({ name: "Rex", slug: `rex-${randomUUID()}`, role: "Test", color: "#123456" })
       .returning();
     const screenId = teammate!.id;
-    const botd = await computerStandIn(screenId, { versions });
+    const botd = await computerStandIn(screenId);
     cleanup.push(botd.close);
     const computer = new ComputerClient(botd.url, "secret", logger());
     cleanup.push(() => computer.stop());
@@ -327,41 +326,8 @@ describe.skipIf(!url)("your actions on a screen wait for each other", () => {
       ]);
     });
 
-  for (const lifecycle of [false, true])
-    it(`asks a botd that doesn't number its changes before ending a takeover on its late event${lifecycle ? ", with sleep and wake on" : ""}`, async () => {
-      const { botd, takeovers, take, handBack, rows, seen, settled } = await setUp({
-        lifecycle,
-        versions: false,
-      });
-      await take();
-      await seen(true);
-      botd.state.holdEvents = true;
-      await handBack(NOTE);
-      await take();
-      const asked = botd.state.healthRequests;
-
-      // Only the late "you let go": the worker's copy now says the screen is free.
-      botd.sendHeldEvents(1);
-      await seen(false);
-      // The check asks botd itself, under the screen's lock: the copy is the event's word.
-      await vi.waitFor(() => expect(botd.state.healthRequests).toBeGreaterThan(asked), SETTLED);
-      await settled();
-      expect(await rows()).toMatchObject([{ status: "ended" }, { status: "active" }]);
-      // So does the 30-second check.
-      await takeovers.reconcile();
-      expect(await rows()).toMatchObject([{ status: "ended" }, { status: "active" }]);
-
-      botd.sendHeldEvents();
-      await seen(true);
-      expect(botd.state.owner).toBe(true);
-      expect(await rows()).toMatchObject([
-        { status: "ended", endReason: "handed_back", note: NOTE },
-        { status: "active" },
-      ]);
-    });
-
   it("ends a takeover with botd's reason when botd can't be asked who holds the screen", async () => {
-    const { ctx, botd, take, rows, seen, settled } = await setUp({ versions: false });
+    const { ctx, botd, take, rows, seen, settled } = await setUp();
     await take();
     await seen(true);
     botd.state.healthDown = true;

@@ -35,6 +35,7 @@ describe("SseParser", () => {
 
 function run(id: string, text = ""): RunView {
   return {
+    lane: "chat",
     id,
     teammateId: "b",
     trigger: "user",

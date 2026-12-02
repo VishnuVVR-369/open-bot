@@ -47,8 +47,10 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     const chatId = ids.chat;
     const runId = randomUUID();
     const teammateId = ids.teammate;
+    const send = { clientId: randomUUID(), chatId, text: "Hi", attachments: [], mentions: [] };
     const message = {
       id: randomUUID(),
+      clientId: send.clientId,
       role: "user",
       text: "Hi",
       attachments: [],
@@ -57,7 +59,6 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       redoOfRunId: null,
       createdAt: new Date().toISOString(),
     };
-    const send = { clientId: randomUUID(), chatId, text: "Hi", attachments: [], mentions: [] };
     const feedback = { runId, text: "Shorter.", remember: true, redo: { clientId: randomUUID() } };
     const ok = { status: 200, body: { ok: true } };
     const created = { status: 200, body: { chatId } };

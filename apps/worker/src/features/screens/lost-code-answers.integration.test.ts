@@ -37,7 +37,15 @@ const HEALTH: ComputerHealth = {
   bootedAt: since,
   agent: "running",
   screens: [],
-  egress: { mode: "off", agentOnline: false, tunnelConnected: false },
+  leaseVersion: { boot: "boot-1", seq: 0 },
+  egress: {
+    mode: "off",
+    agentOnline: false,
+    tunnelConnected: false,
+    configured: false,
+    held: 0,
+    refusedRecently: 0,
+  },
 };
 const NEVER_GOT = "The computer never got the code, so nothing was typed. Send it again.";
 const TYPED = "The code may still be on the page. Check the screen, then hand back.";
@@ -66,7 +74,7 @@ function pathOf(procedure: { "~orpc": { route: { path?: string } } }): string {
 async function computerStandIn(screenId: string) {
   const state = {
     mode: "answer" as Mode,
-    /** A computer deployed before `code-outcome` answers it with 404. */
+    /** False: the computer can't say what became of a code entry (it answers 404). */
     answersOutcome: true,
     holder: null as typeof CODE_HOLDER | null,
     /** Code entries botd got or refused, like `CodeScreens`: never typed twice. */
@@ -96,9 +104,13 @@ async function computerStandIn(screenId: string) {
     state.outcomes.set(operationId, answer);
     return answer;
   };
+  // Every answer and event counts as botd's newest, so the worker believes each as it comes.
+  let seq = 0;
+  const version = () => ({ boot: "boot-1", seq: ++seq });
   const health = () => ({
     ...HEALTH,
     screens: [{ id: screenId, state: "running", browser: "running", lease: state.holder }],
+    leaseVersion: version(),
   });
   const json = (response: http.ServerResponse, status: number, body: unknown) => {
     response.writeHead(status, { "content-type": "application/json" });
@@ -114,7 +126,7 @@ async function computerStandIn(screenId: string) {
       return json(response, 200, { site: "example.com" });
     if (path === pathOf(botdContract.leases.release)) {
       state.holder = null;
-      return json(response, 200, { released: true });
+      return json(response, 200, { released: true, holder: null, version: version() });
     }
     if (path === pathOf(botdContract.computer.type)) {
       if (state.mode === "lose-request") return request.socket.destroy();
@@ -136,7 +148,9 @@ async function computerStandIn(screenId: string) {
   server.on("upgrade", (request, socket, head) =>
     sockets.handleUpgrade(request, socket, head, (ws) => {
       connected.push(ws);
-      ws.send(JSON.stringify({ type: "lease", screenId, holder: state.holder }));
+      ws.send(
+        JSON.stringify({ type: "lease", screenId, holder: state.holder, version: version() }),
+      );
       ws.send(JSON.stringify({ type: "health", health: health() }));
     }),
   );

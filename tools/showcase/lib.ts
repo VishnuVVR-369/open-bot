@@ -482,31 +482,7 @@ export class Seeder {
 
     const input = tokens?.input ?? 9000 + timeline.length * 3200;
     const output = tokens?.output ?? 600 + (finalText?.length ?? 200) * 1.4;
-    // What it used, as a run the previous worker finished has it: its legacy totals (only
-    // migrations and their triggers write these in the app). A run given model logs
-    // (content-model-logs.ts) loses them again in `seedUsageProducers`, as the current worker's
-    // runs have none.
-    const cached = Math.round(input * 0.62);
-    const legacy =
-      authMode === "api_key"
-        ? {
-            legacyApiKeyInputTokens: input,
-            legacyApiKeyCachedInputTokens: cached,
-            legacyApiKeyOutputTokens: Math.round(output),
-            legacyApiKeyCostMicros: Math.round(input * 2.5 + output * 10),
-            legacyUsageAt: lastTime,
-          }
-        : status !== "queued"
-          ? {
-              legacyPlanInputTokens: input,
-              legacyPlanCachedInputTokens: cached,
-              legacyPlanOutputTokens: Math.round(output),
-              legacyPlanCostMicros: 0,
-              legacyUsageAt: lastTime,
-            }
-          : {};
     await this.db.insert(runs, {
-      ...legacy,
       id,
       chatId: chat.id,
       teammateId: teammate.id,

@@ -59,12 +59,12 @@ export function createWorkerClient(options: WorkerClientOptions): WorkerClient {
           },
         ]
       : [],
-    // `{ error, code }` from this worker, or `{ error }` from one deployed before the contract.
+    // The worker's errors are `{ error, code }`.
     customErrorResponseBodyDecoder: (body, response) => {
       if (typeof body !== "object" || body === null || !("error" in body)) return null;
       const { error, code, data } = body as { error: unknown; code?: unknown; data?: unknown };
-      if (typeof error !== "string") return null;
-      return new ORPCError(typeof code === "string" ? code : "WORKER_ERROR", {
+      if (typeof error !== "string" || typeof code !== "string") return null;
+      return new ORPCError(code, {
         status: response.status,
         message: error,
         data,

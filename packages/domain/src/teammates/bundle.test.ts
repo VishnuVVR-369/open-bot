@@ -16,26 +16,11 @@ describe("teammateBundleSchema", () => {
     expect(bundle.lessons).toEqual([]);
   });
 
-  it("keeps the check-in's mark, and finds it in a file from before the mark", () => {
+  it("keeps the check-in's mark", () => {
     const routine = { prompt: "Look around", cron: "0 9 * * *", quiet: true };
     const routines = (bundle: unknown) =>
       teammateBundleSchema.parse(bundle).routines.map((entry) => [entry.title, entry.checkIn]);
-    // From before: the first quiet "Daily check-in" is it, and a loud one never is.
-    expect(
-      routines({
-        ...minimal,
-        routines: [
-          { ...routine, title: "Daily check-in", quiet: false },
-          { ...routine, title: "Daily check-in" },
-          { ...routine, title: "Daily check-in" },
-        ],
-      }),
-    ).toEqual([
-      ["Daily check-in", undefined],
-      ["Daily check-in", true],
-      ["Daily check-in", undefined],
-    ]);
-    // Marked: renamed, it's still the check-in, and a same-named routine isn't.
+    // Renamed, it's still the check-in, and a same-named routine isn't.
     expect(
       routines({
         ...minimal,
@@ -66,22 +51,12 @@ describe("teammateBundleSchema", () => {
     }
   });
 
-  it("imports a file from before one glyph was the rule, keeping its last glyph", () => {
+  it("refuses an emoji the profile form would", () => {
     const profile = { ...minimal.teammate, instructions: "", color: "#123456", autonomy: "full" };
-    for (const [old, kept] of [
-      ["🤖✨", "✨"],
-      ["AB", "B"],
-      [" R ", "R"],
-    ]) {
-      const bundle = teammateBundleSchema.parse({
-        ...minimal,
-        teammate: { ...profile, emoji: old },
-      });
-      expect(bundle.teammate.emoji).toBe(kept);
-      expect(teammateProfileSchema.safeParse(bundle.teammate).success).toBe(true);
+    for (const emoji of ["🤖✨", "AB", "x".repeat(65)]) {
+      const bundle = { ...minimal, teammate: { ...profile, emoji } };
+      expect(teammateBundleSchema.safeParse(bundle).success, emoji).toBe(false);
     }
-    const huge = { ...minimal, teammate: { ...profile, emoji: "x".repeat(65) } };
-    expect(teammateBundleSchema.safeParse(huge).success).toBe(false);
   });
 
   it("refuses bad parts", () => {

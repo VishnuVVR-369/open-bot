@@ -176,7 +176,7 @@ export type ScreenStatus = z.infer<typeof screenStatusSchema>;
  * Where a lease change falls among every lease change botd made since it started: `boot` names that
  * start, and `seq` counts up with each change on any of its screens. botd sends events and answers
  * calls on different connections, so an event can arrive after the answer to a later call; the
- * worker compares these to tell a late event from news. A botd older than this sends none.
+ * worker compares these to tell a late event from news.
  */
 export const leaseVersionSchema = z.object({
   boot: z.string().min(1),
@@ -208,17 +208,17 @@ export const computerHealthSchema = z.object({
   /** Screens that are running. A teammate without one gets it on first use. */
   screens: z.array(screenStatusSchema),
   /** The last lease change the screens' leases include. */
-  leaseVersion: leaseVersionSchema.optional(),
+  leaseVersion: leaseVersionSchema,
   egress: z.object({
     mode: egressModeSchema,
     agentOnline: z.boolean(),
     tunnelConnected: z.boolean(),
     /** The worker has sent its first `config` since botd started. */
-    configured: z.boolean().optional(),
+    configured: z.boolean(),
     /** Connections waiting for a device right now. */
-    held: z.number().optional(),
+    held: z.number(),
     /** Connections refused in the last minute because no device could carry them. */
-    refusedRecently: z.number().optional(),
+    refusedRecently: z.number(),
   }),
 });
 export type ComputerHealth = z.infer<typeof computerHealthSchema>;
@@ -245,7 +245,7 @@ export const computerEventSchema = z.discriminatedUnion("type", [
     holder: leaseHolderSchema,
     reason: leaseChangeReasonSchema.optional(),
     /** This change's place among botd's lease changes; on the snapshot sent on connecting, the last one's. */
-    version: leaseVersionSchema.optional(),
+    version: leaseVersionSchema,
   }),
   z.object({ type: z.literal("health"), health: computerHealthSchema }),
 ]);

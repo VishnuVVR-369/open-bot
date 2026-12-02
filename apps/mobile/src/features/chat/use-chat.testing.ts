@@ -55,6 +55,7 @@ export let hook: ReturnType<typeof useChat>;
 export function entry(number: number): ChatEntry {
   const at = new Date(Date.UTC(2026, 10, 3, 0, 0, number)).toISOString();
   const run: RunView = {
+    lane: "chat",
     id: `r${number}`,
     teammateId: "b",
     trigger: "user",

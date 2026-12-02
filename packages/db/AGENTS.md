@@ -2,7 +2,7 @@
 
 The Drizzle schema, migrations, pool helpers, Postgres NOTIFY channels and app events.
 Queries and business rules do not belong here; they live in the web server code, the worker services and `packages/memory`.
-The exceptions are the settings accessor, so the single settings row reads the same everywhere, and `packages/db/src/usage.ts` (`apiKeySpendMicros()`), which says how usage is counted (legacy totals plus model requests with `counts_usage`), so the monthly cap, Settings and the reply footer count it the same way.
+The exceptions are the settings accessor, so the single settings row reads the same everywhere, and `packages/db/src/usage.ts` (`apiKeySpendMicros()`), which says how API key spend is counted (from model requests and the gaps in their log), so the monthly cap and Settings count it the same way.
 Better Auth's `account` table is sign-in and is unrelated to the integrations `account_connections` table.
 
 ## Entry points
@@ -15,18 +15,16 @@ Better Auth's `account` table is sign-in and is unrelated to the integrations `a
   `errorMessage(error)` is what the database said, `errorFields(error)` a log line's fields (that message, the SQL, code, table, column, constraint), and `databaseError(error)` the database's own error to rethrow.
 - `packages/db/src/owners.ts`: who writes each table (see "One writer per table" below).
 - `packages/db/src/locks.ts`: every advisory lock, by name in `LOCKS`, taken with `lockUntilCommit(tx, ...)` or `withTryLock(pool, ...)`.
-  Never change a shipped key: the web app and the worker deploy separately and must still exclude each other.
 - `packages/db/src/settings.ts`: `ownerSettings(db)` and `ownerTimeZone(db)`, the only way to read the settings row.
 - `@open-bot/db/schema` is `packages/db/src/schema/index.ts`, the single source of truth for tables: one file per area (`teammates.ts`, `chats.ts`, `runs.ts`, `integrations.ts`, `memory.ts`, ...), re-exported by `index.ts`, which drizzle-kit reads too.
   `packages/db/src/schema/columns.ts` holds the column helpers they share and is not exported.
   A schema file imports only the files of tables its foreign keys name, so the files never form a cycle.
 - `@open-bot/db/testing` is `packages/db/src/testing.ts`: a fresh migrated database per integration suite.
-  `create({ through: "<migration tag>" })` stops after that migration and `migrate()` applies the rest, to test a migration on data written before it (`packages/db/src/usage.integration.test.ts`).
 - `packages/db/src/migrate.ts` applies `packages/db/drizzle/*.sql`; `packages/db/drizzle.config.ts` configures drizzle-kit.
 
 ## Invariants
 
-- Migrations follow the recipe below: additive changes only, and a shipped migration is never edited.
+- Migrations follow the recipe below, and a shipped migration is never edited.
 - The NOTIFY channels (`NOTIFY_CHANNELS`: `openbot_chat`, `openbot_app` and `openbot_worker`), `AppEvent` and `WorkerSignal` live in `packages/domain/src/events`; `notify()` here sends on them. Adding an `AppEvent` also needs client invalidation (see "Add a realtime event" in `packages/domain/AGENTS.md`).
 - `WorkerSignal` wakes the worker; a new value doesn't compile until the worker's `onSignal` (`apps/worker/src/index.ts`) handles it.
 - `testing.ts` only writes to and drops databases named `openbot_test_*`.
@@ -51,12 +49,12 @@ Paths are relative to the repo root; symbols are in parentheses.
 ### Add a database table or column
 
 1. Edit the area's file in `packages/db/src/schema/` (a new area gets a file, exported from `index.ts`).
-   Keep changes additive (nullable or defaulted): the old web and worker keep running until the deploy finishes.
+   The schema describes only the current shape: every service deploys from one commit, so a change that existing rows don't fit rewrites them in the same migration.
    A new table gets its owner, the one module that writes it, in `packages/db/src/owners.ts`; the `open-bot/table-owners` lint rule refuses writes anywhere else.
 2. `pnpm db:generate --name <snake_name>` writes `packages/db/drizzle/<NNNN>_<name>.sql` plus the `meta/` snapshot and journal.
    Commit all three.
 3. Read the SQL.
-   Add backfills by hand before it ships, separated by `--> statement-breakpoint`.
+   Add the statements that rewrite existing rows by hand before it ships, separated by `--> statement-breakpoint`.
    Never edit a migration that has shipped; add a new one.
 4. `pnpm db:migrate` locally, then `pnpm test:integration`.
    On Railway the worker's pre-deploy step runs migrations; if one fails, Railway stays on the old commit.

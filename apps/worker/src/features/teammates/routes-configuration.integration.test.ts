@@ -33,13 +33,14 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
             eq(instructionProposals.teammateId, teammateId),
           ),
         );
-      await worker.proposals.accept({ proposalId: waiting!.id });
+      const taken = { proposalId: waiting!.id, expectedInstructions: "" };
+      await worker.proposals.accept(taken);
       const instructions = async () =>
         (await db.select().from(teammateRows).where(eq(teammateRows.id, teammateId)))[0]!
           .instructions;
       expect(await instructions()).toBe("Answer in bullets.");
       expect(sync).toHaveBeenLastCalledWith(expect.objectContaining({ id: teammateId }));
-      await worker.proposals.accept({ proposalId: waiting!.id });
+      await worker.proposals.accept(taken);
       expect(await failure(worker.proposals.dismiss({ proposalId: waiting!.id }))).toEqual({
         status: 409,
         message: "That suggestion was already handled.",
@@ -69,10 +70,14 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         reason: "Clearer",
         runId,
       });
-      expect(await failure(worker.proposals.accept({ proposalId: older!.id }))).toEqual({
-        status: 409,
-        message: "A newer suggestion replaced this one.",
-      });
+      expect(
+        await failure(
+          worker.proposals.accept({
+            proposalId: older!.id,
+            expectedInstructions: "Answer in bullets.",
+          }),
+        ),
+      ).toEqual({ status: 409, message: "A newer suggestion replaced this one." });
       expect(await failure(worker.proposals.dismiss({ proposalId: ID }))).toMatchObject({
         status: 404,
       });
@@ -138,9 +143,6 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       ).toEqual({
         status: 409,
         message: "That teammate was archived, so its instructions can't change.",
-      });
-      expect(await failure(worker.proposals.accept({ proposalId: later }))).toMatchObject({
-        status: 409,
       });
       expect(await instructions()).toBe("Answer in bullets.");
       // The one taken before the archive still answers the same.

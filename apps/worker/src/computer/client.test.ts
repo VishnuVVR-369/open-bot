@@ -15,7 +15,15 @@ const HEALTH: ComputerHealth = {
   bootedAt: "2026-11-08T00:00:00.000Z",
   agent: "running",
   screens: [],
-  egress: { mode: "off", agentOnline: false, tunnelConnected: false },
+  leaseVersion: { boot: "boot-1", seq: 0 },
+  egress: {
+    mode: "off",
+    agentOnline: false,
+    tunnelConnected: false,
+    configured: false,
+    held: 0,
+    refusedRecently: 0,
+  },
 };
 const SCREEN = "6f1c2a4e-1b2c-4d5e-8f90-123456789abc";
 
@@ -39,7 +47,7 @@ async function standIn(routes: Record<string, Answer | ((body: unknown) => Answe
     const answer =
       typeof entry === "function"
         ? entry(body)
-        : (entry ?? { status: 404, body: { error: "not found" } });
+        : (entry ?? { status: 404, body: { error: "not found", code: "NOT_FOUND" } });
     response.writeHead(answer.status ?? 200, { "content-type": "application/json" });
     response.end(JSON.stringify(answer.body));
   });
@@ -77,7 +85,14 @@ async function rejection(promise: Promise<unknown>): Promise<BotdError> {
 describe("ComputerClient", () => {
   it("sends the token and the contract's body, and returns the validated answer", async () => {
     const botd = await standIn({
-      "POST /lease/owner/release": { body: { released: true, extra: "dropped" } },
+      "POST /lease/owner/release": {
+        body: {
+          released: true,
+          holder: null,
+          version: { boot: "boot-1", seq: 1 },
+          extra: "dropped",
+        },
+      },
     });
     const computer = new ComputerClient(botd.url, "secret", logger());
     expect(await computer.releaseByUser(SCREEN, "user_idle")).toEqual({ released: true });
@@ -90,9 +105,12 @@ describe("ComputerClient", () => {
     ]);
   });
 
-  it("keeps botd's status and message, including `{ error }` from a botd older than the contract", async () => {
+  it("keeps botd's status and message", async () => {
     const botd = await standIn({
-      "POST /lifecycle/quiesce": { status: 409, body: { error: 'Computer busy: {"demand":1}' } },
+      "POST /lifecycle/quiesce": {
+        status: 409,
+        body: { error: 'Computer busy: {"demand":1}', code: "CONFLICT" },
+      },
       "POST /lease/owner/take": {
         status: 409,
         body: { error: "Code entry is in progress.", code: "CONFLICT" },
@@ -128,7 +146,7 @@ describe("ComputerClient", () => {
       "POST /lease/owner/touch": { body: { holder: null } },
       "GET /health": { body: HEALTH },
       "GET /healthz": { body: { ok: true } },
-      "POST /lifecycle/lease": { body: { version: 1, enabled: true, phase: "awake" } },
+      "POST /lifecycle/lease": { body: { enabled: true, phase: "awake" } },
     });
     const computer = new ComputerClient(botd.url, "secret", logger());
     let inScope = false;
@@ -192,7 +210,9 @@ describe("ComputerClient", () => {
     const version = (seq: number, boot = "boot-1") => ({ boot, seq });
 
     /** A client that took SCREEN over, with botd's answer at seq 5. */
-    async function tookOver(release: Answer = { body: { released: true } }) {
+    async function tookOver(
+      release: Answer = { body: { released: true, holder: null, version: version(6) } },
+    ) {
       const botd = await standIn({
         "POST /lease/owner/take": { body: { previous: null, holder: owner, version: version(5) } },
         "POST /lease/owner/release": release,
@@ -207,7 +227,10 @@ describe("ComputerClient", () => {
       const changes: unknown[][] = [];
       computer.on("lease", (...change) => changes.push(change));
       let marks = 0;
-      /** Settles once every event sent before it was applied: botd's events arrive in order. */
+      /**
+       * Settles once every event sent before it was applied: botd's events arrive in order. The
+       * marks are another screen's changes, numbered past every version a test sends, so each is news.
+       */
       const applied = async () => {
         const mark = {
           kind: "run",
@@ -217,7 +240,13 @@ describe("ComputerClient", () => {
           since,
           lastActionAt: since,
         };
-        send({ type: "lease", screenId: OTHER, holder: mark, reason: "acquired" });
+        send({
+          type: "lease",
+          screenId: OTHER,
+          holder: mark,
+          reason: "acquired",
+          version: version(1000 + marks),
+        });
         await vi.waitFor(() => expect(computer.lease(OTHER)).toEqual(mark));
       };
       return { computer, send, applied, ofScreen: () => changes.filter(([id]) => id === SCREEN) };
@@ -265,11 +294,7 @@ describe("ComputerClient", () => {
       });
       await applied();
       expect(computer.lease(SCREEN)).toEqual(owner);
-      // A botd that doesn't number its changes is believed in the order its news arrives.
-      send({ type: "lease", screenId: SCREEN, holder: null, reason: "user_idle" });
-      await applied();
-      expect(computer.lease(SCREEN)).toBeNull();
-      expect(ofScreen()).toHaveLength(3);
+      expect(ofScreen()).toHaveLength(2);
     });
 
     it("applies a hand-back's numbered answer before botd's event, and drops the event", async () => {
@@ -290,16 +315,6 @@ describe("ComputerClient", () => {
       });
       await applied();
       expect(ofScreen()).toHaveLength(1);
-    });
-
-    it("leaves a hand-back's answer without a version to botd's event", async () => {
-      const { computer, send, applied, ofScreen } = await tookOver({ body: { released: true } });
-      await computer.releaseByUser(SCREEN, "handed_back");
-      expect(computer.lease(SCREEN)).toEqual(owner);
-      expect(ofScreen()).toEqual([]);
-      send({ type: "lease", screenId: SCREEN, holder: null, reason: "handed_back" });
-      await applied();
-      expect(computer.lease(SCREEN)).toBeNull();
     });
 
     it("keeps the lease it knows newer than a health snapshot botd took before", async () => {
@@ -334,44 +349,6 @@ describe("ComputerClient", () => {
     });
   });
 
-  it("never reads a run's lease from a computer on the old names as free or as another holder", async () => {
-    // Computers before the rename named the run's teammate with the old keys. While the
-    // worker and the computer run different versions, such a lease must not change who the worker
-    // thinks holds the screen, and an answer carrying one must fail rather than half-apply.
-    const since = "2026-11-08T00:00:00.000Z";
-    const named = { botId: SCREEN, botName: "Ada" }; // vocabulary: allow (the old keys)
-    const old = { kind: "run", runId: "run-1", ...named, since, lastActionAt: since };
-    const owner = { kind: "user", since, lastInputAt: since };
-    const botd = await standIn({
-      "POST /lease/owner/take": { body: { previous: old, holder: owner } },
-    });
-    const log = logger();
-    const computer = new ComputerClient(botd.url, "secret", log);
-    cleanup.push(() => computer.stop());
-    computer.start();
-    await vi.waitFor(() => expect(botd.connected).toHaveLength(1));
-    const socket = botd.connected[0]!;
-    const leased = once(computer, "lease");
-    socket.send(
-      JSON.stringify({ type: "lease", screenId: SCREEN, holder: owner, reason: "acquired" }),
-    );
-    await leased;
-    const changes: unknown[] = [];
-    computer.on("lease", (...change) => changes.push(change));
-    socket.send(
-      JSON.stringify({ type: "lease", screenId: SCREEN, holder: old, reason: "acquired" }),
-    );
-    const screen = { id: SCREEN, state: "running", browser: "running", lease: old };
-    socket.send(JSON.stringify({ type: "health", health: { ...HEALTH, screens: [screen] } }));
-    await vi.waitFor(() => expect(log.warn).toHaveBeenCalledTimes(2));
-    expect(changes).toEqual([]);
-    expect(computer.lease(SCREEN)).toEqual(owner);
-    expect(computer.health).toBeNull();
-    const taking = await rejection(computer.takeByUser(SCREEN));
-    expect(taking.status).toBe(502);
-    expect(computer.lease(SCREEN)).toEqual(owner);
-  });
-
   it("skips an event that doesn't fit the contract and keeps applying the ones that do", async () => {
     const botd = await standIn({});
     const log = logger();
@@ -402,6 +379,7 @@ describe("ComputerClient", () => {
         screenId: SCREEN,
         holder: { kind: "user", since, lastInputAt: since },
         reason: "acquired",
+        version: { boot: "boot-1", seq: 1 },
       }),
     );
     await leased;

@@ -12,15 +12,11 @@ export async function listTeammates(): Promise<TeammateSummary[]> {
     .from(teammates)
     .where(isNull(teammates.archivedAt))
     .orderBy(asc(teammates.createdAt));
-  // Each teammate's main chat. One whose main chat isn't marked, because a worker from before main
-  // chats added or archived it, shows its most recently active open direct chat: the one the
-  // worker hands the role to when work arrives.
-  const chatTeammate = chats.teammateId;
+  // Each teammate's open main chat.
   const mainChats = await db
-    .selectDistinctOn([chatTeammate], { id: chats.id, teammateId: chatTeammate })
+    .select({ id: chats.id, teammateId: chats.teammateId })
     .from(chats)
-    .where(and(eq(chats.kind, "direct"), isNull(chats.archivedAt)))
-    .orderBy(chatTeammate, desc(chats.main), desc(chats.lastActivityAt), desc(chats.createdAt));
+    .where(and(eq(chats.main, true), isNull(chats.archivedAt)));
   const active = await db
     .select({
       id: runs.id,

@@ -29,9 +29,8 @@ export {
  * web app calls it with `createWorkerClient`.
  *
  * Each procedure has a fixed REST path under `/internal`, and its input is the path parameters
- * merged with the JSON body (or the query string for GET). The paths are part of the contract:
- * during a deploy the web app and the worker can run different versions, so a path or an input
- * field is only removed after no deployed web app calls it.
+ * merged with the JSON body (or the query string for GET). The web app and the worker deploy
+ * from one commit, so a path or an input field changes on both sides at once.
  *
  * Errors are JSON `{ error, code }` with the HTTP status; `error` is a message to show the owner.
  */

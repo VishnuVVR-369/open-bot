@@ -38,7 +38,7 @@ export type RateLimitWindow = z.infer<typeof rateLimitWindowSchema>;
 
 /**
  * ChatGPT's usage limits as last read, or null before the first read. Nested the way Codex
- * reports them, which is how web apps deployed before the contract read them.
+ * reports them.
  */
 export const codexRateLimitsSchema = z.object({
   rateLimits: z
@@ -65,9 +65,9 @@ export const workerStatusSchema = z.object({
   egress: egressStatusSchema,
   /**
    * Why the API key fallback is off although a key may be saved (`FallbackOffReason`), or null
-   * when it isn't. Missing from a worker deployed before it said.
+   * when it isn't.
    */
-  apiFallbackOff: z.enum(FALLBACK_OFF_REASONS).nullable().optional(),
+  apiFallbackOff: z.enum(FALLBACK_OFF_REASONS).nullable(),
 });
 export type WorkerStatus = z.infer<typeof workerStatusSchema>;
 

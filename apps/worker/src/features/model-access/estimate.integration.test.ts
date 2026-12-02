@@ -127,7 +127,7 @@ describe.skipIf(!url)("API key requests without reported usage", () => {
   /** The spend a request added, with the fallback still on. */
   async function counts(thread: string, spendBefore: number) {
     const row = await logged(thread);
-    expect(row).toMatchObject({ route: "api", usageEstimated: true, countsUsage: true });
+    expect(row).toMatchObject({ route: "api", usageEstimated: true });
     expect(row.costMicros).toBeGreaterThanOrEqual(inputCost(thread));
     expect(row.reasoningTokens).toBeNull();
     expect(row.parseWarnings).toContain(

@@ -20,6 +20,7 @@ const WORKER: Record<string, unknown> = {
     computer: { online: true, health: null, lifecycle: null },
     codex: { connected: true, authSource: "host", account: null, login: null, error: null },
     egress: OFFLINE_EGRESS_STATUS,
+    apiFallbackOff: null,
   },
   "/internal/telegram": {
     connected: false,
@@ -92,7 +93,9 @@ export function apiHarness() {
     const body = workerUp ? (listing ?? WORKER[path]) : undefined;
     if (body === undefined) {
       response.statusCode = 503;
-      response.end(JSON.stringify({ error: "The computer is offline." }));
+      response.end(
+        JSON.stringify({ error: "The computer is offline.", code: "SERVICE_UNAVAILABLE" }),
+      );
       return;
     }
     response.end(JSON.stringify(body));

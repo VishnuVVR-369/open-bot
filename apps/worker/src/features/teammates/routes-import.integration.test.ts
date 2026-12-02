@@ -129,6 +129,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         teammateId: scout.teammateId,
         name: "Scout",
         copyMemory: true,
+        copyId: randomUUID(),
       });
       expect(copy.memoryCopied).toBe(true);
       expect(await row(copy.teammateId)).toMatchObject({
@@ -157,11 +158,17 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         teammateId: scout.teammateId,
         name: "Bare",
         copyMemory: false,
+        copyId: randomUUID(),
       });
       expect(await memory.list({ ...owned(bare.teammateId) }, { kind: "user" })).toEqual([]);
       expect(
         await failure(
-          worker.teammates.duplicate({ teammateId: ID, name: "Nobody", copyMemory: false }),
+          worker.teammates.duplicate({
+            teammateId: ID,
+            name: "Nobody",
+            copyMemory: false,
+            copyId: randomUUID(),
+          }),
         ),
       ).toMatchObject({ status: 404 });
     });
@@ -264,6 +271,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
             teammateId: echo.teammateId,
             name: "Echo",
             copyMemory: false,
+            copyId: randomUUID(),
           }),
         ),
       );

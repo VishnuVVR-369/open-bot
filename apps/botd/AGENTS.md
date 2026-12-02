@@ -25,7 +25,7 @@ Tunnel framing and IP policy live in `packages/egress`.
 - botd must not keep the computer awake: failed or cancelled work does not count as activity, and a lost controller or expired lease never stops compute on its own.
 - Reading status (`/healthz`, `/health`, `/lifecycle/*`) must not begin activity or wake the computer.
 - Every HTTP route is a procedure in `botdContract`. One that works on the computer is built with `work` (`wakesComputer`), so the worker wakes the computer for it and botd counts it as activity; a new route without it can run while the computer quiesces.
-- The worker and the computer deploy separately: keep each route's path and input fields until no deployed worker sends them, and keep answers parseable by the deployed worker.
+- The worker and the computer deploy from one commit: change a route's path, input or answer on both sides in the same change, and keep nothing for an older worker.
 - Watching a screen never starts it; `ScreenManager.ensure()` does, and a screen a run or the owner holds is never stopped.
 - Anything that touches a display runs as the `desktop` user, and nothing in the `bot` user's reach may get display access.
 - Teammates must never submit a job application; the `*apply*` request pause in the browser setup must stay.
@@ -44,8 +44,7 @@ Paths are relative to the repo root; symbols are in parentheses.
    Throw `ORPCError` with a status for a refusal; `apps/botd/src/rpc.ts` maps every other error in one place.
 4. `apps/worker/src/computer/client.ts`: call it with `this.botd.<domain>.<procedure>(input)` behind a `ComputerClient` method.
    The answer is already validated; failures are `BotdError` with botd's status.
-5. The computer and the worker deploy separately: keep old paths and input fields until no deployed worker sends them.
-   Test it in `apps/botd/src/contract.test.ts` and document it in `apps/site/src/app/docs/reference/http-api/page.mdx`.
+5. Test it in `apps/botd/src/contract.test.ts` and document it in `apps/site/src/app/docs/reference/http-api/page.mdx`.
 
 ## Tests
 

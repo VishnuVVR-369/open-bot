@@ -12,7 +12,6 @@ export function vaultRoutes() {
   return {
     list: os.vault.list.handler(() => listVaultItems()),
     create: os.vault.create.handler(({ input }) => createVaultItem(input)),
-    save: os.vault.save.handler(({ input }) => worker.vault.save(input)),
     patch: os.vault.patch.handler(({ input }) => patchVaultItem(input)),
     remove: os.vault.remove.handler(({ input }) => worker.vault.remove({ itemId: input.itemId })),
   };

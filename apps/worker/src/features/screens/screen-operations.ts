@@ -170,7 +170,7 @@ export class ScreenOperationService {
         try {
           result = await this.ctx.computer.typeOnScreen(screenId, input);
         } catch (error) {
-          // botd refused the call before acting on it, like a computer on another version (404).
+          // botd refused the call before acting on it.
           if (error instanceof BotdError && REFUSED_BEFORE_ACTING.includes(error.status))
             return this.set(
               input.operationId,

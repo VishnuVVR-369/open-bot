@@ -26,7 +26,8 @@ Shared domain logic goes in `packages/domain`.
 - Everything exported must be serializable and safe for React Native, with no Node imports.
 - The only dependencies are `@open-bot/domain`, zod and oRPC.
 - Adding a procedure needs a handler: in the web feature's `server/routes.ts` for the app's contract, in `apps/worker/src/rpc/router.ts` for `workerContract`, or in `apps/botd/src/router.ts` for `botdContract`.
-- `workerContract` paths are fixed REST paths that old deployed web apps still call: keep them, and keep input fields, until none does. The same holds for `botdContract` and deployed workers.
+- `workerContract` and `botdContract` have fixed REST paths.
+  The web app, the worker and the computer deploy from one commit, so a path or a field changes on both sides in the same change, with nothing kept for an older caller.
 - Schemas for botd's wire shapes (health, leases, events, action results) live in `packages/domain/src/computer/protocol.ts`; the contract composes them.
 - The worker bundler resolves this package for its types, so new deps must be declared (`apps/worker/build.mjs`).
 - The stream format in `live.ts` is a public contract with the phone: do not change event names without shipping both sides.

@@ -14,14 +14,10 @@ function pathOf(procedure: { "~orpc": { route: { path?: string } } }): string {
   return procedure["~orpc"].route.path!;
 }
 
-/**
- * `versions`: numbers its lease changes, as botd does since it sends `LeaseVersion`. Without them it
- * is a botd from before, still deployed while the worker deploys first.
- */
-export async function computerStandIn(screenId: string, { versions = true } = {}) {
+export async function computerStandIn(screenId: string) {
   let seq = 0;
   let boot = "boot-1";
-  const version = () => (versions ? { version: { boot, seq } } : {});
+  const version = () => ({ version: { boot, seq } });
   const state = {
     owner: false,
     /** `GET /health` fails, as when botd can't be reached. */
@@ -63,8 +59,15 @@ export async function computerStandIn(screenId: string, { versions = true } = {}
     bootedAt: since,
     agent: "running",
     screens: [{ id: screenId, state: "running", browser: "running", lease: lease() }],
-    egress: { mode: "off", agentOnline: false, tunnelConnected: false },
-    ...(versions && { leaseVersion: version().version }),
+    egress: {
+      mode: "off",
+      agentOnline: false,
+      tunnelConnected: false,
+      configured: false,
+      held: 0,
+      refusedRecently: 0,
+    },
+    leaseVersion: version().version,
   });
   const routes: Record<string, () => Promise<unknown>> = {
     [pathOf(botdContract.leases.take)]: async () => {
@@ -135,6 +138,7 @@ export async function computerStandIn(screenId: string, { versions = true } = {}
      */
     mark: () => {
       const runId = `mark-${++marks}`;
+      seq++;
       send({
         type: "lease",
         screenId: MARK_SCREEN,
@@ -147,6 +151,7 @@ export async function computerStandIn(screenId: string, { versions = true } = {}
           lastActionAt: since,
         },
         reason: "acquired",
+        ...version(),
       });
       return runId;
     },

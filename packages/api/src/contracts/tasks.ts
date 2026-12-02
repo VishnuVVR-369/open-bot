@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { base, id, ok } from "../base";
 import {
-  legacyTaskPositionSchema,
   taskChangesSchema,
   taskInputSchema,
   taskMoveSchema,
@@ -15,15 +14,7 @@ export const tasksContract = {
   /** One task, finished long ago or not; `NOT_FOUND` once it's deleted. */
   get: base.input(z.object({ taskId: id })).output(taskViewSchema),
   create: base.input(taskInputSchema).output(z.object({ id: z.string() })),
-  update: base
-    .input(
-      taskChangesSchema.extend({
-        taskId: id,
-        /** Deprecated: see `legacyTaskPositionSchema`. New clients use `move`. */
-        position: legacyTaskPositionSchema,
-      }),
-    )
-    .output(ok),
+  update: base.input(taskChangesSchema.extend({ taskId: id })).output(ok),
   /** To another column, or another place in its own, in one change. */
   move: base.input(taskMoveSchema).output(ok),
   remove: base.input(z.object({ taskId: id })).output(ok),

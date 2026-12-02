@@ -1,10 +1,9 @@
 import { ruleKindSchema } from "../approvals/rules";
 import { z } from "zod";
 import { teammateProfileSchema } from "./management";
-import { lastGlyph, MAX_LESSON_CHARS } from "./profile";
+import { MAX_LESSON_CHARS } from "./profile";
 import { MAX_WATCH_MINUTES, MIN_WATCH_MINUTES } from "../automations/triggers";
 import { SKILL_NAME_PATTERN } from "../skills/skills";
-import { DAILY_CHECK_IN } from "./templates";
 
 /**
  * A teammate as a file you can keep or share: its job and how it works, without its chats,
@@ -12,22 +11,6 @@ import { DAILY_CHECK_IN } from "./templates";
  */
 export const BUNDLE_FORMAT = "open-bot.teammate";
 export const BUNDLE_VERSION = 1;
-
-/**
- * A file from before check-ins were marked says nothing about them: its check-in is its first quiet
- * routine with the check-in's name, as open-bot found it then.
- */
-function markOldCheckIn<T extends { title: string; quiet: boolean; checkIn?: boolean }>(
-  routines: T[],
-): T[] {
-  if (routines.some((routine) => routine.checkIn !== undefined)) return routines;
-  const old = routines.findIndex(
-    (routine) => routine.title === DAILY_CHECK_IN.title && routine.quiet,
-  );
-  return routines.map((routine, index) =>
-    index === old ? { ...routine, checkIn: true } : routine,
-  );
-}
 
 export const teammateBundleSchema = z.object({
   format: z.literal(BUNDLE_FORMAT, { error: "This isn't an open-bot teammate file." }),
@@ -37,13 +20,7 @@ export const teammateBundleSchema = z.object({
   // The profile's own rules, so an imported teammate can always be saved from the form.
   teammate: teammateProfileSchema.extend({
     instructions: teammateProfileSchema.shape.instructions.default(""),
-    // Before one glyph was the rule, any 8 code units were saved ("🤖✨", "AB"), and files from then
-    // still import: the last glyph is kept, so the teammate can be saved from the form.
-    emoji: z
-      .string()
-      .max(64, "Pick a single emoji.")
-      .transform((emoji) => lastGlyph(emoji.trim()))
-      .default(""),
+    emoji: teammateProfileSchema.shape.emoji.default(""),
     color: teammateProfileSchema.shape.color.optional(),
     autonomy: teammateProfileSchema.shape.autonomy.default("risky"),
   }),
@@ -70,8 +47,7 @@ export const teammateBundleSchema = z.object({
       }),
     )
     .max(50)
-    .default([])
-    .transform(markOldCheckIn),
+    .default([]),
   watches: z
     .array(
       z.object({

@@ -15,7 +15,7 @@ export const screenViewSchema = z.object({
   id: z.string(),
   teammate: teammateSummarySchema,
   online: z.boolean(),
-  lifecycle: computerLifecycleSchema.nullable().optional(),
+  lifecycle: computerLifecycleSchema.nullable(),
   running: z.boolean(),
   lease: leaseHolderSchema,
   requests: z.array(
@@ -32,10 +32,9 @@ export type ScreenView = z.infer<typeof screenViewSchema>;
 /**
  * What dismissing a teammate's request did. `dismissed` is false when you took over for the request
  * first (from another tab, or while the dismiss waited its turn), so there was nothing to dismiss.
- * It is optional: a worker or web app from before it answers without it, which means dismissed.
  */
 export const takeoverDismissedSchema = z.object({
   ok: z.literal(true),
-  dismissed: z.boolean().optional(),
+  dismissed: z.boolean(),
 });
 export type TakeoverDismissed = z.infer<typeof takeoverDismissedSchema>;

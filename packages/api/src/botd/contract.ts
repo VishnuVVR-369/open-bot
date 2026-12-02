@@ -26,9 +26,8 @@ import { z } from "zod";
  * token; botd implements it in `apps/botd/src/router.ts` and the worker calls it through
  * `ComputerClient` (`apps/worker/src/computer/client.ts`), which validates every answer.
  *
- * Each procedure has a fixed path, and its input is the JSON body. The paths and fields are part
- * of the contract: the computer and the worker deploy separately, so either side can be a version
- * older than the other for a while.
+ * Each procedure has a fixed path, and its input is the JSON body. The computer and the worker
+ * deploy from one commit, so both sides always speak this contract.
  *
  * Errors are JSON `{ error, code }` with the HTTP status. Answers a teammate should read, like
  * "the user has control", are not errors: they are `{ ok: false, code, message }` with status 200.
@@ -58,8 +57,6 @@ const owner = z.string().min(1).max(100);
 
 /** What botd's sleep and wake state machine says about itself. */
 export const lifecycleCapabilitiesSchema = z.object({
-  /** The lifecycle protocol. A worker turns the lifecycle off for a version it doesn't know. */
-  version: z.number(),
   enabled: z.boolean(),
   /** Missing when the lifecycle is off. */
   phase: computePhaseSchema.optional(),
@@ -128,9 +125,7 @@ export const botdContract = {
      * Type a one-time code on a screen you hold. Never retried: an unknown outcome is settled by
      * the durable operation id.
      *
-     * It takes the screen for you, preempting any run, and answers with that run's lease, so it
-     * moved from `/computer/type` with the run lease's rename for the same reason as your lease's
-     * routes below: a worker and a computer on different versions get 404 before anything is typed.
+     * It takes the screen for you, preempting any run, and answers with that run's lease.
      */
     type: work
       .meta({ secretInput: true })
@@ -176,10 +171,6 @@ export const botdContract = {
       .route({ method: "POST", path: "/lease/run/release" })
       .input(z.object({ runId: z.string().min(1) }))
       .output(z.object({ released: z.boolean() })),
-    // Your lease's routes were `/lease/user/*` until the run lease renamed its teammate keys to
-    // `teammateId` and `teammateName`. They moved with that rename, so a worker and a computer on
-    // different versions miss each other with 404 before a screen changes hands, instead of botd
-    // giving you the screen and the worker failing on the answer and losing which run it interrupted.
     /** You take a screen; 409 while a one-time code is being typed there. */
     take: work
       .route({ method: "POST", path: "/lease/owner/take" })
@@ -189,7 +180,7 @@ export const botdContract = {
           previous: leaseHolderSchema,
           holder: leaseHolderSchema,
           /** botd's last lease change when it answered, which `holder` includes. */
-          version: leaseVersionSchema.optional(),
+          version: leaseVersionSchema,
         }),
       ),
     /**
@@ -208,9 +199,9 @@ export const botdContract = {
         z.object({
           released: z.boolean(),
           /** Who holds the screen when botd answered, read together with `version`. */
-          holder: leaseHolderSchema.optional(),
+          holder: leaseHolderSchema,
           /** botd's last lease change when it answered, which `holder` includes. */
-          version: leaseVersionSchema.optional(),
+          version: leaseVersionSchema,
         }),
       ),
     /** You're still using a screen you hold, so it isn't handed back for being idle. */

@@ -34,8 +34,8 @@ export const teammateSummarySchema = z.object({
   emoji: z.string(),
   autonomy: autonomySchema,
   isLead: z.boolean(),
-  /** The area of life it's grouped under (`areas.list`), or null for none. Missing from older servers. */
-  areaId: z.string().nullable().optional(),
+  /** The area of life it's grouped under (`areas.list`), or null for none. */
+  areaId: z.string().nullable(),
   /** The teammate's main chat, where work that isn't started from a chat arrives. */
   directChatId: z.string().nullable(),
   /** When they last worked: their latest run's finish, or its start while it's still going. Null if they never have. */
@@ -80,9 +80,9 @@ export const messageViewSchema = z.object({
   id: z.string(),
   /**
    * The id the sender gave the message (`chats.send`), so the app that sent it can match it to
-   * what it showed while sending; null for messages that had none. Missing from older servers.
+   * what it showed while sending; null for messages that had none.
    */
-  clientId: z.string().nullable().optional(),
+  clientId: z.string().nullable(),
   role: messageRoleSchema,
   text: z.string(),
   attachments: z.array(attachmentSchema),
@@ -100,7 +100,7 @@ export function toMessageView(
 ): MessageView {
   return {
     id: row.id,
-    clientId: row.clientId ?? null,
+    clientId: row.clientId,
     role: row.role,
     text: row.text,
     attachments: row.attachments,
@@ -124,8 +124,7 @@ const timelineSchema = z.custom<RunTimelineState>(
 );
 
 export const runViewSchema = z.object({
-  /** Older web deployments omit this; clients treat an absent lane as the conversation. */
-  lane: runLaneSchema.optional(),
+  lane: runLaneSchema,
   id: z.string(),
   teammateId: z.string(),
   trigger: runTriggerSchema,

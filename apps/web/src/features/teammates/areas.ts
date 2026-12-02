@@ -52,7 +52,7 @@ export function useAreaActions() {
       const before = queryClient
         .getQueryData<AppState>(key)
         ?.teammates.find((teammate) => teammate.id === teammateId)?.areaId;
-      const put = (value: string | null | undefined) =>
+      const put = (value: string | null) =>
         queryClient.setQueryData<AppState>(key, (state) =>
           state
             ? {
@@ -70,7 +70,7 @@ export function useAreaActions() {
         onError,
       );
       if (!done) {
-        put(before);
+        if (before !== undefined) put(before);
         // The refresh this move cancelled may have carried why it failed (the area was deleted on
         // another device), and another device may have moved this teammate meanwhile.
         await queryClient.invalidateQueries({ queryKey: key });

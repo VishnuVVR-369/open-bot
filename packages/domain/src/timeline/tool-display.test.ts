@@ -16,8 +16,6 @@ test("a tool step gets its own icon, its account's, or the default", () => {
     "",
   ])
     expect(toolDisplay(name)).toEqual({ icon: "tool" });
-  // Retired tools keep their icon in older chats.
-  expect(toolDisplay("list_schedules").icon).toBe("schedule");
 });
 
 test("only the tools that exist to ask fold into their approval card", () => {

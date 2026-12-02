@@ -7,7 +7,7 @@ export function teammateRouteHarness({
   db,
   worker,
 }: Pick<ReturnType<typeof rpcHarness>, "db" | "worker">) {
-  /** A row's teammate, under the column's legacy name. */
+  /** A row's teammate. */
   const owned = (teammateId: string) => ({ teammateId });
   /** A teammate file with this name, and these parts. */
   const file = (name: string, parts: Partial<TeammateBundle> = {}): TeammateBundle => ({

@@ -31,16 +31,6 @@ export interface ToolDisplay {
   asksApproval?: true;
 }
 
-/**
- * Names in TOOL_DISPLAY that no teammate can call today: a step the worker adds itself, and
- * retired tools whose steps are still in older chats.
- */
-export const NOT_CURRENT_TOOLS: readonly string[] = [
-  "model_fallback",
-  "cancel_schedule",
-  "list_schedules",
-];
-
 /** Tools shown with more than the default, by name. */
 export const TOOL_DISPLAY: Readonly<Record<string, ToolDisplay>> = {
   notify_user: { icon: "notification" },
@@ -66,9 +56,8 @@ export const TOOL_DISPLAY: Readonly<Record<string, ToolDisplay>> = {
   vault_fill: { icon: "key" },
   start_purchase: { icon: "payment", asksApproval: true },
   finish_purchase: { icon: "payment" },
+  /** Not a tool a teammate calls: a step the worker adds when a run goes on with the API key. */
   model_fallback: { icon: "key" },
-  cancel_schedule: { icon: "schedule" },
-  list_schedules: { icon: "schedule" },
 };
 
 /** Account tools are named by namespace: `gmail.search`, `calendar.create_event`. */

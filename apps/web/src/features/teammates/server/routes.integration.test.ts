@@ -27,11 +27,10 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
   const teammateFile = (name: string, version = BUNDLE_VERSION) =>
     JSON.stringify({ format: BUNDLE_FORMAT, version, teammate: { name, role: "Helper" } });
 
-  it("links a teammate to its main chat, or to its latest direct chat while none is marked", async () => {
+  it("links a teammate to its main chat, whichever direct chat was active last", async () => {
     const s = await import("@open-bot/db");
     const db = database.db;
     const linked = async () => (await api.app.state()).teammates[0]!.directChatId;
-    // As a worker from before main chats leaves it: direct chats, none of them marked.
     expect(await linked()).toBe(ids.chat);
     const [newer] = await db
       .insert(s.chats)
@@ -43,11 +42,8 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       })
       .returning();
     try {
-      expect(await linked()).toBe(newer!.id);
-      await db.update(s.chats).set({ main: true }).where(eq(s.chats.id, ids.chat));
       expect(await linked()).toBe(ids.chat);
     } finally {
-      await db.update(s.chats).set({ main: false }).where(eq(s.chats.id, ids.chat));
       await db.delete(s.chats).where(eq(s.chats.id, newer!.id));
     }
   });
@@ -99,6 +95,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     const teammateId = ids.teammate;
     const proposalId = randomUUID();
     const scheduleId = randomUUID();
+    const copyId = randomUUID();
     const ok = { status: 200, body: { ok: true } };
     const created = { teammateId: randomUUID(), chatId: randomUUID() };
     const calls: [string, () => Promise<unknown>, unknown][] = [
@@ -109,8 +106,8 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       ],
       [
         `/internal/teammates/${teammateId}/duplicate`,
-        () => api.teammates.duplicate({ teammateId, name: "Scout 2", copyMemory: true }),
-        { name: "Scout 2", copyMemory: true },
+        () => api.teammates.duplicate({ teammateId, name: "Scout 2", copyMemory: true, copyId }),
+        { name: "Scout 2", copyMemory: true, copyId },
       ],
       [`/internal/teammates/${teammateId}/lead`, () => api.teammates.setLead({ teammateId }), {}],
       [
@@ -228,7 +225,10 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
 
   it("says a teammate changed since it was loaded as a state conflict, in the worker's words", async () => {
     const message = "Scout changed since you opened this. Reload to see the latest.";
-    answers.set(`/internal/teammates/${ids.teammate}`, { status: 409, body: { error: message } });
+    answers.set(`/internal/teammates/${ids.teammate}`, {
+      status: 409,
+      body: { error: message, code: "CONFLICT" },
+    });
     try {
       await expect(
         api.teammates.update({ teammateId: ids.teammate, profile: PROFILE, revision: "old" }),
@@ -284,18 +284,8 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
         copyMemory: true,
         copyId,
       });
-      // A client from before copy ids still duplicates.
-      await api.teammates.duplicate({
-        teammateId: ids.teammate,
-        name: "Scout 3",
-        copyMemory: false,
-      });
-      expect(workerBodies.findLast((body) => body.path === path)?.body).toEqual({
-        name: "Scout 3",
-        copyMemory: false,
-      });
       const message = "That id is already another teammate's. Duplicate again with a new one.";
-      answers.set(path, { status: 409, body: { error: message } });
+      answers.set(path, { status: 409, body: { error: message, code: "CONFLICT" } });
       await expect(api.teammates.duplicate(ask)).rejects.toMatchObject({
         code: "CONFLICT",
         status: 409,
@@ -457,7 +447,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       });
       expect(workerBodies).toHaveLength(sent);
 
-      // A new teammate names its area only when it has one, as a worker from before areas takes.
+      // A new teammate always says its area, with null for none.
       const created = {
         teammateId: randomUUID(),
         name: "Iris",
@@ -474,10 +464,15 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       expect(workerBodies.findLast((b) => b.path === "/internal/teammates")?.body).toMatchObject({
         area_id: areaId,
       });
-      await api.teammates.create({ profile: PROFILE, templateId: null, starterIds: [] });
-      expect(
-        workerBodies.findLast((b) => b.path === "/internal/teammates")?.body,
-      ).not.toHaveProperty("area_id");
+      await api.teammates.create({
+        profile: PROFILE,
+        templateId: null,
+        starterIds: [],
+        areaId: null,
+      });
+      expect(workerBodies.findLast((b) => b.path === "/internal/teammates")?.body).toMatchObject({
+        area_id: null,
+      });
     } finally {
       answers.clear();
       await db.update(s.teammates).set({ areaId: null }).where(eq(s.teammates.id, ids.teammate));

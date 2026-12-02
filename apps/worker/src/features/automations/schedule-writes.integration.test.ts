@@ -172,25 +172,6 @@ describe.skipIf(!rpcEnabled)("schedule writes, end to end", () => {
     expect(rows).toMatchObject([{ checkIn: true, enabled: true, prompt: "Look around" }]);
   });
 
-  it("setCheckIn: marks a check-in added without its mark during a deploy, instead of adding one", async () => {
-    const created = await newTeammate("Sami", "assistant");
-    // What a web app from before the mark adds: the check-in's routine, unmarked.
-    const unmarked = await worker.schedules.create({
-      teammateId: created.id,
-      title: DAILY_CHECK_IN.title,
-      prompt: DAILY_CHECK_IN.prompt,
-      cron: DAILY_CHECK_IN.cron,
-      at: null,
-      timezone: "UTC",
-      quiet: true,
-    });
-    await worker.schedules.setCheckIn({ teammateId: created.id, on: false });
-    const rows = () => h.db.select().from(schedules).where(eq(schedules.teammateId, created.id));
-    expect(await rows()).toMatchObject([{ id: unmarked.id, checkIn: true, enabled: false }]);
-    await worker.schedules.setCheckIn({ teammateId: created.id, on: true });
-    expect(await rows()).toMatchObject([{ id: unmarked.id, checkIn: true, enabled: true }]);
-  });
-
   it("update: the check-in stays with its teammate", async () => {
     const ada = await newTeammate("Tess", "assistant");
     const bo = await newTeammate("Uma", "assistant");

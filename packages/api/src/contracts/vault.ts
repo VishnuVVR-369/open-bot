@@ -1,11 +1,6 @@
 import { z } from "zod";
 import { base, id, ok } from "../base";
-import {
-  vaultItemCreateSchema,
-  vaultItemInputSchema,
-  vaultItemPatchSchema,
-  vaultItemViewSchema,
-} from "../vault";
+import { vaultItemCreateSchema, vaultItemPatchSchema, vaultItemViewSchema } from "../vault";
 
 export const vaultContract = {
   /** Logins and cards, without their secrets. */
@@ -19,11 +14,6 @@ export const vaultContract = {
   create: base
     .input(vaultItemCreateSchema)
     .output(z.object({ id: z.string(), created: z.boolean() })),
-  /**
-   * Save a login or card: with `id`, the whole item again; without, a new one with no retry
-   * safety, for apps from before `create`. Its secret is encrypted on the server.
-   */
-  save: base.input(vaultItemInputSchema).output(z.object({ id: z.string() })),
   /**
    * Change a saved login or card: only the fields given, so an edit made elsewhere meanwhile to
    * another field stays. Secrets left out or empty keep what's saved.

@@ -20,7 +20,7 @@ export async function seedApi(database: TestDatabase, ids: ApiIds) {
   });
   await db
     .insert(s.chats)
-    .values({ id: ids.chat, kind: "direct", title: "Scout", ...owned(ids.teammate) });
+    .values({ id: ids.chat, kind: "direct", title: "Scout", main: true, ...owned(ids.teammate) });
   await db.insert(s.chatMembers).values({ chatId: ids.chat, ...owned(ids.teammate) });
   await db.insert(s.runs).values({
     id: ids.run,

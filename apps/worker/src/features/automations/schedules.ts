@@ -51,31 +51,6 @@ async function markedCheckIn(tx: Tx, teammateId: string): Promise<{ id: string }
   return row;
 }
 
-/**
- * A check-in added without its mark, by a web app or worker from before the mark while they were
- * being replaced, marked now as migration 0046 marked the ones before it: a quiet routine named
- * "Daily check-in", an enabled one over a paused one, then the oldest. Without this the switch
- * would add a second check-in next to it.
- */
-async function adoptCheckIn(tx: Tx, teammateId: string): Promise<{ id: string } | undefined> {
-  const [legacy] = await tx
-    .select({ id: schedules.id })
-    .from(schedules)
-    .where(
-      and(
-        eq(schedules.teammateId, teammateId),
-        eq(schedules.title, DAILY_CHECK_IN.title),
-        eq(schedules.quiet, true),
-        eq(schedules.kind, "cron"),
-      ),
-    )
-    .orderBy(sql`${schedules.enabled} desc`, asc(schedules.createdAt))
-    .limit(1);
-  if (!legacy) return undefined;
-  await tx.update(schedules).set({ checkIn: true }).where(eq(schedules.id, legacy.id));
-  return legacy;
-}
-
 export class ScheduleService {
   private timer: NodeJS.Timeout | null = null;
   private ticking = false;
@@ -284,8 +259,7 @@ export class ScheduleService {
       if (!teammate) throw new ScheduleError("That teammate no longer exists.", 404);
       if (on && teammate.archivedAt)
         throw new ScheduleError("That teammate is archived, so its check-in can't be on.", 409);
-      const existing =
-        (await markedCheckIn(tx, teammateId)) ?? (await adoptCheckIn(tx, teammateId));
+      const existing = await markedCheckIn(tx, teammateId);
       if (existing) {
         await this.setEnabledIn(tx, existing.id, on);
         return;

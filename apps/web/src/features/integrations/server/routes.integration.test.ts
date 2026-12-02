@@ -100,7 +100,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
       const offline = "The computer is offline.";
       answers.set(`/internal/connections/${docs!.id}/test`, {
         status: 503,
-        body: { error: offline },
+        body: { error: offline, code: "SERVICE_UNAVAILABLE" },
       });
       await expect(api.connections.test({ connectionId: docs!.id })).rejects.toMatchObject({
         code: "SERVICE_UNAVAILABLE",

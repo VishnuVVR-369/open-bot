@@ -20,8 +20,7 @@ const current = toolsRevision(DEVELOPER_INSTRUCTIONS, tools.specs());
 function fixture(
   generation = "1:0:0",
   agents = { seen: "# Test", written: "# Test" },
-  revision: string | null = current,
-  version = 0,
+  revision = current,
   access: { mode: "plan" | "api_key"; savedRoute?: string; env?: object } = { mode: "plan" },
 ) {
   const request = vi.fn(async (method: string) => ({
@@ -32,7 +31,6 @@ function fixture(
       where: async () => [
         {
           codexThreadId: "old",
-          toolsVersion: version,
           toolsRevision: revision,
           memoryGeneration: generation,
           authMode: access.mode,
@@ -103,18 +101,10 @@ describe("memory and Codex thread continuity", () => {
   });
   it("starts a fresh thread when the tools or developer instructions changed", async () => {
     // Codex keeps a thread's tools and instructions for life, so it can't continue onto new ones.
-    for (const revision of [toolsRevision("Older rules.", tools.specs()), null]) {
-      const f = fixture("1:0:0", undefined, revision);
-      expect(await f.ensure()).toBe("fresh");
-      expect(f.request.mock.calls[0]![0]).toBe("thread/start");
-    }
-    expect(toolsRevision(DEVELOPER_INSTRUCTIONS, [])).not.toBe(current);
-  });
-  it("starts a fresh thread when a worker from before the revision saved it last", async () => {
-    // That worker writes its TOOLS_VERSION and leaves the revision another worker recorded.
-    const f = fixture("1:0:0", undefined, current, 21);
+    const f = fixture("1:0:0", undefined, toolsRevision("Other rules.", tools.specs()));
     expect(await f.ensure()).toBe("fresh");
     expect(f.request.mock.calls[0]![0]).toBe("thread/start");
+    expect(toolsRevision(DEVELOPER_INSTRUCTIONS, [])).not.toBe(current);
   });
   it("clears MCP servers on a fork, so removed connections don't carry over", async () => {
     const f = fixture("1:0:0", { seen: "# Old", written: "# New" });
@@ -142,20 +132,20 @@ describe("model proxy routing and Codex thread continuity", () => {
     ];
 
   it("forks an API key thread from before the proxy onto it, without the key", async () => {
-    const f = fixture("1:0:0", undefined, current, 0, { mode: "api_key", env });
+    const f = fixture("1:0:0", undefined, current, { mode: "api_key", env });
     expect(await f.ensure()).toBe("forked");
     expect(forkConfig(f)).toEqual({ name: "OpenAI API", base_url: proxy, wire_api: "responses" });
     expect(JSON.stringify(f.request.mock.calls)).not.toContain("sk-test");
   });
 
   it("keeps a proxied API key thread while its route stays the same", async () => {
-    const f = fixture("1:0:0", undefined, current, 0, { mode: "api_key", savedRoute: proxy, env });
+    const f = fixture("1:0:0", undefined, current, { mode: "api_key", savedRoute: proxy, env });
     expect(await f.ensure()).toBe("old");
     expect(f.request).not.toHaveBeenCalled();
   });
 
   it("never sends it around the proxy when the proxy is turned off", async () => {
-    const f = fixture("1:0:0", undefined, current, 0, {
+    const f = fixture("1:0:0", undefined, current, {
       mode: "api_key",
       savedRoute: proxy,
       env: { ...env, MODEL_PROXY: false },
@@ -170,7 +160,7 @@ describe("model proxy routing and Codex thread continuity", () => {
     (f.request.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
 
   it("forks a plan thread from before the proxy onto its plan route, on Codex's own provider", async () => {
-    const f = fixture("1:0:0", undefined, current, 0, { mode: "plan", env });
+    const f = fixture("1:0:0", undefined, current, { mode: "plan", env });
     expect(await f.ensure()).toBe("forked");
     expect(f.request.mock.calls[0]![0]).toBe("thread/fork");
     expect(forkParams(f)).toMatchObject({
@@ -181,13 +171,13 @@ describe("model proxy routing and Codex thread continuity", () => {
   });
 
   it("keeps a proxied plan thread while its route stays the same", async () => {
-    const f = fixture("1:0:0", undefined, current, 0, { mode: "plan", savedRoute: planRoute, env });
+    const f = fixture("1:0:0", undefined, current, { mode: "plan", savedRoute: planRoute, env });
     expect(await f.ensure()).toBe("old");
     expect(f.request).not.toHaveBeenCalled();
   });
 
   it("forks a plan thread back to ChatGPT when the proxy is turned off", async () => {
-    const f = fixture("1:0:0", undefined, current, 0, {
+    const f = fixture("1:0:0", undefined, current, {
       mode: "plan",
       savedRoute: planRoute,
       env: { ...env, MODEL_PROXY: false },

@@ -77,7 +77,7 @@ The web app's procedures (`apps/web/src/lib/server/api/`) pass almost every writ
 An account's sign-in stays in the web app, which keeps the sign-in's state and saves the grant; the worker then makes or changes the account's connection.
 The web app writes memory itself, through the memory package that owns it, and the sign-in tables.
 Creating a teammate, archiving one and choosing the lead all take one advisory lock (`LOCKS.team` in `packages/db/src/locks.ts`), so two at once never share a slug or leave two leads.
-Secrets sent to `vault.create`, `vault.save`, `vault.patch`, `connections.save`, `email.save` and `settings.saveApiKey` are encrypted in the worker and never sent back.
+Secrets sent to `vault.create`, `vault.patch`, `connections.save`, `email.save` and `settings.saveApiKey` are encrypted in the worker and never sent back.
 In the browser, `attempt()` in `apps/web/src/lib/client/mutate.ts` turns a call into `{ ok, data }` or `{ ok, error }` with the server's own message.
 Input a procedure refuses answers 400 with its schema's messages, such as "Name the chat.", and the zod issues in `data.issues`.
 A write to something that changed since you saw it, like a teammate edited elsewhere or a suggestion already decided, fails with `STATE_CONFLICT` (409), one of the contract's declared errors (`API_ERRORS` in `packages/api/src/base.ts`).
@@ -192,16 +192,13 @@ The automation patches:
   Either on another kind is `400`.
 - Both are `404` when the automation was deleted.
 - `POST /internal/schedules/:id/run` takes an optional `runId` and answers `{ ok, started }`: a retry with the id runs nothing again and answers `started: false`, and `409` means it was used for another schedule (or the schedule's teammate is archived).
-  A worker from before `started` answered only `ok`; the web app reads that as started, since such a worker ignores `runId` and always starts a run.
 - `POST /internal/teammates/:id/check-in` takes `on`: it resumes or pauses the teammate's marked check-in, or adds one when it has none, and is `404` for an unknown teammate.
 
 The task routes:
 
 - `POST /internal/tasks/:id` changes what it's given.
-  Its `position` is deprecated: web apps from before `/move` send it, and the task goes before the first task past it.
 - `POST /internal/tasks/:id/move` takes `status` and `placement` (`end`, or `before` or `after` a task in that column) and places it against the whole column.
-  A web app that gets `404` here is talking to a worker from before `/move`, and sends `update` with a position instead.
-- `POST /internal/tasks/:id/start` takes an optional `startId`, the id of this ask (a retry with it answers the same and asks nobody again; `409` when it was used for another task or owner), and an optional `expectedOwnerId` (`409` when the task is someone else's now).
+- `POST /internal/tasks/:id/start` takes `startId`, the id of this ask (a retry with it answers the same and asks nobody again; `409` when it was used for another task or owner), and `expectedOwnerId` (`409` when the task is someone else's now).
   It answers with the chat the owner was asked in.
 
 ### Files
@@ -241,7 +238,7 @@ The task routes:
 | `POST /internal/settings/timezone`, `/monthly-cap`, `/api-key`, `/api-key/delete`                            | Your time zone, the API key's monthly cap, and the API key                                        |
 | `POST /internal/settings/model-log-retention`                                                                | How long model logs keep their bodies; starts a sweep                                             |
 | `POST /internal/vault/create`                                                                                | Add a login or card under the client's id; a retry answers `created: false`, 409 for another kind |
-| `POST /internal/vault`, `/internal/vault/:id/patch`, `/internal/vault/:id/delete`                            | Save a login or card, change only the fields given, or remove one                                 |
+| `/internal/vault/:id/patch`, `/internal/vault/:id/delete`                                                    | Change only the fields given of a login or card, or remove one                                    |
 | `POST /internal/pages/:id/pin`, `/internal/pages/:id/delete`                                                 | Pin or delete a page                                                                              |
 | `POST /internal/notifications/read`                                                                          | Mark notifications read                                                                           |
 | `GET /internal/telegram`, `POST /internal/telegram/connect`, `/link-code`, `/test`, `/unlink`, `/disconnect` | Telegram                                                                                          |
@@ -268,7 +265,7 @@ Routes marked ☀ work on the computer: the worker wakes the computer for them, 
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `GET /healthz`                  | Liveness, unauthenticated; `503` while the computer is unhealthy, unless the lifecycle manages it            |
 | `GET /health`                   | `ComputerHealth`: Codex state, screens with leases, egress                                                   |
-| `GET /lifecycle/capabilities`   | `{ version, enabled, phase? }`: whether botd's sleep state machine is on                                     |
+| `GET /lifecycle/capabilities`   | `{ enabled, phase? }`: whether botd's sleep state machine is on                                              |
 | `POST /lifecycle/lease`         | `{ owner, demand }`: claim the lifecycle and say how much work the worker has                                |
 | `POST /lifecycle/ensure`        | `{ owner }`: start what was stopped for sleep                                                                |
 | `POST /lifecycle/quiesce`       | `{ owner }`: stop everything so the computer can sleep; `409` while work still runs                          |
@@ -287,9 +284,6 @@ Routes marked ☀ work on the computer: the worker wakes the computer for them, 
 | `POST /pages/check` ☀           | `{ path }`: check a page in a headless browser; see [The checker](/docs/architecture/pages#the-checker)      |
 
 Errors from `/computer/fill` and `/computer/type-code` never repeat their input, which carries a secret.
-Your lease's routes were `/lease/user/*`, and typing a code was `/computer/type`, until the run lease renamed `botId` and `botName` to `teammateId` and `teammateName`.
-Taking your lease and typing a code take a screen from a run and answer with the run's lease, so they moved with that rename, and releasing your lease and recording your input moved with them.
-A worker and a computer on different versions get `404` before a screen changes hands or a code is typed, instead of botd acting and the worker failing on its answer and losing which run it interrupted.
 
 | Websocket            | Purpose                                                |
 | -------------------- | ------------------------------------------------------ |

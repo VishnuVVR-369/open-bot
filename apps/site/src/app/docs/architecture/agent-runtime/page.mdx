@@ -60,7 +60,6 @@ File access for the UI goes through Codex's `fs/*` methods, which run as the `bo
 open-bot keeps one Codex thread per teammate per lane of a chat.
 The conversation (`chat`) stays in `teammate_threads`, with its existing unique pair.
 Automation and email threads live in `chat_lane_threads`, uniquely keyed by `chat_id`, `teammate_id` and `lane`.
-Keeping the old conversation key lets an older worker keep running during deployment.
 
 Lanes are `chat`, `schedule:<id>`, `trigger:<id>`, and `inbox`.
 Only runs in the same lane wait for one another. Your messages steer only the conversation lane.

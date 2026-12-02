@@ -46,12 +46,11 @@ export type TakeoverWaitResult =
 
 /**
  * botd said you let a screen go, and nothing has settled its takeovers since: the reason botd gave
- * (only after you were idle or disconnected), and its version of the change, from a botd that
- * numbers them.
+ * (only after you were idle or disconnected), and its version of the change.
  */
 interface Release {
   reason?: TakeoverEndReason;
-  version?: LeaseVersion;
+  version: LeaseVersion;
 }
 
 export interface TakeoverOptions {
@@ -88,12 +87,12 @@ export class TakeoverService {
     ctx.computer.on("lease", (screenId, holder, previous, reason, version) => {
       // Control can come back without you pressing "Hand back": after inactivity or a lost connection.
       if (isOwnerLease(previous) && !isOwnerLease(holder) && !this.handingBack.has(screenId)) {
-        // A note a hand-back saved before botd refused it (a computer on another version) stays:
-        // the lease then ends here, when the computer restarts or you go idle or disconnect, and
-        // `returnNote` delivers the note with the reason.
+        // A note a hand-back saved before botd refused it stays: the lease then ends here, when
+        // the computer restarts or you go idle or disconnect, and `returnNote` delivers the note
+        // with the reason.
         const release: Release = {
           ...((reason === "user_idle" || reason === "user_disconnected") && { reason }),
-          ...(version && { version }),
+          version,
         };
         this.released.set(screenId, release);
         this.check(screenId, release);
@@ -125,11 +124,11 @@ export class TakeoverService {
   /**
    * botd says you no longer hold the screen. Its event can be late: botd sends events and answers on
    * different connections, so a hand-back's release event can arrive after the take-over queued
-   * behind it already holds the screen again. A botd that numbers its changes lets the worker's copy
-   * drop that event (`ComputerClient`), so it never gets here; for one that doesn't, the takeovers
-   * end only if botd, asked again under the screen's lock (after any take-over in flight finished),
-   * says you still don't hold it. A take-over or hand-back that ran first may already have settled
-   * the release (`finishReleasedBefore`, `handBack`).
+   * behind it already holds the screen again. botd numbers its changes, so the worker's copy drops
+   * that event (`ComputerClient`) and it never gets here. As a second check, the takeovers end only
+   * if botd, asked again under the screen's lock (after any take-over in flight finished), says you
+   * still don't hold it. A take-over or hand-back that ran first may already have settled the
+   * release (`finishReleasedBefore`, `handBack`).
    *
    * - botd can't be asked (it is unreachable, or the computer disconnected meanwhile): they end on
    *   botd's word, with its reason. A late event is only possible while botd answers.
@@ -180,11 +179,11 @@ export class TakeoverService {
   private async finishReleasedBefore(
     screenId: string,
     previous: LeaseHolder,
-    version: LeaseVersion | undefined,
+    version: LeaseVersion,
   ): Promise<void> {
     const release = this.released.get(screenId);
     if (!release || isOwnerLease(previous)) return;
-    if (release.version && version && leaseVersionBefore(version, release.version)) return;
+    if (leaseVersionBefore(version, release.version)) return;
     await this.finishActive(screenId, release);
   }
 

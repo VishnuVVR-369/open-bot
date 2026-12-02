@@ -5,10 +5,9 @@
 //
 // The monthly cap counts the API key's spend from these logs, so the writer also says what API
 // key spend it holds that the database doesn't have yet (`pendingApiCostMicros`), and when it
-// can't save it (`apiTrouble`). Every request it saves is marked as counted toward usage
-// (`counts_usage`). A gap keeps the cost of the API key requests it lost, so their spend still
-// counts once it is saved, and each gap holds the records of one calendar month (UTC), so that
-// spend counts in the month its requests started.
+// can't save it (`apiTrouble`). A gap keeps the cost of the API key requests it lost, so their
+// spend still counts once it is saved, and each gap holds the records of one calendar month (UTC),
+// so that spend counts in the month its requests started.
 import { EventEmitter } from "node:events";
 import {
   codexEvents,
@@ -459,10 +458,8 @@ export class ModelLogWriter extends EventEmitter<ModelLogWriterEvents> {
         tx,
         records.flatMap((record) => record.row.teammateId ?? []),
       );
-      // Every request counts toward usage: this worker writes no `usage_entries`.
       const requests = records.map((record) => ({
         ...record.row,
-        countsUsage: true,
         ...(record.row.teammateId && !teammates.has(record.row.teammateId)
           ? { teammateId: null }
           : {}),

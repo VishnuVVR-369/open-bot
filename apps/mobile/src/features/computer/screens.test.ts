@@ -49,6 +49,7 @@ function view(id: string, patch: Partial<ScreenView> = {}): ScreenView {
     id,
     teammate: teammate,
     online: true,
+    lifecycle: null,
     running: false,
     lease: null,
     requests: [],

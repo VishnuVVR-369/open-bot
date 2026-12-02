@@ -78,7 +78,7 @@ The guard checks code files for bot, primary (meaning the lead), desktop takeove
 The renames are done, the database included (migration `0043_rename_vocabulary`): `bots` and `bot_id` became `teammates` and `teammate_id`, `is_primary` became `is_lead`, `desktop_takeovers` became `screen_takeovers`, and the integrations `accounts` table became `account_connections`.
 Renamed web routes keep redirects for bookmarks and phone deep links.
 The teammates' folders on the computer stay at `/home/bot/bots/<slug>`: their absolute paths are written into Codex threads, memory, messages, published pages, and files teammates made (scripts, virtual environments, git worktrees), so moving them would break those.
-A later rename of anything stored uses `ALTER TABLE ... RENAME` and rewrites stored values in the same migration, with a plan for the window between migration and deploy.
+A later rename of anything stored uses `ALTER TABLE ... RENAME` and rewrites stored values in the same migration.
 
 ## Where to make common changes
 
@@ -156,6 +156,10 @@ Read the matching page before changing a subsystem, and update it when behavior 
 
 ## Workflow and scope
 
+- No cross-version compatibility.
+  All services (web, worker, computer, pages) deploy from one commit, and a deploy is a short maintenance window.
+  Do not add fallbacks for an older worker, web app, botd or phone build, and do not keep fields, routes or schema shapes for old rows or old files.
+  A schema change ships with a migration that rewrites the data.
 - Keep implementation work to one PR or bounded phase per thread. For a multi-phase task, keep the parent for coordination and use a delegate with a separate checkout for each independent implementation; return the diff summary, checks and remaining work. Start a new thread only when the owner asks.
 - Batch independent reads and searches in one tool turn. Find paths and symbols with `rg` first, then read the relevant code once; avoid repeated whole-file dumps. Keep large screenshot sets in the UI-review delegate and return a short summary.
 - Run at most two delegates concurrently, including reviewers. On a rate limit, preserve partial results and wait for access rather than starting replacement delegates in parallel.

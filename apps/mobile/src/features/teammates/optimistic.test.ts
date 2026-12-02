@@ -12,6 +12,7 @@ const teammate = (id: string, isLead: boolean): TeammateSummary => ({
   color: "#7C5CFF",
   emoji: "",
   autonomy: "risky",
+  areaId: null,
   isLead,
   directChatId: null,
   lastActiveAt: null,
@@ -99,7 +100,7 @@ describe("putting a teammate in an area", () => {
     });
     expect(error).toBeNull();
     expect(seen).toBe("career");
-    expect(areaOf(client, "iris")).toBeUndefined();
+    expect(areaOf(client, "iris")).toBeNull();
   });
 
   it("puts back only that teammate's area when the write fails", async () => {
