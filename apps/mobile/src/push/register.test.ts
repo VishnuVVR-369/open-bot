@@ -21,8 +21,10 @@ const native = vi.hoisted(() => ({
   signOut: Promise.resolve() as Promise<void>,
 }));
 vi.mock("react", () => ({
-  useEffect: (effect: () => () => void) => {
-    native.cleanup = effect();
+  // The hook's effects on a first render; the one that listens has the cleanup.
+  useEffect: (effect: () => void | (() => void)) => {
+    const cleanup = effect();
+    if (cleanup) native.cleanup = cleanup;
   },
 }));
 vi.mock("react-native", () => ({
@@ -108,7 +110,7 @@ afterEach(() => {
 describe("run progress", () => {
   it("tells the native module which chat is on screen while signed in", () => {
     native.initial.mockResolvedValue(null);
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     expect(native.visibleChat).toHaveBeenCalledWith("open-chat");
     native.chatListener!(null);
     native.chatListener!("other");
@@ -161,7 +163,7 @@ describe("registration", () => {
   it("registers the token with this session's registration, taken before any push can carry it", async () => {
     native.initial.mockResolvedValue(null);
     firebase();
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     await vi.waitFor(() => expect(registrations()).toEqual(["register token-1 reg-s1"]));
     expect(native.calls[0]).toBe("registration s1");
     // A new token: registered again, with the same sign-in.
@@ -177,7 +179,7 @@ describe("registration", () => {
     firebase();
     let finish!: () => void;
     native.signOut = new Promise((done) => (finish = done));
-    usePushNotifications("s2");
+    usePushNotifications("s2", false);
     await new Promise((done) => setTimeout(done, 10));
     // Nothing of the new sign-in yet: the old one's reset can't undo it.
     expect(native.calls).toEqual([]);
@@ -193,7 +195,7 @@ describe("registration", () => {
     firebase();
     // The server is down after an upgrade.
     native.stored = () => Promise.reject(new Error("503"));
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     await vi.advanceTimersByTimeAsync(0);
     expect(registrations()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(5_000);
@@ -221,7 +223,7 @@ describe("registration", () => {
     // Opened in airplane mode: the listener never hears of going offline, only of coming back.
     native.networkNow = { isConnected: false, isInternetReachable: false };
     native.stored = () => Promise.reject(new Error("offline"));
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     // Every try fails while offline, until none is left.
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(registrations()).toHaveLength(4);
@@ -236,7 +238,7 @@ describe("registration", () => {
     native.initial.mockResolvedValue(null);
     firebase();
     native.stored = () => Promise.reject(new Error("offline"));
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     await vi.advanceTimersByTimeAsync(0);
     expect(registrations()).toHaveLength(1);
     native.cleanup!();
@@ -253,7 +255,7 @@ describe("registration", () => {
     firebase();
     let finish!: () => void;
     native.signOut = new Promise((done) => (finish = done));
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     native.cleanup!();
     native.cleanup = null;
     finish();
@@ -268,14 +270,14 @@ describe("notification navigation", () => {
       notification: { id: "takeover-cold", data: { url: "/screens/b1?takeover=t1" } },
       pressAction: { id: "type-code" },
     });
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     await vi.waitFor(() =>
       expect(native.push).toHaveBeenCalledWith("/screens/b1?takeover=t1&code=1"),
     );
   });
   it("opens a Review received after sign-in when an already mounted app resumes", async () => {
     native.initial.mockResolvedValue(null);
-    usePushNotifications("s1");
+    usePushNotifications("s1", false);
     await vi.waitFor(() => expect(native.initial).toHaveBeenCalledOnce());
     expect(native.push).not.toHaveBeenCalled();
 

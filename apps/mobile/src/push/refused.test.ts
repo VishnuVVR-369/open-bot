@@ -26,11 +26,15 @@ const phone = vi.hoisted(() => ({
   initial: null as unknown,
   /** The screens a notification opened. */
   opened: [] as string[],
+  /** The router: the test below gives it the navigator's view of what is in front. */
+  push: (_url: string): void => {},
   appState: new Set<(state: string) => void>(),
   network: null as null | ((state: { isConnected: boolean; isInternetReachable: boolean }) => void),
   disk: new Map<string, string>(),
-  /** The effect's cleanup, as React keeps it until you sign out. */
-  cleanup: null as null | (() => void),
+  /** The hook's effects, as React keeps them: each runs again only when what it depends on changed. */
+  effects: [] as { deps: unknown[]; cleanup: void | (() => void) }[],
+  /** Which of them the render in progress has reached. */
+  effect: 0,
 }));
 interface Shown {
   id: string;
@@ -51,8 +55,13 @@ const server = vi.hoisted(() => ({
 }));
 
 vi.mock("react", () => ({
-  useEffect: (effect: () => void | (() => void)) => {
-    phone.cleanup = effect() ?? null;
+  useEffect: (effect: () => void | (() => void), deps: unknown[]) => {
+    const kept = phone.effects[phone.effect];
+    if (!kept || deps.some((dep, at) => !Object.is(dep, kept.deps[at]))) {
+      kept?.cleanup?.();
+      phone.effects[phone.effect] = { deps, cleanup: effect() };
+    }
+    phone.effect += 1;
   },
 }));
 vi.mock("react-native", () => ({
@@ -116,7 +125,7 @@ vi.mock("expo-network", () => ({
   },
   getNetworkStateAsync: async () => ({ isConnected: true, isInternetReachable: true }),
 }));
-vi.mock("expo-router", () => ({ router: { push: (url: string) => void phone.opened.push(url) } }));
+vi.mock("expo-router", () => ({ router: { push: (url: string) => phone.push(url) } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: async (key: string) => phone.disk.get(key) ?? null,
@@ -161,6 +170,9 @@ let register: Register;
 let check: VersionCheck;
 let outbox: Outbox;
 let warned: ReturnType<typeof vi.spyOn>;
+let stopRendering: () => void;
+/** Screens opened while the layout's last render still had the update screen in front. */
+const openedWithUpdateScreenInFront: string[] = [];
 
 /** The server's answer to a request: its refusal of this build, or what the procedure answers. */
 async function serve(request: Request | string | URL): Promise<Response> {
@@ -195,9 +207,23 @@ async function settled() {
   for (let turn = 0; turn < 5; turn += 1) await new Promise((done) => setTimeout(done, 0));
 }
 
+/**
+ * The root layout renders: signed in, with the update screen in front for as long as the version
+ * check says the server refuses this build. It renders again whenever that changes.
+ */
+function render() {
+  phone.effect = 0;
+  register.usePushNotifications("s1", check.versionMismatch() !== null);
+}
+
+/** You sign out: React runs each effect's cleanup. */
+function signOut() {
+  for (const { cleanup } of phone.effects.splice(0)) cleanup?.();
+}
+
 /** You're signed in, and this phone is registered for pushes. */
 async function signIn() {
-  register.usePushNotifications("s1");
+  render();
   await vi.waitFor(() =>
     expect(server.registered).toEqual([{ token: "token-1", registration: "reg-s1" }]),
   );
@@ -271,11 +297,17 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   phone.tray.clear();
-  phone.foreground = phone.message = phone.tokenRefreshed = phone.network = phone.cleanup = null;
+  phone.foreground = phone.message = phone.tokenRefreshed = phone.network = null;
   phone.token = "token-1";
   phone.tokenAsked = 0;
   phone.initial = null;
   phone.opened.length = 0;
+  openedWithUpdateScreenInFront.length = 0;
+  phone.push = (url) => {
+    phone.opened.push(url);
+    // The navigator has the app's screens only once the layout rendered them.
+    if (phone.effects[0]?.deps[1] !== false) openedWithUpdateScreenInFront.push(url);
+  };
   phone.appState.clear();
   phone.disk.clear();
   server.accepts = true;
@@ -283,10 +315,14 @@ beforeEach(() => {
   server.registered.length = 0;
   vi.stubGlobal("fetch", serve);
   warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  // As React does after the version check changes, and not at once: the navigator has the app's
+  // screens back only some time after every listener has heard of it.
+  stopRendering = check.subscribeVersionMismatch(() => void setTimeout(render, 0));
 });
 afterEach(async () => {
   // Signed out, and the next test's server takes this build again.
-  phone.cleanup?.();
+  stopRendering();
+  signOut();
   server.accepts = true;
   await check.checkVersionAgain(() => serve("https://open-bot.test/api/mobile/version"));
   vi.unstubAllGlobals();
@@ -391,7 +427,7 @@ describe("what waits until the server takes this build", () => {
   it("gives up on a registration the server refused, and registers once the two match", async () => {
     // The app starts on a build the server already refuses: its registration is what finds out.
     server.accepts = false;
-    register.usePushNotifications("s1");
+    render();
     await vi.waitFor(() => expect(check.versionMismatch()).not.toBeNull());
     await settled();
     expect(server.reached).toEqual(["push/registerDevice"]);
@@ -433,6 +469,8 @@ describe("what waits until the server takes this build", () => {
     // Not forgotten as already opened: it opens now, once.
     await serverTakesThisBuild();
     expect(phone.opened).toEqual(["/approvals/a1"]);
+    // Only once the app's screens are back: the navigator drops a screen opened before that.
+    expect(openedWithUpdateScreenInFront).toEqual([]);
     await appBecomes("background");
     await appBecomes("active");
     expect(phone.opened).toEqual(["/approvals/a1"]);
@@ -455,9 +493,11 @@ describe("what waits until the server takes this build", () => {
 
 describe("the root layout", () => {
   it("keeps notifications mounted for the whole sign-in, whatever the server says of this build", () => {
-    // With the hook switched off while the server refuses the build, Notifee and FCM have no
+    // With the session switched off while the server refuses the build, Notifee and FCM have no
     // listener while the update screen is in front: a reply typed into a notification is lost.
-    // The hook holds back what must wait (registering, opening screens) by itself.
+    // The hook holds back what must wait (registering, opening screens) by itself, and is told
+    // only whether the update screen is in front: until the navigator has left it, since it goes
+    // back to the tabs then and drops a screen opened before that (seen on a device).
     const file = path.join(import.meta.dirname, "../app/_layout.tsx");
     const tree = ts.createSourceFile(
       file,
@@ -477,6 +517,6 @@ describe("the root layout", () => {
       ts.forEachChild(node, visit);
     };
     visit(tree);
-    expect(mounted).toEqual([["session?.session.id ?? null"]]);
+    expect(mounted).toEqual([["session?.session.id ?? null", "updateScreen"]]);
   });
 });

@@ -39,12 +39,22 @@ function open(url: unknown) {
 }
 
 /**
+ * Whether the update screen is in front, as the root layout last rendered it. The version check
+ * changes a moment before the navigator has the app's screens back, and a screen opened in
+ * between is dropped, so what a press may open goes by both.
+ */
+let updateScreenInFront = false;
+
+/** Whether a notification may open its screen now: not while the update screen must stay in front. */
+const mayOpen = () => !updateScreenInFront && versionMismatch() === null;
+
+/**
  * A notification pressed while the app is in front opens its screen. Not while the server refuses
  * this build: the update screen stays in front, and the press isn't remembered as handled, so
  * `openInitialNotification` opens it once the two match.
  */
 function openPressed(notification: Notification | undefined, action: unknown) {
-  if (versionMismatch()) return;
+  if (!mayOpen()) return;
   const { url, key } = pressTarget(notification, action);
   if (key) openedInitial.add(key);
   open(url);
@@ -53,10 +63,10 @@ function openPressed(notification: Notification | undefined, action: unknown) {
 /** Opens the screen of the notification that brought the app to the front, once. */
 async function openInitialNotification() {
   // Not asked for while refused, so nothing can use it up before it may open.
-  if (versionMismatch()) return;
+  if (!mayOpen()) return;
   const initial = await notifee.getInitialNotification();
   // The server may have refused this build while Android answered.
-  if (!initial || versionMismatch()) return;
+  if (!initial || !mayOpen()) return;
   const { url, key } = pressTarget(initial.notification, initial.pressAction?.id);
   if (!key || openedInitial.has(key)) return;
   openedInitial.add(key);
@@ -83,13 +93,22 @@ async function register(token: string, registration: string): Promise<void> {
  * registration that failed is tried again with backoff, and stops when you sign out.
  *
  * Mounted for the whole sign-in, also while the server refuses this build (`lib/version-check.ts`)
- * and the update screen is in front. The listeners stay: without them a reply typed into a
- * notification, or an Approve, pressed while the app is in front would reach nobody and be lost,
- * and a push would never show. Their handlers fail safe by themselves, since the calls they make
- * never leave the phone. What must wait for the two to match is held back here: registering the
- * token, and opening a screen from a notification. Both catch up the moment they match.
+ * and the update screen is in front (`updateScreen`, as the root layout renders it). The
+ * listeners stay: without them a reply typed into a notification, or an Approve, pressed while
+ * the app is in front would reach nobody and be lost, and a push would never show. Their handlers
+ * fail safe by themselves, since the calls they make never leave the phone. What must wait for
+ * the two to match is held back here, and catches up without a restart: the token is registered
+ * the moment they match, and a notification pressed meanwhile opens its screen once the app's
+ * screens are back.
  */
-export function usePushNotifications(sessionId: string | null) {
+export function usePushNotifications(sessionId: string | null, updateScreen: boolean) {
+  // Before the listeners' effect, so they never see the screen of the render before.
+  useEffect(() => {
+    const was = updateScreenInFront;
+    updateScreenInFront = updateScreen;
+    // The app's screens are rendered again: what was pressed while they weren't opens now.
+    if (sessionId && was && !updateScreen) void openInitialNotification();
+  }, [sessionId, updateScreen]);
   useEffect(() => {
     if (!sessionId) return;
     const cleanups: (() => void)[] = [];
@@ -136,10 +155,7 @@ export function usePushNotifications(sessionId: string | null) {
         if (versionMismatch()) {
           registrar?.stop();
           registrar = null;
-          return;
-        }
-        keepRegistered();
-        void openInitialNotification();
+        } else keepRegistered();
       }),
     );
     // A run's progress notification goes while its chat is on screen, where the run shows anyway.

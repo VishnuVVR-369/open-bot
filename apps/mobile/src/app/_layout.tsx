@@ -5,6 +5,7 @@ import {
   SplashScreen,
   Stack,
   ThemeProvider,
+  usePathname,
   type Theme,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -58,12 +59,16 @@ function App() {
   // the server or opens a screen; what keeps your words or shows you something stays mounted and
   // holds itself back (notifications, the outbox).
   const refused = useVersionMismatch() !== null;
+  // The update screen is in front until the navigator has left it. It goes back to the tabs
+  // then, and drops a screen opened before that, so what opens a screen by itself waits for this.
+  const updateScreen = usePathname() === "/update" || refused;
   useCheckVersionOnReturn(refused);
   const running = signedIn && !refused;
   const lock = useAppLock(isPending ? "pending" : signedIn ? "signedIn" : "signedOut");
   // Not `running`: a reply typed into a notification with the update screen in front still needs
-  // its listener. The hook registers no token and opens no screen while the build is refused.
-  usePushNotifications(session?.session.id ?? null);
+  // its listener. The hook registers no token while the build is refused, and opens no screen
+  // while the update screen is in front.
+  usePushNotifications(session?.session.id ?? null, updateScreen);
   useSignOutWhenSessionEnds({ data: session, isPending, error });
   useTrackPresence(signedIn);
   // A phone connection that an offline sign-out couldn't revoke is revoked once back.
@@ -72,7 +77,7 @@ function App() {
   // stops by itself the moment the server refuses this build, and keeps every message.
   useOutboxSender(session?.user.id ?? null);
   // Something shared from another app opens once you're signed in and past the lock.
-  useIncomingShares(running && !lock.locked && !lock.checking);
+  useIncomingShares(signedIn && !updateScreen && !lock.locked && !lock.checking);
 
   // Signed out elsewhere, or the session expired: back to sign-in, with nothing left behind.
   useEffect(() => setUnauthorizedHandler(() => void sessionGone()), []);
