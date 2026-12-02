@@ -15,7 +15,8 @@ import { haptics } from "@/lib/haptics";
 import { HeaderButton } from "@/features/home/components/header-actions";
 import { saveEntry, shareEntry } from "@/features/files/actions";
 import { FileMenu, type FileAction } from "@/features/files/components/file-menu";
-import { fileHeaders, fileName, fileUrl, openInApp, readTextFile } from "@/features/files/files";
+import { fileName, fileUrl, openInApp, readTextFile } from "@/features/files/files";
+import { requestHeaders } from "@/lib/auth";
 import { queryKeys } from "@/lib/query";
 import { fonts, radius, space, useColors } from "@/theme";
 
@@ -138,7 +139,7 @@ function ImagePreview({ path }: { path: string }) {
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    void fileHeaders().then(setHeaders);
+    void requestHeaders().then(setHeaders);
   }, []);
   if (!headers) return <Loading />;
   if (failed)

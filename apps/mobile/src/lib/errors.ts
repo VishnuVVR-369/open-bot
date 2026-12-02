@@ -8,9 +8,9 @@ export function errorMessage(error: unknown, fallback = "Something went wrong.")
   const call = callError(error);
   if (call) {
     if (call.code === "INTERNAL_SERVER_ERROR") return fallback;
-    if (isMissingProcedure(error)) {
-      return "This open-bot server is out of date. Deploy the latest version to use the app.";
-    }
+    // A 404 the API didn't send itself: the server has no such procedure, though it took this
+    // build's number (`lib/version-check.ts` words a build it refuses). It has no words of its own.
+    if (call.code === "NOT_FOUND" && call.defined === false) return fallback;
     // A failure from something in front of the API, like the host while open-bot restarts.
     if (call.defined === false && typeof call.status === "number" && call.status >= 500) {
       return "open-bot isn't answering right now. Try again in a moment.";
@@ -31,15 +31,6 @@ export function isConnectionFailure(error: unknown): boolean {
     error instanceof TypeError ||
     (error instanceof Error && error.message.startsWith("fetch failed"))
   );
-}
-
-/**
- * A 404 the API didn't send itself: the server answering doesn't have this procedure, because it
- * is older than the phone's API.
- */
-export function isMissingProcedure(error: unknown): boolean {
-  const call = callError(error);
-  return call?.code === "NOT_FOUND" && call.defined === false;
 }
 
 /** The server said what you asked for isn't there (archived, or deleted): asking again won't help. */

@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { FileText } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { StyleSheet, useColorScheme, View, type StyleProp, type ViewStyle } from "react-native";
-import { fileHeaders } from "@/features/files/files";
+import { requestHeaders } from "@/lib/auth";
 import { pageThumbnailUrl } from "@/features/pages/pages";
 import { useColors } from "@/theme";
 
@@ -21,7 +21,7 @@ export function PageThumb({
   useEffect(() => setFailed(false), [versionId, theme]);
   useEffect(() => {
     let current = true;
-    void fileHeaders().then((value) => current && setHeaders(value));
+    void requestHeaders().then((value) => current && setHeaders(value));
     return () => {
       current = false;
     };

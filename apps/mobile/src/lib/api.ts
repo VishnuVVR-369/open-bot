@@ -1,17 +1,14 @@
 import { createApiClient } from "@open-bot/api";
-import { sessionCookie } from "./auth";
+import { requestHeaders } from "./auth";
 import { APP_URL } from "./config";
+import { checked } from "./version-check";
 
 /** The typed open-bot API, as you. */
 export const api = createApiClient({
   appUrl: APP_URL,
-  headers: async () => {
-    const cookie = await sessionCookie();
-    const headers: Record<string, string> = cookie ? { cookie } : {};
-    return headers;
-  },
+  headers: requestHeaders,
   // The cookie goes in the header; letting fetch manage cookies too can send a stale one.
-  fetch: (request, init) => {
+  fetch: checked((request: Request | string | URL, init?: RequestInit) => {
     const controller = new AbortController();
     const existing = init?.signal ?? (request instanceof Request ? request.signal : undefined);
     const abort = () => controller.abort();
@@ -24,5 +21,5 @@ export const api = createApiClient({
         existing?.removeEventListener("abort", abort);
       },
     );
-  },
+  }),
 });

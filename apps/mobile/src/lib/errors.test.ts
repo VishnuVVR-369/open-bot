@@ -6,12 +6,12 @@ import {
   errorMessage,
   FileError,
   isGone,
-  isMissingProcedure,
   isNotFound,
   isRetryable,
   isStateConflict,
   isUnauthorized,
 } from "./errors";
+import { VersionMismatchError } from "./version-check";
 
 /** What the real client throws when the server answers with `response`. */
 async function failure(response: () => Response): Promise<unknown> {
@@ -26,15 +26,35 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 describe("call errors", () => {
-  it("says the server is out of date when it has no API to answer with", async () => {
+  it("has no words of its own for a procedure the server doesn't have", async () => {
     const error = await failure(
       () => new Response("<!DOCTYPE html><html></html>", { status: 404 }),
     );
-    expect(errorMessage(error)).toMatch(/out of date/);
+    // A build the server refuses is told so before this (`version-check.ts`); here the two
+    // agreed on their number, so there is nothing to say but that it failed.
+    expect(errorMessage(error)).toBe("Something went wrong.");
+    expect(errorMessage(error, "Couldn't load it.")).toBe("Couldn't load it.");
     expect(isRetryable(error)).toBe(false);
-    // Not the chat that's missing: the whole API.
+    // Not the chat that's missing: the whole procedure.
     expect(isGone(error)).toBe(false);
-    expect(isMissingProcedure(error)).toBe(true);
+  });
+
+  it("words a build the server refuses once, and never tries it again", () => {
+    const older = new VersionMismatchError({ app: 3, server: 4 });
+    expect(errorMessage(older)).toBe(
+      "This build is older than your open-bot server. Install the latest build.",
+    );
+    const newer = new VersionMismatchError({ app: 5, server: 4 });
+    expect(errorMessage(newer)).toBe(
+      "This build is newer than your open-bot server. Deploy the latest version.",
+    );
+    for (const error of [older, newer]) {
+      expect(isRetryable(error)).toBe(false);
+      // Not a lost session, and nothing you opened is gone: it must not sign you out.
+      expect(isUnauthorized(error)).toBe(false);
+      expect(isGone(error)).toBe(false);
+      expect(isNotFound(error)).toBe(false);
+    }
   });
 
   it("uses the server's words for its own errors, and doesn't retry them", async () => {
@@ -52,8 +72,6 @@ describe("call errors", () => {
     expect(isRetryable(error)).toBe(false);
     expect(isGone(error)).toBe(true);
     expect(isNotFound(error)).toBe(true);
-    // The server has the procedure: what it was asked about is gone.
-    expect(isMissingProcedure(error)).toBe(false);
   });
 
   it("reads a link whose id was turned down as not found, not as worth retrying", async () => {

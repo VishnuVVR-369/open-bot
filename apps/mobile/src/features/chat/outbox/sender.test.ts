@@ -1,4 +1,10 @@
-import type { MessageView, SendMessageInput, UploadAnswer } from "@open-bot/api";
+import {
+  MOBILE_API_HEADER,
+  MOBILE_API_VERSION,
+  type MessageView,
+  type SendMessageInput,
+  type UploadAnswer,
+} from "@open-bot/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const disk = vi.hoisted(() => ({
@@ -443,5 +449,119 @@ describe("the outbox sender", () => {
     sender.wake();
     await flush();
     expect(sends[0]!.input).toMatchObject({ text: "final", mentions: ["t1"] });
+  });
+});
+
+describe("a build the server refuses", () => {
+  type VersionCheck = typeof import("../../../lib/version-check");
+  let version: VersionCheck;
+  let stop: () => void;
+  /** What reached the server. */
+  let reached: string[];
+  /** Whether the server takes this build now. */
+  let accepts: boolean;
+
+  /** The server's refusal: its status, with the number it runs. */
+  const refusal = () =>
+    new Response(JSON.stringify({ error: "refused" }), {
+      status: 426,
+      headers: { [MOBILE_API_HEADER]: String(MOBILE_API_VERSION + 1) },
+    });
+
+  beforeEach(async () => {
+    version = (await import("../../../lib/version-check")) as VersionCheck;
+    reached = [];
+    accepts = false;
+    // The app's own send: through its checked fetch, to a server that refuses this build.
+    const fetch = version.checked(async (text: string) => {
+      reached.push(text);
+      return accepts ? new Response("{}", { status: 200 }) : refusal();
+    });
+    deps.send.mockImplementation(async (input: SendMessageInput) => {
+      await fetch(input.text);
+      return saved(input);
+    });
+    const { runWhileAccepted } = (await import("./sender")) as Sender;
+    stop = runWhileAccepted(sender, "u1");
+  });
+  afterEach(() => stop());
+
+  it("keeps every message as it was, and sends nothing more until the two match", async () => {
+    await write("a", "one");
+    await write("a", "two");
+    await flush();
+    // The first message found out; the one behind it never left.
+    expect(reached).toEqual(["one"]);
+    expect(version.versionMismatch()).not.toBeNull();
+    const kept = outbox.getOutbox();
+    expect(kept.items.map((item) => item.text)).toEqual(["one", "two"]);
+    for (const item of kept.items)
+      expect(item).toMatchObject({ failed: false, error: null, attempts: 0, nextAttemptAt: 0 });
+    expect(kept.sending.size).toBe(0);
+    // Not a lost session: it doesn't sign you out.
+    expect(deps.signedOut).not.toHaveBeenCalled();
+    expect(outbox.outboxSenderActive()).toBe(false);
+
+    // Back online, back in the app, a new message, a long wait: nothing goes.
+    sender.wake();
+    await write("b", "three");
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(reached).toEqual(["one"]);
+    expect(texts()).toEqual(["one", "two", "three"]);
+    // Saved, so they survive the app being closed while it waits for the update.
+    await outbox.outboxSaved();
+    expect(outbox.parseOutbox(disk.values.get(outbox.OUTBOX_KEY) ?? null)).toHaveLength(3);
+
+    // The server takes this build now: everything goes, each chat in the order written.
+    accepts = true;
+    expect(await version.checkVersionAgain(async () => new Response("{}", { status: 200 }))).toBe(
+      "matched",
+    );
+    await flush();
+    await flush();
+    expect(reached).toEqual(["one", "one", "three", "two"]);
+    expect(texts()).toEqual([]);
+  });
+
+  it("keeps a message whose file was refused with it", async () => {
+    // The upload reads the refusal as the app's own does (`uploadAttachment`), then gives up.
+    deps.upload.mockImplementation(async () => {
+      try {
+        version.noteAnswer(426, String(MOBILE_API_VERSION + 1));
+      } catch {
+        // The upload's own answer follows.
+      }
+      return { kind: "failed", message: "This build is older than your open-bot server." };
+    });
+    const file = { uri: "file:///cache/one.txt", name: "one.txt", mime: "text/plain", size: 3 };
+    await write("a", "with a file", { files: [file] });
+    await flush();
+    expect(deps.upload).toHaveBeenCalledTimes(1);
+    expect(reached).toEqual([]);
+    expect(outbox.getOutbox().items[0]).toMatchObject({
+      failed: false,
+      error: null,
+      // Its words never left: it is still yours to change.
+      attempted: false,
+    });
+    expect(outbox.getOutbox().sending.size).toBe(0);
+    sender.wake();
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(deps.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing when the server already refuses this build", async () => {
+    stop();
+    try {
+      version.noteAnswer(426, String(MOBILE_API_VERSION + 1));
+    } catch {
+      // Refused by another request, before anyone signed in.
+    }
+    await write("a", "one");
+    const { runWhileAccepted } = (await import("./sender")) as Sender;
+    stop = runWhileAccepted(sender, "u1");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reached).toEqual([]);
+    expect(outbox.getOutbox().items[0]).toMatchObject({ failed: false, attempted: false });
   });
 });

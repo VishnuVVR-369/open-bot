@@ -39,6 +39,9 @@ async function rpc(procedure, input) {
     method: "POST",
     headers: {
       "content-type": "application/json",
+      // As the web app's own page: a write without an origin is taken for the Android app's,
+      // which must say the number it was built with.
+      origin: new URL(appUrl).origin,
       cookie: `better-auth.session_token=${session.value}`,
     },
     body: JSON.stringify({ json: input }),

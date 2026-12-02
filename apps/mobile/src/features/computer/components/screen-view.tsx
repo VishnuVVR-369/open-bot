@@ -4,12 +4,18 @@ import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from "reac
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { viewerHtml } from "@/computer/viewer-html";
 import { api } from "@/lib/api";
-import { sessionCookie } from "@/lib/auth";
+import { requestHeaders } from "@/lib/auth";
 import { ComputerAccess } from "@/features/computer/computer-access";
 import { APP_URL } from "@/lib/config";
 import { queryClient, queryKeys } from "@/lib/query";
+import { checked } from "@/lib/version-check";
 import { radius } from "@/theme";
 import { ScreenMessage, useScreenSurface } from "./screen-surface";
+
+/** Asks for the viewer's token, as you. */
+const fetchToken = checked((headers: Record<string, string>) =>
+  fetch(`${APP_URL}/api/desktop/token`, { headers, credentials: "omit", cache: "no-store" }),
+);
 
 /** Every screen is 1280x800, so a view this shape shows it edge to edge. */
 export const SCREEN_ASPECT_RATIO = 1280 / 800;
@@ -82,12 +88,7 @@ export function ScreenView({
     setStatus(retrying());
     void (async () => {
       try {
-        const cookie = await sessionCookie();
-        const response = await fetch(`${APP_URL}/api/desktop/token`, {
-          headers: cookie ? { cookie } : {},
-          credentials: "omit",
-          cache: "no-store",
-        });
+        const response = await fetchToken(await requestHeaders());
         if (!response.ok) throw new Error("No token");
         const { url, token } = (await response.json()) as { url: string; token: string };
         if (disposed || generation.current !== current) return;

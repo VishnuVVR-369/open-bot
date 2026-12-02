@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
-import { createApiClient, type ChatData } from "@open-bot/api";
+import { createApiClient, mobileApiHeaders, type ChatData } from "@open-bot/api";
 import { expect, test } from "./fixtures";
 
 const databaseUrl = process.env.POCKET_TEST_DATABASE_URL;
@@ -95,7 +95,10 @@ test.describe("isolated pocket inbox regression", () => {
     const cookie = (await context.cookies(baseURL))
       .map((entry) => `${entry.name}=${entry.value}`)
       .join("; ");
-    const api = createApiClient({ appUrl: baseURL!, headers: () => ({ cookie }) });
+    const api = createApiClient({
+      appUrl: baseURL!,
+      headers: () => ({ cookie, ...mobileApiHeaders() }),
+    });
     const { teammateId, chatId, runs } = await seedChat(75);
     const target = runs[0]!;
     const notification = (
@@ -227,7 +230,10 @@ test.describe("isolated pocket inbox regression", () => {
     const cookie = (await context.cookies(baseURL))
       .map((entry) => `${entry.name}=${entry.value}`)
       .join("; ");
-    const api = createApiClient({ appUrl: baseURL!, headers: () => ({ cookie }) });
+    const api = createApiClient({
+      appUrl: baseURL!,
+      headers: () => ({ cookie, ...mobileApiHeaders() }),
+    });
     expect((await api.chats.list()).find((chat) => chat.id === chatId)?.unread).toBe(true);
     await db.query("select pg_notify('openbot_chat',$1)", [chatId]);
     await expect(page.getByText(text, { exact: true })).toBeVisible();

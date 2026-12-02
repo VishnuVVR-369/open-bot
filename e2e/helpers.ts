@@ -28,7 +28,9 @@ export const worker = createWorkerClient({
 
 /**
  * The app's API (`@open-bot/api`), as the browser of `page` calls it: with its session cookie, read
- * when each call is made, so it follows a sign-in or sign-out in the test.
+ * when each call is made, so it follows a sign-in or sign-out in the test, and with the page's
+ * origin, which every write from a browser carries (one without is taken for the Android app's,
+ * which must say the number it was built with).
  */
 export function apiFor(page: Page): ApiClient {
   const appUrl = test.info().project.use.baseURL;
@@ -36,6 +38,7 @@ export function apiFor(page: Page): ApiClient {
   return createApiClient({
     appUrl,
     headers: async () => ({
+      origin: new URL(appUrl).origin,
       cookie: (await page.context().cookies(appUrl))
         .map((entry) => `${entry.name}=${entry.value}`)
         .join("; "),

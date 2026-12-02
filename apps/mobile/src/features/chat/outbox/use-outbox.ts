@@ -17,7 +17,7 @@ import { queryClient, queryKeys } from "@/lib/query";
 import { sessionGone } from "@/lib/session";
 import { uploadAttachment } from "@/features/files/uploads";
 import { pendingMessages, unsentByChat, type PendingMessage } from "./pending";
-import { createOutboxSender } from "./sender";
+import { createOutboxSender, runWhileAccepted } from "./sender";
 
 function fileKept(uri: string): boolean {
   try {
@@ -47,14 +47,15 @@ const sender = createOutboxSender({
 let signedInAs: string | null = null;
 
 /**
- * Sends what's in the outbox while `userId` is signed in: at once, when the phone is back online,
- * and when you come back to the app. Mounted once, in the root layout.
+ * Sends what's in the outbox while `userId` is signed in and the server takes this build: at
+ * once, when the phone is back online, and when you come back to the app. Mounted once, in the
+ * root layout.
  */
 export function useOutboxSender(userId: string | null) {
   useEffect(() => {
     if (!userId) return;
     signedInAs = userId;
-    void sender.start(userId);
+    const stop = runWhileAccepted(sender, userId);
     const network = subscribeOnline((online) => {
       if (online) sender.wake();
     });
@@ -64,7 +65,7 @@ export function useOutboxSender(userId: string | null) {
     return () => {
       network();
       app.remove();
-      sender.stop();
+      stop();
       if (signedInAs === userId) signedInAs = null;
     };
   }, [userId]);

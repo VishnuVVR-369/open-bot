@@ -2,9 +2,10 @@ import { fileKind } from "@open-bot/domain";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import Downloads from "../../../modules/downloads";
-import { sessionCookie } from "../../lib/auth";
+import { requestHeaders } from "../../lib/auth";
 import { APP_URL } from "../../lib/config";
 import { FileError } from "../../lib/errors";
+import { checked, refuseWhileMismatched } from "../../lib/version-check";
 import { downloadProblem } from "./folders";
 
 /** A file on the computer, as the web serves it to you. */
@@ -13,12 +14,6 @@ export function fileUrl(path: string, inline = true): string {
 }
 
 export const fileName = (path: string) => path.split("/").pop() || "file";
-
-/** The headers that make a file request yours. */
-export async function fileHeaders(): Promise<Record<string, string>> {
-  const cookie = await sessionCookie();
-  return cookie ? { cookie } : {};
-}
 
 const MIME: Record<string, string> = {
   pdf: "application/pdf",
@@ -51,9 +46,13 @@ export function mimeOf(name: string): string {
   return "application/octet-stream";
 }
 
+const fetchFile = checked((url: string, headers: Record<string, string>) =>
+  fetch(url, { headers }),
+);
+
 /** Fetches a text file from the computer. */
 export async function readTextFile(path: string): Promise<string> {
-  const response = await fetch(fileUrl(path), { headers: await fileHeaders() });
+  const response = await fetchFile(fileUrl(path), await requestHeaders());
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new FileError(response.status, body?.error ?? "Couldn't open the file.");
@@ -69,9 +68,11 @@ export async function readTextFile(path: string): Promise<string> {
 export async function downloadToCache(path: string, name = fileName(path)): Promise<File> {
   const folder = new Directory(Paths.cache, "files", encodeURIComponent(path).slice(-120));
   try {
+    // A native transfer, not a fetch: it passes the same check before it starts.
+    refuseWhileMismatched();
     if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
     return await File.downloadFileAsync(fileUrl(path, false), new File(folder, name), {
-      headers: await fileHeaders(),
+      headers: await requestHeaders(),
       idempotent: true,
     });
   } catch (error) {

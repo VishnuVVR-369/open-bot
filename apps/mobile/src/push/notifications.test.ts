@@ -71,6 +71,11 @@ import {
   handlePushData,
 } from "./notifications";
 import { unsentReplyId } from "./payload";
+import { VersionMismatchError } from "../lib/version-check";
+
+/** What a call ends in while the server refuses this build, older than it or newer. */
+const olderBuild = () => new VersionMismatchError({ app: 3, server: 4 });
+const newerBuild = () => new VersionMismatchError({ app: 5, server: 4 });
 
 const shown = [
   { id: "reply-a", notification: { data: { chatId: "a" } } },
@@ -160,6 +165,40 @@ describe("native notification rendering and decisions", () => {
       expect.objectContaining({ title: "Couldn't reach open-bot", body: "Open to decide." }),
     );
     expect(display.mock.calls[0]![0].android.timeoutAfter).toBeUndefined();
+  });
+
+  it("decides nothing on a build the server refuses, and says which side to update", async () => {
+    decideApproval.mockRejectedValue(olderBuild());
+    await handleNotificationEvent(approvalEvent);
+    expect(display).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: approvalEvent.detail.notification!.id,
+        title: "Not decided: update the app",
+        body: "Open to see why.",
+      }),
+    );
+    // It stays until you open it, like one that couldn't reach open-bot.
+    expect(display.mock.calls[0]![0].android.timeoutAfter).toBeUndefined();
+
+    display.mockClear();
+    decideApproval.mockRejectedValue(newerBuild());
+    await handleNotificationEvent(approvalEvent);
+    expect(display.mock.calls[0]![0].title).toBe("Not decided: the server is behind");
+  });
+
+  it("still shows an approval it couldn't check on a build the server refuses", async () => {
+    getApproval.mockRejectedValue(olderBuild());
+    await handlePushData({
+      type: "notification",
+      tag: "approval",
+      kind: "approval",
+      title: "Rex wants to send an email",
+      body: "To the landlord",
+      approvalId: "approval",
+      teammateId: "rex",
+      url: "/approvals/approval",
+    });
+    expect(display).toHaveBeenCalledTimes(1);
   });
 
   it("hands run progress to the native module, and ends it with the run's result", async () => {
@@ -366,6 +405,27 @@ describe("replying from a notification", () => {
     expect(shown.android.timeoutAfter).toBeUndefined();
     // Nothing else keeps it, so it doesn't say it's saved.
     expect(JSON.stringify(shown)).not.toMatch(/saved/i);
+  });
+
+  it("keeps a reply typed on a build the server refuses, and says which side to update", async () => {
+    send.mockRejectedValue(olderBuild());
+    await handleNotificationEvent(reply("Book the 9am one"));
+    const shown = display.mock.calls[0]![0];
+    expect(shown).toMatchObject({
+      ...unsent("Book the 9am one"),
+      title: "Your reply wasn't sent: update the app",
+    });
+    expect(shown.android.timeoutAfter).toBeUndefined();
+    // Nothing went into the outbox for a server that would refuse it.
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+
+    display.mockClear();
+    send.mockRejectedValue(newerBuild());
+    await handleNotificationEvent(reply("Book the 10am one"));
+    expect(display.mock.calls[0]![0]).toMatchObject({
+      ...unsent("Book the 10am one"),
+      title: "Your reply wasn't sent: the server is behind",
+    });
   });
 
   it("opens the chat, not the page, when a reply to a page's notification isn't sent", async () => {
