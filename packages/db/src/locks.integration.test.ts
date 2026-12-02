@@ -187,14 +187,21 @@ describe.skipIf(!server)("withTryLock", () => {
     const waiting = withTryLock(pool, "lock:waiter-lost", busy, async () => "ran", {
       waitMs: 10_000,
     });
-    await someoneWaits();
-    await terminate(false);
-    const connections = pool.totalCount;
-    // The database's own error (administrator command), never busy() or the rollback's.
-    await expect(waiting).rejects.toMatchObject({ code: "57P01" });
-    expect(pool.totalCount).toBeLessThan(connections);
-    held.release();
-    await held.done;
+    try {
+      await someoneWaits();
+      // Counted and listened to before the backend ends: the waiter can hear of it, and close its
+      // connection, before terminate() is answered.
+      const connections = pool.totalCount;
+      // The database's own error (administrator command), never busy() or the rollback's.
+      const lost = expect(waiting).rejects.toMatchObject({ code: "57P01" });
+      await terminate(false);
+      await lost;
+      expect(pool.totalCount).toBeLessThan(connections);
+    } finally {
+      // Let go whatever happened above, or the suite's database can't be dropped.
+      held.release();
+      await held.done;
+    }
     await expect(withTryLock(pool, "lock:waiter-lost", busy, async () => "free")).resolves.toBe(
       "free",
     );
