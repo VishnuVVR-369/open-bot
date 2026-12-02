@@ -100,10 +100,6 @@ export const teammateThreads = pgTable(
      * a change forks the conversation into a thread that has the new ones.
      */
     configurationKey: text("configuration_key").notNull().default(""),
-    /** When the thread last saw your profile: in AGENTS.md when it started, or in a message since. */
-    profileSeenAt: timestamp("profile_seen_at", { withTimezone: true }).notNull().defaultNow(),
-    /** When the thread last saw the teammate's lessons, the same way. */
-    lessonsSeenAt: timestamp("lessons_seen_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.chatId, table.teammateId, table.lane] })],

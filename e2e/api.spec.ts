@@ -282,7 +282,7 @@ test.describe("the phone's API", () => {
       const name = uniqueName("Tess");
       await createTeammate(page, name);
       const { slug } = (await api.teammates.list()).find((candidate) => candidate.name === name)!;
-      const workspace = await safe(api.files.remove({ path: `/home/bot/bots/${slug}` }));
+      const workspace = await safe(api.files.remove({ path: `/home/bot/teammates/${slug}` }));
       expect(workspace.error).toMatchObject({
         code: "FORBIDDEN",
         message: "That's a teammate's workspace. Archive them first.",

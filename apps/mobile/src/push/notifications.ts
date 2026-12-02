@@ -114,7 +114,7 @@ export async function handlePushData(data: PushData): Promise<void> {
               {
                 text: plan.body,
                 timestamp: Date.now(),
-                person: { name: plan.title, id: data.teammateId, bot: true }, // vocabulary: allow (Notifee's)
+                person: { name: plan.title, id: data.teammateId, bot: true },
               },
             ],
           }

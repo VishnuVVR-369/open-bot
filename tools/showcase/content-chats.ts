@@ -300,12 +300,12 @@ I put the full checklist on a page so you can forward it: [Kestrel 2.0 launch ch
       "Add a short 'Upgrading from v1' FAQ to the Kestrel 2.0 announcement post. Alex reviews it on Thursday.",
     items: [
       cmd(
-        "sed -n '1,40p' /home/bot/bots/juno/kestrel-2-announcement.md",
+        "sed -n '1,40p' /home/bot/teammates/juno/kestrel-2-announcement.md",
         "# Kestrel 2.0 is here\n\nKestrel 2.0 is out today. It is faster, it has funnels, and it still never sets a cookie.\n\n## What is new\n...",
       ),
       files([
         {
-          path: "/home/bot/bots/juno/kestrel-2-announcement.md",
+          path: "/home/bot/teammates/juno/kestrel-2-announcement.md",
           change: "update",
           diff: `@@ -31,3 +31,13 @@
  ## Thank you
@@ -663,16 +663,16 @@ The full comparison is here: [Analytics pricing landscape](/pages/${pageIds.pric
           cmd(
             "git status --short && git log --oneline -3",
             "On branch main\nabc1f3e Release 0.9.2\n7d09b21 Add weekly recurrence\n1e44c0a Fix monthly rollover",
-            { cwd: "/home/bot/bots/kit/tidepool" },
+            { cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           cmd(
             'grep -rn "DAY_MS" src | head',
             "src/recurrence.ts:6:const DAY_MS = 24 * 60 * 60 * 1000;\nsrc/recurrence.ts:21:  const next = new Date(rule.lastFiredAt.getTime() + rule.intervalDays * DAY_MS);",
-            { cwd: "/home/bot/bots/kit/tidepool" },
+            { cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           files([
             {
-              path: "/home/bot/bots/kit/tidepool/src/recurrence.test.ts",
+              path: "/home/bot/teammates/kit/tidepool/src/recurrence.test.ts",
               change: "update",
               diff: `@@ -40,3 +40,17 @@ describe("nextOccurrence", () => {
 +  it("keeps the wall-clock time across a daylight saving change", () => {
@@ -687,11 +687,11 @@ The full comparison is here: [Analytics pricing landscape](/pages/${pageIds.pric
           cmd(
             "pnpm vitest run src/recurrence.test.ts",
             " FAIL  src/recurrence.test.ts > nextOccurrence > keeps the wall-clock time across a daylight saving change\nAssertionError: expected '2026-03-08T17:00:00.000Z' to be '2026-03-08T16:00:00.000Z'\n\n Test Files  1 failed (1)\n      Tests  1 failed | 23 passed (24)",
-            { exit: 1, ms: 3100, cwd: "/home/bot/bots/kit/tidepool" },
+            { exit: 1, ms: 3100, cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           files([
             {
-              path: "/home/bot/bots/kit/tidepool/src/recurrence.ts",
+              path: "/home/bot/teammates/kit/tidepool/src/recurrence.ts",
               change: "update",
               diff: recurrenceDiff,
             },
@@ -699,12 +699,12 @@ The full comparison is here: [Analytics pricing landscape](/pages/${pageIds.pric
           cmd(
             "pnpm vitest run",
             " ✓ src/recurrence.test.ts (24)\n ✓ src/parse.test.ts (31)\n ✓ src/format.test.ts (18)\n ✓ src/storage.test.ts (12)\n\n Test Files  4 passed (4)\n      Tests  85 passed (85)\n   Duration  2.41s",
-            { ms: 4200, cwd: "/home/bot/bots/kit/tidepool" },
+            { ms: 4200, cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           cmd(
             "git checkout -b fix/dst-recurrence && git add -A && git commit -m 'Keep wall-clock time across DST in recurrences'",
             "Switched to a new branch 'fix/dst-recurrence'\n[fix/dst-recurrence 5c2e8a4] Keep wall-clock time across DST in recurrences\n 2 files changed, 26 insertions(+), 3 deletions(-)",
-            { cwd: "/home/bot/bots/kit/tidepool" },
+            { cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           msg(`Fixed. The bug was in \`nextOccurrence\`: it added \`intervalDays * 24h\` to the last fire time, so a daily 9:00 reminder drifted by an hour when the clocks changed.
 
@@ -748,13 +748,13 @@ One thing to know: reminders that land in the hour that doesn't exist (2:30 on s
           cmd(
             "git log --oneline -1 && git diff --stat main...HEAD",
             "5c2e8a4 Keep wall-clock time across DST in recurrences\n src/recurrence.test.ts | 14 ++++++++++++++\n src/recurrence.ts      | 15 ++++++++++-----\n 2 files changed, 24 insertions(+), 5 deletions(-)",
-            { cwd: "/home/bot/bots/kit/tidepool" },
+            { cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           pushApproval,
           cmd(
             "git push -u origin fix/dst-recurrence",
             "remote: Create a pull request for 'fix/dst-recurrence' on GitHub by visiting:\nremote:   https://github.com/alexrivera/tidepool/pull/new/fix/dst-recurrence\nbranch 'fix/dst-recurrence' set up to track 'origin/fix/dst-recurrence'.",
-            { ms: 2400, cwd: "/home/bot/bots/kit/tidepool" },
+            { ms: 2400, cwd: "/home/bot/teammates/kit/tidepool" },
           ),
           tool("github.create_pull_request", "Opened pull request #58 on tidepool", {
             result: "Keep wall-clock time across DST in recurrences",
@@ -810,11 +810,11 @@ Summary
   ok        39
   failed     1  (ws_0231: duplicate goal slug "signup")
   duration  4m 12s`,
-            { ms: 252_000, cwd: "/home/bot/bots/kit/kestrel" },
+            { ms: 252_000, cwd: "/home/bot/teammates/kit/kestrel" },
           ),
           files([
             {
-              path: "/home/bot/bots/kit/kestrel/packages/migrate/src/goals.ts",
+              path: "/home/bot/teammates/kit/kestrel/packages/migrate/src/goals.ts",
               change: "update",
               diff: `@@ -52,6 +52,12 @@ export function migrateGoals(v1Goals: V1Goal[]): V2Goal[] {
    const seen = new Set<string>();
@@ -830,7 +830,7 @@ Summary
           cmd(
             "pnpm --filter migrate run dry-run --workspaces ws_0231",
             "  ws_0231  events 402,118   ok   9.4s\n\nSummary\n  ok         1\n  failed     0",
-            { ms: 9800, cwd: "/home/bot/bots/kit/kestrel" },
+            { ms: 9800, cwd: "/home/bot/teammates/kit/kestrel" },
           ),
           msg(`39 of 40 workspaces migrated cleanly, and the one failure is fixed.
 
@@ -967,11 +967,11 @@ Send it to me by Thursday, so Dana can read it before the freeze.`,
           cmd(
             "cat /home/bot/shared/brand/voice.md",
             '# Kestrel voice\n\n- Plain, specific, confident.\n- No exclamation marks. No "leverage", "seamless", "unlock".\n- Say what it does before how we feel about it.\n- Product name: Kestrel (never "the Kestrel").',
-            { cwd: "/home/bot/bots/juno" },
+            { cwd: "/home/bot/teammates/juno" },
           ),
           files([
             {
-              path: "/home/bot/bots/juno/kestrel-2-announcement.md",
+              path: "/home/bot/teammates/juno/kestrel-2-announcement.md",
               change: "add",
               diff: `@@ -0,0 +1,18 @@
 +# Kestrel 2.0 is here
@@ -1030,7 +1030,7 @@ I led with the news and kept the four features as a list so they scan. The voice
         items: [
           files([
             {
-              path: "/home/bot/bots/juno/kestrel-2-announcement.md",
+              path: "/home/bot/teammates/juno/kestrel-2-announcement.md",
               change: "update",
               diff: `@@ -2,4 +2,3 @@
  # Kestrel 2.0 is here
@@ -1157,11 +1157,11 @@ I also saved a note for myself: your intros should stay under three sentences.`)
           cmd(
             "gh pr list --state merged --search 'merged:>2026-09-01' --limit 60 --json title,number | jq length",
             "47",
-            { cwd: "/home/bot/bots/kit/kestrel" },
+            { cwd: "/home/bot/teammates/kit/kestrel" },
           ),
           files([
             {
-              path: "/home/bot/bots/kit/kestrel/CHANGELOG-2.0.md",
+              path: "/home/bot/teammates/kit/kestrel/CHANGELOG-2.0.md",
               change: "add",
               diff: `@@ -0,0 +1,14 @@
 +# Kestrel 2.0

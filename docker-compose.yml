@@ -29,7 +29,7 @@ services:
     # On Railway it is reachable only over private networking.
     ports:
       - "127.0.0.1:7070:7000"
-    # Every bot's screen runs its own browser.
+    # Every teammate's screen runs its own browser.
     shm_size: "2gb"
     # Time for every screen's browser to save its tabs.
     stop_grace_period: 20s

@@ -92,7 +92,7 @@ describe.skipIf(!url)("watches and schedules with Postgres", () => {
     const [kept] = await db.select().from(triggers).where(eq(triggers.id, watch!.id));
     expect(kept!.snapshot).toBe("All systems normal");
     expect(failed).toMatchObject({ ok: false, changed: true });
-    expect(kept!.lastError).toMatch(/couldn't start: relation "bots" does not exist/); // vocabulary: allow
+    expect(kept!.lastError).toMatch(/couldn't start: relation "teammates" does not exist/);
 
     await allowRunsIn(pool);
     expect(await service.checkNow(watch!.id)).toMatchObject({ ok: true, changed: true });

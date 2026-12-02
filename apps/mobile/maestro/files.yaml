@@ -21,7 +21,7 @@ name: Browse the computer's files, upload a photo into shared, open, save and de
     timeout: 60000
 - assertNotVisible:
     id: files-upload
-- tapOn: "bots, folder" # vocabulary: allow (the folder's real name)
+- tapOn: "teammates, folder"
 - extendedWaitUntil:
     visible:
       id: crumbs

@@ -26,10 +26,9 @@ describe("COMPUTER_FILE_PATH", () => {
 
   it("finds files and leaves punctuation and folders out", () => {
     expect(paths("Saved to /home/bot/shared/report.md.")).toEqual(["/home/bot/shared/report.md"]);
-    expect(paths("See /home/bot/bots/rex/out/data.v2.csv, and /home/bot/shared/x.png!")).toEqual([
-      "/home/bot/bots/rex/out/data.v2.csv",
-      "/home/bot/shared/x.png",
-    ]);
+    expect(
+      paths("See /home/bot/teammates/rex/out/data.v2.csv, and /home/bot/shared/x.png!"),
+    ).toEqual(["/home/bot/teammates/rex/out/data.v2.csv", "/home/bot/shared/x.png"]);
     expect(paths("(/home/bot/shared/a.txt)")).toEqual(["/home/bot/shared/a.txt"]);
     expect(paths("The folder /home/bot/shared/ is empty.")).toEqual([]);
     expect(paths("/etc/passwd.txt")).toEqual([]);

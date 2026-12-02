@@ -1,10 +1,13 @@
+/** The folder that holds every teammate's workspace, one folder per teammate, named by its slug. */
+const TEAMMATES_ROOT = "/home/bot/teammates";
+
 /** Paths inside the shared computer. */
 export const COMPUTER_PATHS = {
-  teammatesRoot: "/home/bot/bots",
+  teammatesRoot: TEAMMATES_ROOT,
   shared: "/home/bot/shared",
   downloads: "/home/bot/shared/downloads",
   codexHome: "/home/bot/.codex",
-  workspace: (slug: string) => `/home/bot/bots/${slug}`,
+  workspace: (slug: string) => `${TEAMMATES_ROOT}/${slug}`,
 } as const;
 
 /** The folders that keep the computer working, which always belong there. */
@@ -19,9 +22,16 @@ const SYSTEM_FOLDERS: readonly string[] = [
 /** Whether `path` is `folder` or inside it. */
 const within = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
+/** The slug of the teammate whose workspace `path` is, or null when it is any other path. */
+export function workspaceSlug(path: string): string | null {
+  if (!path.startsWith(`${TEAMMATES_ROOT}/`)) return null;
+  const slug = path.slice(TEAMMATES_ROOT.length + 1);
+  return slug && !slug.includes("/") ? slug : null;
+}
+
 function activeWorkspace(path: string, activeTeammateSlugs: Iterable<string>): boolean {
-  const workspace = /^\/home\/bot\/bots\/([^/]+)$/.exec(path);
-  return !!workspace && new Set(activeTeammateSlugs).has(workspace[1]!);
+  const slug = workspaceSlug(path);
+  return slug !== null && new Set(activeTeammateSlugs).has(slug);
 }
 
 /**

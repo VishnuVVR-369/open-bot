@@ -290,7 +290,7 @@ try {
       await fetch(`${workerUrl}/internal/files/remove`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ path: `/home/bot/bots/mobile-e2e-${teammateId}` }),
+        body: JSON.stringify({ path: `/home/bot/teammates/mobile-e2e-${teammateId}` }),
         signal: AbortSignal.timeout(5000),
       }).catch(() => {});
   }

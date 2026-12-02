@@ -72,7 +72,6 @@ CI runs every row marked "CI" on each pull request.
 | `pnpm lint`, `pnpm typecheck`, `pnpm test`            | ESLint, types (including every Playwright config) and unit tests                                                             | Nothing                         | CI  |
 | `pnpm format:check`                                   | Every file Prettier covers is formatted (`.prettierignore` lists what it skips)                                              | Nothing                         | CI  |
 | `pnpm check:doc-paths`                                | Every repo path in a code span (`apps/...`, `e2e/...`, `scripts/...`) and relative link or image in Markdown or MDX exists   | Nothing                         | CI  |
-| `pnpm check:vocabulary`                               | No file gains a use of a legacy name (bot, primary, desktop takeover); see the glossary in `AGENTS.md`                       | Nothing                         | CI  |
 | `pnpm check:file-size`                                | No new file over 600 lines of code, and no file in `scripts/check/file-size-baseline.json` growing; see Code structure below | Nothing                         | CI  |
 | `pnpm check:imports`                                  | No import cycle, and no app importing another app's source; see Code structure below                                         | Nothing                         | CI  |
 | `pnpm check:catalog`                                  | A dependency two or more workspaces declare uses the `catalog:` in `pnpm-workspace.yaml`; see Code structure below           | Nothing                         | CI  |
@@ -242,8 +241,6 @@ Each one fails CI and names the file at fault; each entry below says what fails 
   Call the owner instead: over the worker's internal API from the web app, or through a function the owner exports that takes your transaction.
 - **Env modules.** Each app reads the environment in one module, listed in `scripts/lint/env-modules.mjs`; ESLint fails `process.env` anywhere else in apps and packages, and a package takes its settings as arguments.
   `scripts/check/env.test.mjs` (`pnpm test:scripts`) fails when a variable one of those modules reads is missing from the [configuration reference](/docs/reference/configuration) or, for an app that reads the root `.env`, from `.env.example`.
-- **Vocabulary.** `pnpm check:vocabulary` fails when a file gains a legacy name from the glossary in the root `AGENTS.md` (bot, primary for the lead, desktop takeover).
-  Use the canonical term; a line that must keep an old name (a third-party API, say) ends with a `vocabulary: allow` comment.
 - **Doc paths.** `pnpm check:doc-paths` fails when a Markdown or MDX file names a repository path, in a code span or a relative link, that does not exist.
   It checks only that the path exists: when you move code, also check that the docs still describe it.
 - **Dependency catalog.** A third-party dependency that two or more workspaces declare (the root included) gets one version, in the `catalog:` of `pnpm-workspace.yaml`, and each workspace declares it as `"catalog:"`.
@@ -253,9 +250,9 @@ Each one fails CI and names the file at fault; each entry below says what fails 
 - **Built-artifact boot.** `pnpm test:artifacts` builds the worker and pages bundles and starts each one on a throwaway database, with only an explicit environment.
   It fails when a bundle does not answer `/healthz`, does not exit cleanly on SIGTERM, or prints a module resolution error, which is how a dependency left out of a bundle (`ERR_MODULE_NOT_FOUND`) shows up before Railway does.
 
-Only the file-size and vocabulary checks have a baseline, and it may only shrink.
+Only the file-size check has a baseline, and it may only shrink.
 When a baselined file shrinks or moves, the check fails until you run it with `--update` and commit the new baseline.
-`--update` refuses to let the debt grow: a file may not get bigger, and neither the number of files over the limit nor a term's total may rise.
+`--update` refuses to let the debt grow: a file may not get bigger, and the number of files over the limit may not rise.
 `--allow-growth` is only for a reviewed change.
 Every other guardrail has no baseline: fix the code before you push.
 Generated code (`packages/agent/src/protocol`, `apps/mobile/src/computer/viewer-html.ts`, `apps/web/src/components/ui`, migrations and build output) is skipped.

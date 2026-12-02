@@ -1,8 +1,0 @@
-{
-  "apps/worker/src/core/tool.ts": {
-    "bot": 1
-  },
-  "apps/worker/src/tools/catalog.test.ts": {
-    "bot": 2
-  }
-}

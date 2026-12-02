@@ -8,8 +8,8 @@ describe("text", () => {
     );
   });
   it("keeps a code block's text without its fences", () => {
-    expect(plainText("Output:\n```text\n/home/bot/bots/iris\n```")).toBe(
-      "Output: /home/bot/bots/iris",
+    expect(plainText("Output:\n```text\n/home/bot/teammates/iris\n```")).toBe(
+      "Output: /home/bot/teammates/iris",
     );
     expect(plainText("~~~\nls\n~~~")).toBe("ls");
   });

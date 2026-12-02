@@ -34,13 +34,13 @@ describe("folders on the computer", () => {
     expect(folderHref("/home/bot/shared/my files")).toBe(
       "/files?path=%2Fhome%2Fbot%2Fshared%2Fmy%20files",
     );
-    expect(workspaceHref("rex")).toBe("/files?path=%2Fhome%2Fbot%2Fbots%2Frex");
+    expect(workspaceHref("rex")).toBe("/files?path=%2Fhome%2Fbot%2Fteammates%2Frex");
   });
 
   it("reads a folder from a link, keeping it inside the home folder", () => {
     expect(folderFromParam(undefined)).toBe("/home/bot");
     expect(folderFromParam("/home/bot/shared/")).toBe("/home/bot/shared");
-    expect(folderFromParam(["/home/bot/bots/rex"])).toBe("/home/bot/bots/rex");
+    expect(folderFromParam(["/home/bot/teammates/rex"])).toBe("/home/bot/teammates/rex");
     expect(folderFromParam("/etc")).toBe("/home/bot");
     expect(folderFromParam("/home/botany")).toBe("/home/bot");
     expect(folderFromParam("/home/bot/shared/../../etc")).toBe("/home/bot");
@@ -48,21 +48,21 @@ describe("folders on the computer", () => {
 
   it("names a teammate's workspace after them, and other folders by their name", () => {
     expect(folderLabel("/home/bot", team)).toBe("Computer");
-    expect(folderLabel("/home/bot/bots/rex", team)).toBe("Rex's workspace");
-    expect(folderLabel("/home/bot/bots/rex/notes", team)).toBe("notes");
+    expect(folderLabel("/home/bot/teammates/rex", team)).toBe("Rex's workspace");
+    expect(folderLabel("/home/bot/teammates/rex/notes", team)).toBe("notes");
     // An archived teammate's workspace is a plain folder.
-    expect(folderLabel("/home/bot/bots/gone", team)).toBe("gone");
+    expect(folderLabel("/home/bot/teammates/gone", team)).toBe("gone");
   });
 
   it("lists the crumbs from the top down", () => {
     expect(crumbs("/home/bot", team)).toEqual([{ path: "/home/bot", label: "Computer" }]);
-    expect(crumbs("/home/bot/bots/ada/reports", team)).toEqual([
+    expect(crumbs("/home/bot/teammates/ada/reports", team)).toEqual([
       { path: "/home/bot", label: "Computer" },
-      { path: "/home/bot/bots", label: "bots" }, // vocabulary: allow (the folder's real name)
-      { path: "/home/bot/bots/ada", label: "Ada's workspace" },
-      { path: "/home/bot/bots/ada/reports", label: "reports" },
+      { path: "/home/bot/teammates", label: "teammates" },
+      { path: "/home/bot/teammates/ada", label: "Ada's workspace" },
+      { path: "/home/bot/teammates/ada/reports", label: "reports" },
     ]);
-    expect(parentFolder("/home/bot/bots/ada")).toBe("/home/bot/bots");
+    expect(parentFolder("/home/bot/teammates/ada")).toBe("/home/bot/teammates");
     expect(parentFolder("/home/bot/shared")).toBe("/home/bot");
     expect(parentFolder("/home/bot")).toBeNull();
   });
@@ -91,17 +91,17 @@ describe("folders on the computer", () => {
 
   it("keeps what the computer needs and active teammates' workspaces", () => {
     for (const path of [
-      "/home/bot/bots",
+      "/home/bot/teammates",
       "/home/bot/shared",
       "/home/bot/shared/downloads",
       "/home/bot/shared/uploads",
     ])
       expect(cantDelete({ path }, team)).toBe("That folder is part of how the computer works.");
-    expect(cantDelete({ path: "/home/bot/bots/rex" }, team)).toBe(
+    expect(cantDelete({ path: "/home/bot/teammates/rex" }, team)).toBe(
       "That's a teammate's workspace. Archive them first.",
     );
-    expect(cantDelete({ path: "/home/bot/bots/gone" }, team)).toBeNull();
-    expect(cantDelete({ path: "/home/bot/bots/rex/notes.md" }, team)).toBeNull();
+    expect(cantDelete({ path: "/home/bot/teammates/gone" }, team)).toBeNull();
+    expect(cantDelete({ path: "/home/bot/teammates/rex/notes.md" }, team)).toBeNull();
   });
 
   it("asks before deleting, in the web's words", () => {
@@ -146,14 +146,14 @@ describe("folders on the computer", () => {
     const stack = [
       { name: "(tabs)" },
       folder(),
-      folder("/home/bot/bots"),
-      folder("/home/bot/bots/rex"),
+      folder("/home/bot/teammates"),
+      folder("/home/bot/teammates/rex"),
     ];
-    expect(stepsBackTo(stack, "/home/bot/bots")).toBe(1);
+    expect(stepsBackTo(stack, "/home/bot/teammates")).toBe(1);
     expect(stepsBackTo(stack, "/home/bot")).toBe(2);
     // Opened straight into a workspace from a profile: the folders above aren't behind it.
-    const fromProfile = [{ name: "teammates/[teammateId]" }, folder("/home/bot/bots/rex")];
-    expect(stepsBackTo(fromProfile, "/home/bot/bots")).toBeNull();
+    const fromProfile = [{ name: "teammates/[teammateId]" }, folder("/home/bot/teammates/rex")];
+    expect(stepsBackTo(fromProfile, "/home/bot/teammates")).toBeNull();
     // Never back past another screen, even to a folder further down the stack.
     const between = [folder(), { name: "file" }, folder("/home/bot/shared")];
     expect(stepsBackTo(between, "/home/bot")).toBeNull();

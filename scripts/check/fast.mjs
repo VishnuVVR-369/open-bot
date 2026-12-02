@@ -6,7 +6,6 @@ const CHECKS = [
   "format:check",
   "lint",
   "check:doc-paths",
-  "check:vocabulary",
   "check:file-size",
   "check:imports",
   "check:catalog",

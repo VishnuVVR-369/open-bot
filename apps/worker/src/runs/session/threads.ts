@@ -57,7 +57,7 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
   // Threads keep the tools and instructions they started with; a change starts a fresh one.
   const dynamicTools = session.services.tools.specs();
   const revision = toolsRevision(DEVELOPER_INSTRUCTIONS, dynamicTools);
-  const save = async (threadId: string, fresh: boolean) => {
+  const save = async (threadId: string) => {
     const values = {
       codexThreadId: threadId,
       toolsRevision: revision,
@@ -70,10 +70,7 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
       .values({ ...values, chatId: run.chatId, teammateId: teammate.id, lane: run.lane })
       .onConflictDoUpdate({
         target: [teammateThreads.chatId, teammateThreads.teammateId, teammateThreads.lane],
-        set: {
-          ...values,
-          ...(fresh ? { profileSeenAt: new Date(), lessonsSeenAt: new Date() } : {}),
-        },
+        set: values,
       });
     ctx.codex.markLoaded(threadId);
     return threadId;
@@ -104,7 +101,7 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
           cwd: session.workspace,
           ...provider,
         } as v2.ThreadForkParams);
-        return await save(fork.thread.id, false);
+        return await save(fork.thread.id);
       }
       if (ctx.codex.isLoaded(existing.codexThreadId)) return existing.codexThreadId;
       await client.request("thread/resume", {
@@ -131,5 +128,5 @@ export async function ensureThread(session: ThreadSession, client: CodexClient):
     serviceName: "open-bot",
     ...provider,
   } as v2.ThreadStartParams);
-  return save(response.thread.id, true);
+  return save(response.thread.id);
 }

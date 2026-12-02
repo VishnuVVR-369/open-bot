@@ -183,7 +183,7 @@ function CommandMenu({
     words,
   );
   const themeLabel = resolvedTheme === "dark" ? "Light mode" : "Dark mode";
-  const showNewTeammate = matches("new teammate create bot"); // vocabulary: allow (a word people search for)
+  const showNewTeammate = matches("new teammate create bot");
   const showTheme = matches(themeLabel, "theme switch appearance");
   const searchWords = queryWords(searchFor);
   const messageResults =

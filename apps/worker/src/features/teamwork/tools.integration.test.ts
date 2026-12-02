@@ -71,11 +71,11 @@ describe.skipIf(!toolsEnabled)(toolSuiteName, () => {
     expect(direct.text).toBe("Handoffs only work in group chats.");
   });
 
-  it("refuses the old parameter name instead of guessing", async () => {
+  it("refuses a parameter the tool doesn't have instead of guessing", async () => {
     const { session } = await fixture();
     await service.create({ name: "Ada", role: "researcher" });
-    const old = await call(session, "ask_teammate", { bot: "Ada", question: "Hi?" }); // vocabulary: allow
-    expect(old.response.success).toBe(false);
+    const unknown = await call(session, "ask_teammate", { name: "Ada", question: "Hi?" });
+    expect(unknown.response.success).toBe(false);
     expect(await db.select().from(runs).where(eq(runs.trigger, "question"))).toEqual([]);
   });
 });

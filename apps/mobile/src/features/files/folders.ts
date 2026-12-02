@@ -1,4 +1,4 @@
-import { COMPUTER_PATHS, undeletablePath } from "@open-bot/domain";
+import { COMPUTER_PATHS, undeletablePath, workspaceSlug } from "@open-bot/domain";
 import type { Href } from "expo-router";
 import { callAnswer, errorMessage } from "../../lib/errors";
 
@@ -39,9 +39,9 @@ export function folderFromParam(param: string | string[] | undefined): string {
   return path;
 }
 
-/** The teammate whose workspace `path` is, if it's one (`/home/bot/bots/<slug>`). */
+/** The teammate whose workspace `path` is, if it's one. */
 export function workspaceOwner<T extends WorkspaceOwner>(path: string, teammates: T[]): T | null {
-  const slug = new RegExp(`^${COMPUTER_PATHS.teammatesRoot}/([^/]+)$`).exec(path)?.[1];
+  const slug = workspaceSlug(path);
   return (slug && teammates.find((teammate) => teammate.slug === slug)) || null;
 }
 

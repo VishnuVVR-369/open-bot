@@ -146,7 +146,15 @@ export function ConceptsDiagram() {
             title="Run events"
             sub={["the ordered log of", "what the run did"]}
           />
-          <Box x={0} y={256} w={170} h={56} title="Workspace" sub="/home/bot/bots/<slug>" mono />
+          <Box
+            x={0}
+            y={256}
+            w={170}
+            h={56}
+            title="Workspace"
+            sub={["/home/bot/teammates/", "<slug>"]}
+            mono
+          />
           <Box x={287} y={256} w={170} h={56} title="Memory" sub="shared and per teammate" />
           <Box x={574} y={256} w={170} h={56} title="Artifacts" sub="screenshots, in Postgres" />
         </>
