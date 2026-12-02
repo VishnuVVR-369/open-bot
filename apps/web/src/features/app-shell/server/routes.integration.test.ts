@@ -58,7 +58,6 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
   });
 
   it("passes the worker's reads through", async () => {
-    expect(await api.telegram.status()).toMatchObject({ connected: false });
     expect(await api.push.status()).toEqual({ publicKey: "key", devices: [] });
     expect(await api.email.status()).toMatchObject({ inboundPath: "/api/inbound/email/token" });
     expect(await api.settings.rateLimits()).toMatchObject({
@@ -73,7 +72,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
   it("says the computer is offline with a 503 the browser can tell apart", async () => {
     harness.workerUp = false;
     try {
-      const error = await api.telegram.status().catch((failed: unknown) => failed);
+      const error = await api.push.status().catch((failed: unknown) => failed);
       expect(error).toBeInstanceOf(ORPCError);
       expect((error as ORPCError<string, unknown>).status).toBe(503);
       // Without the worker the shell still loads, and says it's offline.

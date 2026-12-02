@@ -104,7 +104,7 @@ export function TrustDiagram() {
             x={0}
             y={482}
             anchor="start"
-            lines="Postgres holds API keys, vault items, connection headers and the Telegram token, encrypted with AES-256-GCM."
+            lines="Postgres holds API keys, vault items, connection headers and the Postmark token, encrypted with AES-256-GCM."
           />
         </>
       )}

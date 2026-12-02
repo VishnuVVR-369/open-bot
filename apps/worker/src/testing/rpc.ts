@@ -219,16 +219,6 @@ export function rpcHarness() {
     swarms: { stop: vi.fn(async () => {}) },
     triggers,
     accountTriggers: {},
-    telegram: {
-      status: vi.fn(async () => ({
-        connected: false,
-        botUsername: null,
-        tokenHint: null,
-        linked: false,
-        linkedName: null,
-        problem: null,
-      })),
-    },
     skills,
     codexAccount: new CodexAccountService(ctx),
     settings: new SettingsService(ctx),

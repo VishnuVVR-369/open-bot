@@ -11,7 +11,6 @@ import { AccountActions, integrationsFeature } from "./features/integrations";
 import { memoryFeature } from "./features/memory";
 import { modelLogsFeature } from "./features/model-logs";
 import { Runtime } from "./core/runtime";
-import { telegramFeature } from "./features/telegram";
 import { FcmService, notificationsFeature, PushService } from "./features/notifications";
 
 /** A loop that does nothing: features here are only asked what they register. */
@@ -37,7 +36,6 @@ const FEATURES: Record<string, Pick<Feature, "start">> = {
     { start() {}, stop: async () => {} },
   ),
   notifications: notificationsFeature({ push: loop, fcm: loop, runProgress: loop }),
-  telegramPolling: telegramFeature({ start: async () => {}, stop() {} }, { error() {} }),
 };
 
 /** The names of the parts `feature` registers with the Runtime, in order, without starting any. */
@@ -141,14 +139,7 @@ describe("shutdown order", async () => {
   });
 
   it("keeps notifications and what actions use running until account actions have drained", () => {
-    for (const consumer of [
-      "web push",
-      "phone notifications",
-      "telegram",
-      "integrations",
-      "codex",
-      "database",
-    ])
+    for (const consumer of ["web push", "phone notifications", "integrations", "codex", "database"])
       expect(at(consumer), consumer).toBeGreaterThan(at("account actions"));
   });
 

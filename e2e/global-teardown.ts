@@ -4,7 +4,7 @@ import { e2eStack, RUN_TAG, runTag, TEST_LABEL, TEST_SLUG, testTeammateName } fr
 
 /**
  * Attachments the run uploaded are named with `testSlug()`, behind the prefix uploads get: 8
- * characters for ones saved from email or Telegram, the upload id for ones the apps upload.
+ * characters for ones saved from email, the upload id for ones the apps upload.
  */
 const testUploads = (tag: string) =>
   new RegExp(

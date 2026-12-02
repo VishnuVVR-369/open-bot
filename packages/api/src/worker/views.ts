@@ -78,19 +78,6 @@ export const pushStatusSchema = z.object({
 });
 export type PushStatus = z.infer<typeof pushStatusSchema>;
 
-/** The Telegram connection and the account linked to it. */
-export const telegramStatusSchema = z.object({
-  connected: z.boolean(),
-  /** Telegram's name for the account that sends your messages. */
-  botUsername: z.string().nullable(),
-  tokenHint: z.string().nullable(),
-  linked: z.boolean(),
-  linkedName: z.string().nullable(),
-  /** Why the connection isn't working, when it isn't. */
-  problem: z.string().nullable(),
-});
-export type TelegramStatus = z.infer<typeof telegramStatusSchema>;
-
 /** What connecting to a service found. */
 export const connectionTestSchema = z.object({
   ok: z.boolean(),

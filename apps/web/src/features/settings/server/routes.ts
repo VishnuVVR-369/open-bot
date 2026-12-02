@@ -21,8 +21,8 @@ import {
 } from "./service";
 
 /**
- * Your settings, ChatGPT sign-in, Telegram and notifications, as the browser and the phone ask
- * (`contract.settings`, `contract.chatgpt`, `contract.telegram` and `contract.push`).
+ * Your settings, ChatGPT sign-in and notifications, as the browser and the phone ask
+ * (`contract.settings`, `contract.chatgpt` and `contract.push`).
  */
 export function settingsRoutes() {
   return {
@@ -36,14 +36,6 @@ export function settingsRoutes() {
       devices: os.egress.devices.handler(() => listEgressDevices()),
       registerDevice: os.egress.registerDevice.handler(({ input }) => registerEgressDevice(input)),
       revokeDevice: os.egress.revokeDevice.handler(({ input }) => revokeEgressDevice(input)),
-    },
-    telegram: {
-      status: os.telegram.status.handler(() => worker.telegram.status()),
-      connect: os.telegram.connect.handler(({ input }) => worker.telegram.connect(input)),
-      linkCode: os.telegram.linkCode.handler(() => worker.telegram.linkCode()),
-      sendTest: os.telegram.sendTest.handler(() => worker.telegram.sendTest()),
-      unlink: os.telegram.unlink.handler(() => worker.telegram.unlink()),
-      disconnect: os.telegram.disconnect.handler(() => worker.telegram.disconnect()),
     },
     chatgpt: {
       setAuthSource: os.chatgpt.setAuthSource.handler(({ input }) =>

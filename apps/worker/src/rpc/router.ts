@@ -25,7 +25,6 @@ import { skillRoutes, type SkillService } from "../features/skills";
 import { swarmRoutes, type SwarmService } from "../features/teamwork";
 import { chatRoutes, type ChatService } from "../features/chat";
 import type { RunRequests } from "../runs/requests";
-import { telegramRoutes, type TelegramService } from "../features/telegram";
 import {
   automationRoutes,
   type AccountTriggers,
@@ -60,7 +59,6 @@ export interface WorkerServices {
   swarms: SwarmService;
   triggers: TriggerService;
   accountTriggers: AccountTriggers;
-  telegram: TelegramService;
   skills: SkillService;
   codexAccount: CodexAccountService;
   settings: SettingsService;
@@ -135,7 +133,6 @@ export function createWorkerRouter(services: WorkerServices) {
     settings: settingsRoutes(s.settings),
     connections: connectionsRoutes(s.connections),
     swarms: swarmRoutes(s.swarms),
-    telegram: telegramRoutes(s.telegram),
     skills: skillRoutes(s.skills),
     codex: codexAccountRoutes(ctx, s.codexAccount),
     egress: {

@@ -73,7 +73,6 @@ You can watch them work live, take over the computer at any time, and hand it ba
 - **Your accounts:** connect Gmail, Google Calendar and Notion. Teammates search your mail, draft replies, plan events and write pages, and anything other people would see asks you first.
 - **Connections:** give teammates access to GitHub or your own API through MCP.
 - **Email:** each teammate gets an email address on your domain through Postmark.
-- **Telegram:** approve actions, get alerts and chat with teammates from your phone.
 - **Files:** browse, upload and download files on the computer, and attach files up to 40 MB.
 - **Voice:** speak your messages and hear replies read aloud.
 - **Search:** press ⌘K to find any teammate, chat, page or message.

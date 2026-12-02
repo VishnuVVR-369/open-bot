@@ -10,7 +10,7 @@ import {
   emailStatusViewSchema,
   oauthClientInputSchema,
 } from "../integrations";
-import { connectionTestSchema, telegramStatusSchema } from "../worker/views";
+import { connectionTestSchema } from "../worker/views";
 
 export const connectionsContract = {
   /** MCP servers and accounts teammates use, without their secrets. */
@@ -55,17 +55,4 @@ export const emailContract = {
   save: base.input(emailSettingsInputSchema).output(ok),
   /** Forget Postmark's token: teammates receive email but can't send it. */
   removeToken: base.output(ok),
-};
-
-export const telegramContract = {
-  /** Fails with `SERVICE_UNAVAILABLE` while the worker can't be reached. */
-  status: base.output(telegramStatusSchema),
-  /** Connect Telegram with the token BotFather gave you. */
-  connect: base.input(z.object({ token: z.string().max(200) })).output(telegramStatusSchema),
-  /** A code to send from the Telegram account to link, and the chat link to send it in. */
-  linkCode: base.output(z.object({ code: z.string(), url: z.string(), expiresAt: z.string() })),
-  sendTest: base.output(ok),
-  /** Forget the linked Telegram account; the token stays connected. */
-  unlink: base.output(ok),
-  disconnect: base.output(ok),
 };

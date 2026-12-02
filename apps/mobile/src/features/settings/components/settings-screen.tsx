@@ -306,7 +306,7 @@ export default function Settings() {
             <SettingsRow
               icon={(color) => <Monitor size={18} color={color} />}
               title="More settings"
-              subtitle="Model access, connections, skills, email and Telegram are set up on the web"
+              subtitle="Model access, connections, skills and email are set up on the web"
               onPress={() => void openWebSettings()}
               aside={<ExternalLink size={18} color={colors.mutedForeground} />}
               testID="settings-web"

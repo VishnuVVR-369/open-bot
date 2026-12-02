@@ -46,7 +46,6 @@ export const APP_EVENT_REFRESHES: Record<AppEventType, readonly ProcedurePath[]>
   profile: [["profile"]],
   lessons: [["teammates", "lessons"]],
   tasks: [["tasks"]],
-  telegram: [["telegram"]],
   skills: [["skills"]],
   vault: [["vault"]],
   // Accounts are connections too: signing in or out changes both lists.

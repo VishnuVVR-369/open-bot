@@ -10,7 +10,6 @@ export * from "./learning";
 export * from "./integrations";
 export * from "./automations";
 export * from "./notifications";
-export * from "./telegram";
 export * from "./settings";
 export * from "./tasks";
 export * from "./vault";

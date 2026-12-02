@@ -92,8 +92,8 @@ async function ensureMain(
 }
 
 /**
- * The teammate's main chat, where work that isn't started from a chat arrives: automations, emails, tasks, questions
- * from teammates, Telegram messages. A teammate without one open gets its most recently active
+ * The teammate's main chat, where work that isn't started from a chat arrives: automations, emails,
+ * tasks, questions from teammates. A teammate without one open gets its most recently active
  * direct chat, or a new one.
  */
 export async function mainChat(ctx: Context, teammateId: string): Promise<string> {

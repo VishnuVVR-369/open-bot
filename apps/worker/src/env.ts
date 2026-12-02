@@ -41,8 +41,6 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default(process.env.NODE_ENV === "production" ? "false" : "true")
     .transform((value) => value === "true"),
-  /** The Telegram Bot API. Tests point it at a stand-in. */
-  TELEGRAM_API_BASE_URL: z.string().url().default("https://api.telegram.org"),
   /**
    * The Firebase service account JSON (one line) the worker sends phone notifications with,
    * through Firebase Cloud Messaging. Without it, phones get no notifications.

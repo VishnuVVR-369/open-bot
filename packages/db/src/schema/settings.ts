@@ -4,9 +4,7 @@ import { bigint, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt } from "./columns";
 
 export const credentials = pgTable("credentials", {
-  kind: text("kind")
-    .$type<"openai_api_key" | "telegram_bot_token" | "vapid_keys" | "postmark_token">()
-    .primaryKey(),
+  kind: text("kind").$type<"openai_api_key" | "vapid_keys" | "postmark_token">().primaryKey(),
   /** AES-256-GCM ciphertext: iv.tag.data, base64url. */
   encrypted: text("encrypted").notNull(),
   hint: text("hint").notNull(),

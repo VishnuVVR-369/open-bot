@@ -158,8 +158,6 @@ export const messages = pgTable(
     attachments: jsonb("attachments").$type<Attachment[]>().notNull().default([]),
     /** Teammates this message addressed with @mentions (group chats). */
     mentions: jsonb("mentions").$type<string[]>().notNull().default([]),
-    /** Where you sent it from. Replies to messages sent from Telegram go back there. */
-    via: text("via").$type<"app" | "telegram">().notNull().default("app"),
     /** Set when the message joined a teammate's running turn instead of starting a run. */
     steeredRunId: uuid("steered_run_id"),
     /** Set when the message is your feedback on a reply, asking the teammate to do it again. */
