@@ -261,13 +261,16 @@ The web app and the worker take the same locks by the same keys, since both depl
 ### Migrations
 
 Migrations are generated SQL files in `packages/db/drizzle/`; `meta/_journal.json` records their authoritative order.
+The history starts at one baseline, `packages/db/drizzle/0000_baseline.sql`, which creates the whole schema in an empty database.
+drizzle-kit generated it from the schema files, and the statements it cannot generate are in it by hand, each under a comment that starts "By hand": the `vector` extension, the functions `model_blob_search_text` and `model_blob_jsonb`, and lz4 compression on `model_blobs.content` and `codex_events.payload`.
+From the baseline on, a schema change is an ordinary generated migration, which also rewrites the rows it changes.
 
 ```sh title="Terminal"
 pnpm db:generate   # write a new migration from changes to the schema
 pnpm db:migrate    # apply pending migrations
 ```
 
-`0020` runs `CREATE EXTENSION IF NOT EXISTS vector`, so the database must have pgvector available.
+The baseline runs `CREATE EXTENSION IF NOT EXISTS vector`, so the database must have pgvector available.
 The local Compose file uses the `pgvector/pgvector:pg17` image.
 
 ### Failed queries
@@ -539,7 +542,7 @@ A blob that matches is followed to every request that names it, as an item, as i
 It is Postgres full-text search with the `simple` configuration, read with `websearch_to_tsquery`, so quotes find a phrase, `-` leaves a word out, and nothing typed can break the query.
 Two GIN expression indexes serve it, `model_blobs_search_idx` and `model_requests_response_search_idx`, over the first 100,000 characters of each text (`MODEL_LOG_SEARCH_CHARS`), which keeps every document under Postgres's 1 MB `tsvector` limit.
 A blob is stored as JSON, so it is searched by its string values decoded, never by its JSON text: a word after a newline is its own word, and `\"` or `\u00e9` read as the characters they stand for.
-The function `model_blob_search_text` (created by migration `0039`) gives that text, without object keys, the values of structural fields (`type`, `role`, `status`, `id`, `call_id`) or encrypted reasoning; the index, the search and the snippet all call it the same way.
+The function `model_blob_search_text` (created by the baseline migration) gives that text, without object keys, the values of structural fields (`type`, `role`, `status`, `id`, `call_id`) or encrypted reasoning; the index, the search and the snippet all call it the same way.
 A blob that jsonb can't read (a NUL kept as `\u0000`, or text that isn't JSON), or one over a million characters, is read as its text with the escapes undone instead, so indexing never fails a write.
 Queries that parse blobs for other reasons use `model_blob_jsonb`, which gives null for such a blob rather than failing the query.
 A match shows a snippet from `ts_headline` with the words that matched marked, on one line, with at most four words before the first match so it stays in view.

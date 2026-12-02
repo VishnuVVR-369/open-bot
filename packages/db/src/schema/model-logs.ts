@@ -41,7 +41,7 @@ import { teammates } from "./teammates";
 /**
  * A distinct input or output item, instructions or tool list, stored once under its SHA-256.
  * Almost every request sends the same history again, so this is where the space goes; the
- * migration sets lz4 compression on `content` where the server supports it.
+ * baseline migration sets lz4 compression on `content` where the server supports it.
  */
 export const modelBlobs = pgTable(
   "model_blobs",
@@ -56,7 +56,8 @@ export const modelBlobs = pgTable(
   (table) => [
     check("model_blobs_kind_check", oneOf(table.kind, MODEL_BLOB_KINDS)),
     // Text search over what was sent and what came back: each blob's JSON string values, decoded,
-    // the first 100,000 characters of them. `model_blob_search_text` is created by migration 0039.
+    // the first 100,000 characters of them. `model_blob_search_text` is created by hand in the
+    // baseline migration, before this index.
     index("model_blobs_search_idx").using(
       "gin",
       sql`to_tsvector('simple', model_blob_search_text(${table.content}))`,
