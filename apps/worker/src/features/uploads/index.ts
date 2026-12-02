@@ -6,7 +6,6 @@ export {
   sanitizeFileName,
   UNUSED_TTL_MS,
   UPLOAD_DIR,
-  UploadError,
   UploadService,
   type UploadFiles,
   type UploadInput,
