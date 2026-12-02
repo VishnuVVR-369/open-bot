@@ -5,11 +5,8 @@ import {
   listAutomationRuns,
   listSchedules,
   listTriggers,
-  patchSchedule,
-  patchTrigger,
   removeSchedule,
   runScheduleNow,
-  setCheckIn,
   testWebhook,
 } from "./service";
 
@@ -26,13 +23,15 @@ export function automationRoutes() {
       ),
       create: os.schedules.create.handler(({ input }) => worker.schedules.create(input)),
       update: os.schedules.update.handler(({ input }) => worker.schedules.update(input)),
-      patch: os.schedules.patch.handler(({ input }) => patchSchedule(input)),
+      patch: os.schedules.patch.handler(({ input }) => worker.schedules.patch(input)),
       setEnabled: os.schedules.setEnabled.handler(({ input }) =>
         worker.schedules.setEnabled(input),
       ),
       remove: os.schedules.remove.handler(({ input }) => removeSchedule(input)),
       runNow: os.schedules.runNow.handler(({ input }) => runScheduleNow(input)),
-      setCheckIn: os.schedules.setCheckIn.handler(({ input }) => setCheckIn(input)),
+      setCheckIn: os.schedules.setCheckIn.handler(({ input }) =>
+        worker.schedules.setCheckIn(input),
+      ),
     },
     triggers: {
       list: os.triggers.list.handler(() => listTriggers()),
@@ -41,7 +40,7 @@ export function automationRoutes() {
       ),
       create: os.triggers.create.handler(({ input }) => worker.triggers.create(input)),
       update: os.triggers.update.handler(({ input }) => worker.triggers.update(input)),
-      patch: os.triggers.patch.handler(({ input }) => patchTrigger(input)),
+      patch: os.triggers.patch.handler(({ input }) => worker.triggers.patch(input)),
       setEnabled: os.triggers.setEnabled.handler(({ input }) => worker.triggers.setEnabled(input)),
       remove: os.triggers.remove.handler(({ input }) => worker.triggers.remove(input)),
       // Looking at a page can take a while.

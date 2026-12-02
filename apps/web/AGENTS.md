@@ -22,7 +22,7 @@ Shared types and the mobile contract belong in `packages/domain` and `packages/a
   Nothing `index.ts` reaches may import server code (`server-only`, `@open-bot/db`, a package's `/server` entry), since a client component that imports it puts it in the browser; the same test checks that too.
 - Feature ownership follows the UI: `app-shell` owns app state, attention and shared shell hooks; `notifications` owns the notification popover, reads and mark-read; `settings` owns profile and browsing/egress (including paired-device authentication).
   `teammates` and `chat` own their lists, `chat` owns attachment uploads, and `files` owns folder uploads.
-- `apps/web/src/lib/server/` keeps cross-cutting infrastructure: auth, session, DB, env, realtime, publishing, the worker client and worker-status compatibility.
+- `apps/web/src/lib/server/` keeps cross-cutting infrastructure: auth, session, DB, env, realtime, publishing, the worker client and the worker's status read.
   `apps/web/src/lib/server/api/` contains only the RPC builder, error type and router composition; feature services live beside their routes.
 - `apps/web/src/app/api/stream/route.ts` is the SSE stream, fed by `apps/web/src/lib/server/realtime.ts`.
 - `apps/web/src/app/api/rpc/[[...rest]]` serves the oRPC router in `apps/web/src/lib/server/api/router.ts` for the browser and mobile; features build their procedures with `os` from `apps/web/src/lib/server/api/rpc.ts`, which checks the session and maps errors.

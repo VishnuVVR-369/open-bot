@@ -211,7 +211,7 @@ export function rpcHarness() {
     schedules,
     push: new PushService(ctx),
     fcm: {
-      register: vi.fn(async (input: { registration?: string }) => input.registration ?? null),
+      register: vi.fn(async () => {}),
     },
     tasks: new TaskService(ctx),
     email,

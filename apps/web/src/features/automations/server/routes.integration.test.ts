@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { apiHarness, apiTestUrl } from "@/test/api/harness";
 import { randomUUID } from "node:crypto";
 import { DAILY_CHECK_IN } from "@open-bot/domain";
-import { ORPCError } from "@orpc/client";
 
 // Keep the original suite name so full test names remain comparable across the move.
 describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
@@ -24,15 +23,6 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
         { on: true },
         { on: false },
       ]);
-      // A worker from before the route: nothing is written in its place.
-      const before = workerBodies.length;
-      answers.set(path, { status: 404, body: { error: "not found", code: "NOT_FOUND" } });
-      await expect(
-        api.schedules.setCheckIn({ teammateId: ids.teammate, on: true }),
-      ).rejects.toMatchObject({
-        message: "open-bot is finishing an update, so nothing changed. Try again in a minute.",
-      });
-      expect(workerBodies.slice(before).map((b) => b.path)).toEqual([path]);
     } finally {
       answers.clear();
     }
@@ -160,32 +150,12 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     }
   });
 
-  it("refuses an edit with nothing changed while the worker is from before patch", async () => {
-    const noRoute = { status: 404, body: { error: "not found", code: "NOT_FOUND" } };
-    answers.set(`/internal/schedules/${ids.schedule}/patch`, noRoute);
-    answers.set(`/internal/triggers/${ids.trigger}/patch`, noRoute);
+  it("passes on the worker's own refusal of an edit, in its words", async () => {
+    answers.set(`/internal/schedules/${ids.schedule}/patch`, {
+      status: 404,
+      body: { error: "That schedule was deleted.", code: "NOT_FOUND" },
+    });
     try {
-      const before = workerBodies.length;
-      for (const call of [
-        api.schedules.patch({ scheduleId: ids.schedule, title: "Renamed" }),
-        api.triggers.patch({ triggerId: ids.trigger, title: "Renamed" }),
-      ]) {
-        const error = await call.catch((caught: unknown) => caught);
-        expect(error).toBeInstanceOf(ORPCError);
-        expect((error as ORPCError<string, unknown>).message).toBe(
-          "open-bot is finishing an update, so nothing changed. Try again in a minute.",
-        );
-      }
-      // No full update was sent in its place, which could undo an edit made meanwhile.
-      expect(workerBodies.slice(before).map((b) => b.path)).toEqual([
-        `/internal/schedules/${ids.schedule}/patch`,
-        `/internal/triggers/${ids.trigger}/patch`,
-      ]);
-      // The worker's own 404 is passed on as the automation being gone.
-      answers.set(`/internal/schedules/${ids.schedule}/patch`, {
-        status: 404,
-        body: { error: "That schedule was deleted.", code: "NOT_FOUND" },
-      });
       await expect(
         api.schedules.patch({ scheduleId: ids.schedule, title: "Renamed" }),
       ).rejects.toMatchObject({ code: "NOT_FOUND", message: "That schedule was deleted." });

@@ -175,7 +175,7 @@ describe("wake controller", () => {
   it("keeps waking the other phone when one says it can't help", () => {
     relay.pair(B);
     pastGrace();
-    wake.unavailable(A, "low-battery");
+    wake.unavailable(A, "low-battery", 1);
     wake.demand();
     advance(2 * MINUTE);
     expect(stages()).toEqual(["b:wake@0", "b:wake@30", "b:ask@60"]);
@@ -189,7 +189,7 @@ describe("wake controller", () => {
 
   it("asks a suppressed phone again once its 15 minutes are over", () => {
     pastGrace();
-    wake.unavailable(A, "wifi-only");
+    wake.unavailable(A, "wifi-only", 1);
     leased = ["teammate-1"];
     advance(WAKE_TIMINGS.suppressMs - 2 * SECOND);
     expect(pushes).toEqual([]);
@@ -296,35 +296,6 @@ describe("wake controller", () => {
     wake.evaluate();
     expect(relay.configChanges).toBe(before + 1);
   });
-  it("keeps a report the phone sends while still connected, until it connects again", () => {
-    pastGrace();
-    relay.connectPhone(A, now);
-    wake.evaluate();
-    wake.unavailable(A, "data-cap");
-    relay.connectedPhones = [];
-    relay.activeKind = null;
-    relay.activePhone = null;
-    advance(SECOND);
-    expect(wake.phoneStatus(A).unavailable).toMatchObject({ reason: "data-cap" });
-    relay.connectPhone(A, now);
-    advance(SECOND);
-    expect(wake.phoneStatus(A).unavailable).toBeNull();
-  });
-
-  it("clears a report once a newer connection replaces the one that went dead", () => {
-    pastGrace();
-    relay.connectPhone(A, now);
-    advance(SECOND);
-    // Wi-Fi went away under the connection; the report came over the device route.
-    wake.unavailable(A, "wifi-only");
-    advance(30 * SECOND);
-    expect(wake.phoneStatus(A).unavailable).toMatchObject({ reason: "wifi-only" });
-    // Wi-Fi is back: the new connection replaces the dead one, with no gap in between.
-    relay.connectPhone(A, now);
-    advance(SECOND);
-    expect(wake.phoneStatus(A).unavailable).toBeNull();
-  });
-
   it("ignores a report that arrives after the phone said it was back", () => {
     pastGrace();
     wake.unavailable(A, "wifi-only", 1);

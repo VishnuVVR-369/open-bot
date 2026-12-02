@@ -1,4 +1,3 @@
-import { runColumns, reportedRun } from "@/lib/server/run-columns";
 import "server-only";
 import type { ApiInputs, Home } from "@open-bot/api";
 import { chats, runs, schedules, triggers } from "@open-bot/db";
@@ -25,7 +24,7 @@ export async function getHome(
 export async function listActivity(limit = 12): Promise<ActivityView[]> {
   const rows = await db
     .select({
-      run: runColumns,
+      run: runs,
       chat: chats,
       scheduleTitle: schedules.title,
       triggerTitle: triggers.title,
@@ -34,7 +33,7 @@ export async function listActivity(limit = 12): Promise<ActivityView[]> {
     .innerJoin(chats, eq(chats.id, runs.chatId))
     .leftJoin(schedules, eq(schedules.id, runs.scheduleId))
     .leftJoin(triggers, eq(triggers.id, runs.triggerId))
-    .where(and(isNull(chats.archivedAt), ne(chats.kind, "helper"), reportedRun))
+    .where(and(isNull(chats.archivedAt), ne(chats.kind, "helper"), eq(runs.quiet, false)))
     .orderBy(desc(runs.createdAt))
     .limit(limit);
   return rows.map(({ run, chat, scheduleTitle, triggerTitle }) => ({
@@ -55,7 +54,7 @@ export async function listActivity(limit = 12): Promise<ActivityView[]> {
 export async function listFinishedSince(since: Date, limit = 60): Promise<BriefingItem[]> {
   const rows = await db
     .select({
-      run: runColumns,
+      run: runs,
       chat: chats,
       scheduleTitle: schedules.title,
       scheduleQuiet: schedules.quiet,
@@ -71,7 +70,7 @@ export async function listFinishedSince(since: Date, limit = 60): Promise<Briefi
         ne(chats.kind, "helper"),
         inArray(runs.status, ["completed", "failed"]),
         gte(runs.completedAt, since),
-        reportedRun,
+        eq(runs.quiet, false),
       ),
     )
     .orderBy(desc(runs.completedAt))

@@ -122,25 +122,20 @@ describe("phone notifications", () => {
   });
 
   it("offers no Reply when it doesn't say which teammate it's from", () => {
-    // A reply that mentions nobody goes to a group's lead, not to the teammate who wrote. The
-    // older key doesn't count: this build reads only `teammateId`.
-    const oldKey = { botId: "b1" }; // vocabulary: allow
-    for (const from of [{}, oldKey]) {
-      const plan = planNotification(
-        parsePushData({
-          type: "notification",
-          kind: "run_finished",
-          title: "Rex replied",
-          tag: "r1",
-          chatId: "c1",
-          url: "/chats/c1?run=r1",
-          ...from,
-        })!,
-      );
-      expect(plan?.reply).toBeUndefined();
-      expect(plan?.actions).toEqual([]);
-      expect(plan?.url).toBe("/chats/c1?run=r1");
-    }
+    // A reply that mentions nobody goes to a group's lead, not to the teammate who wrote.
+    const plan = planNotification(
+      parsePushData({
+        type: "notification",
+        kind: "run_finished",
+        title: "Rex replied",
+        tag: "r1",
+        chatId: "c1",
+        url: "/chats/c1?run=r1",
+      })!,
+    );
+    expect(plan?.reply).toBeUndefined();
+    expect(plan?.actions).toEqual([]);
+    expect(plan?.url).toBe("/chats/c1?run=r1");
   });
 
   it("lets you reply to a teammate's reply, right from the notification", () => {
@@ -170,21 +165,18 @@ describe("phone notifications", () => {
       })!,
     );
     expect(failed?.reply).toEqual({ chatId: "c1", teammateId: "b1" });
-    // A teammate's `notify_user`, under its kind before and after the database rename.
-    const kinds = ["teammate_message", "bot_message"]; // vocabulary: allow (an older server's)
-    for (const kind of kinds) {
-      const message = planNotification(
-        parsePushData({
-          type: "notification",
-          kind,
-          title: "x",
-          tag: "m",
-          chatId: "c1",
-          teammateId: "b1",
-        })!,
-      );
-      expect(message?.reply, kind).toEqual({ chatId: "c1", teammateId: "b1" });
-    }
+    // A teammate's `notify_user`.
+    const message = planNotification(
+      parsePushData({
+        type: "notification",
+        kind: "teammate_message",
+        title: "x",
+        tag: "m",
+        chatId: "c1",
+        teammateId: "b1",
+      })!,
+    );
+    expect(message?.reply).toEqual({ chatId: "c1", teammateId: "b1" });
     // Approvals and takeovers are decided, not replied to.
     expect(planNotification(parsePushData(approval)!)?.reply).toBeUndefined();
     const asking = planNotification(

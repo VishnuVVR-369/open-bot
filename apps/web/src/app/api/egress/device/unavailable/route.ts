@@ -10,14 +10,14 @@ export const POST = deviceRoute(async (device, request) => {
     .object({
       reason: unavailableReasonSchema,
       /** Numbers the phone's reports, so the worker can drop one that arrives late. */
-      seq: z.number().int().nonnegative().optional(),
+      seq: z.number().int().nonnegative(),
     })
     .parse(await request.json().catch(() => null));
   await worker.egress.deviceUnavailable({
     deviceId: device.id,
     reason,
     generation: device.generation,
-    ...(seq === undefined ? {} : { seq }),
+    seq,
   });
   return NextResponse.json({ ok: true });
 });

@@ -6,14 +6,10 @@ type Inputs = ApiInputs["push"];
 
 /**
  * Registers the phone's token for the session that sent it, so the phone gets nothing once that
- * session has ended, and says which registration was stored.
+ * session has ended.
  */
-export async function registerPushDevice(input: Inputs["registerDevice"], sessionId: string) {
-  const stored = await worker.push.registerNative({ ...input, sessionId });
-  return {
-    ok: true as const,
-    ...(stored.registration ? { registration: stored.registration } : {}),
-  };
+export function registerPushDevice(input: Inputs["registerDevice"], sessionId: string) {
+  return worker.push.registerNative({ ...input, sessionId });
 }
 
 export async function unregisterPushDevice(input: Inputs["unregisterDevice"]) {

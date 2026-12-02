@@ -211,7 +211,19 @@ try {
   });
 
   const s = new Seeder(db, { shots, encryptionKey });
-  const ctx = { db, s, encryptionKey, shots, thumbs, pageHtml, pageIds, dates, chats: {}, R: {} };
+  const ctx = {
+    db,
+    userId,
+    s,
+    encryptionKey,
+    shots,
+    thumbs,
+    pageHtml,
+    pageIds,
+    dates,
+    chats: {},
+    R: {},
+  };
 
   await seedTeam(ctx);
   await seedConnections(ctx);

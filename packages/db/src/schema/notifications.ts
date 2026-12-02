@@ -46,15 +46,15 @@ export const nativePushDevices = pgTable("native_push_devices", {
   /**
    * The phone's sign-in its pushes are for: a random id the app makes when you sign in and forgets
    * when you sign out. Pushes carry it, so the phone drops any sent for a sign-in it has left.
-   * Null for an app from before it had one.
    */
-  registration: text("registration"),
+  registration: text("registration").notNull(),
   /**
    * The sign-in session the phone registered with. The phone gets nothing once that session has
    * expired, and its row goes with the session when it ends (signed out anywhere, or revoked).
-   * Null for an app or web app from before it was kept.
    */
-  sessionId: text("session_id").references(() => session.id, { onDelete: "cascade" }),
+  sessionId: text("session_id")
+    .notNull()
+    .references(() => session.id, { onDelete: "cascade" }),
   lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
   createdAt: createdAt(),
 });

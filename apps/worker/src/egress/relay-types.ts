@@ -33,7 +33,7 @@ export interface RelayHooks {
   /** Whether a phone is being woken right now, so the path is "waiting". */
   waiting?(): boolean;
   onDemand?(screenId: string): void;
-  onUnavailable?(phoneId: string, reason: UnavailableReason, seq?: number): void;
+  onUnavailable?(phoneId: string, reason: UnavailableReason, seq: number): void;
   /** A phone connected and carries traffic again: its reports up to `seq` are over. */
   onAvailable?(phoneId: string, seq: number): void;
   /** Agents, roles, modes or paired phones changed. */

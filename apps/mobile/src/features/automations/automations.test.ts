@@ -446,8 +446,6 @@ describe("asking once", () => {
       body: "Ana is on it.",
       failed: false,
     });
-    // A server from before `started` started one.
-    expect(runNowOutcome(brief, {}, "Ana", true).title).toBe("Started “Morning brief”");
   });
 });
 

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PushRegistrar, REGISTER_RETRY_MS } from "./registrar";
 
 describe("PushRegistrar", () => {
-  /** What the server answers each registration with, in order; past the end, it stores it. */
-  let answers: (string | undefined | Error)[] = [];
+  /** The failures the server answers the next registrations with, in order; past the end, it stores it. */
+  let answers: Error[] = [];
   let token = "token-1";
   const requests: string[] = [];
   let registrar: PushRegistrar;
@@ -15,8 +15,7 @@ describe("PushRegistrar", () => {
       register: async (sent, registration) => {
         requests.push(`${sent} ${registration}`);
         const answer = answers.shift();
-        if (answer instanceof Error) throw answer;
-        return answers.length || answer !== undefined ? answer : registration;
+        if (answer) throw answer;
       },
     });
 
@@ -69,21 +68,8 @@ describe("PushRegistrar", () => {
     expect(registrar.confirmed).toBe(true);
   });
 
-  it("counts a registration the server didn't store as failed, so a mixed rollout can't drop it", async () => {
-    // A web app or worker older than this app answers without it, or another one is stored.
-    answers = [undefined, "reg-0"];
-    registrar.sync();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(registrar.confirmed).toBe(false);
-    await vi.advanceTimersByTimeAsync(REGISTER_RETRY_MS[0]);
-    expect(registrar.confirmed).toBe(false);
-    await vi.advanceTimersByTimeAsync(REGISTER_RETRY_MS[1]);
-    expect(requests).toEqual(["token-1 reg-1", "token-1 reg-1", "token-1 reg-1"]);
-    expect(registrar.confirmed).toBe(true);
-  });
-
   it("sends nothing once stopped, and ignores a reply that comes after", async () => {
-    let release!: (value: string) => void;
+    let release!: () => void;
     const held = new PushRegistrar({
       registration: "reg-1",
       token: async () => token,
@@ -96,7 +82,7 @@ describe("PushRegistrar", () => {
     await vi.advanceTimersByTimeAsync(0);
     // You sign out while it's being sent.
     held.stop();
-    release("reg-1");
+    release();
     await vi.advanceTimersByTimeAsync(0);
     expect(held.confirmed).toBe(false);
     held.sync();
@@ -112,15 +98,15 @@ describe("PushRegistrar", () => {
   });
 
   it("checks again after a sync that came while a registration was going", async () => {
-    let release!: (value: string) => void;
+    let release!: () => void;
     let calls = 0;
     const slow = new PushRegistrar({
       registration: "reg-1",
       token: async () => token,
-      register: (sent, registration) => {
+      register: (sent) => {
         calls += 1;
         requests.push(sent);
-        if (calls > 1) return Promise.resolve(registration);
+        if (calls > 1) return Promise.resolve();
         return new Promise((resolve) => (release = resolve));
       },
     });
@@ -129,7 +115,7 @@ describe("PushRegistrar", () => {
     // A new token arrives while the old one is being registered.
     token = "token-2";
     slow.sync();
-    release("reg-1");
+    release();
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toEqual(["token-1", "token-2"]);
     expect(slow.confirmed).toBe(true);

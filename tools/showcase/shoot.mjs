@@ -47,7 +47,6 @@ const targets = [
   ["approvals", "/approvals"],
   ["tasks", "/tasks"],
   ["automations", "/automations"],
-  ["schedules", "/schedules"],
   ["skills", "/skills"],
   ["pages", "/pages"],
   ["vault", "/vault"],

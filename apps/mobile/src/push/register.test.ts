@@ -15,8 +15,8 @@ const native = vi.hoisted(() => ({
   network: null as null | ((state: { isConnected: boolean; isInternetReachable: boolean }) => void),
   /** The network when the app asks (`getNetworkStateAsync`); the listener only reports changes. */
   networkNow: { isConnected: true, isInternetReachable: true },
-  /** What the server answers a registration with: the registration it stored, or an error. */
-  stored: (registration: string): Promise<string | undefined> => Promise.resolve(registration),
+  /** What the server does with a registration: stores it, or fails. */
+  stored: (): Promise<void> => Promise.resolve(),
   /** The sign-outs running, for `signOutsSettled`. */
   signOut: Promise.resolve() as Promise<void>,
 }));
@@ -65,7 +65,8 @@ vi.mock("@/lib/api", () => ({
         void native.calls.push(`unregister ${token}`),
       registerDevice: async (input: { token: string; registration: string }) => {
         native.calls.push(`register ${input.token} ${input.registration}`);
-        return { ok: true, registration: await native.stored(input.registration) };
+        await native.stored();
+        return { ok: true };
       },
     },
   },
@@ -97,7 +98,7 @@ afterEach(() => {
   native.cleanup?.();
   native.calls.length = 0;
   native.fcm = null;
-  native.stored = (registration) => Promise.resolve(registration);
+  native.stored = () => Promise.resolve();
   native.signOut = Promise.resolve();
   native.networkNow = { isConnected: true, isInternetReachable: true };
   vi.clearAllMocks();
@@ -202,18 +203,15 @@ describe("registration", () => {
     native.network!({ isConnected: true, isInternetReachable: true });
     await vi.advanceTimersByTimeAsync(0);
     expect(registrations()).toHaveLength(3);
-    // A server that answers without storing it (one older than this app) counts as failed too.
-    native.stored = () => Promise.resolve(undefined);
+    // The server is back: the next time the app is on screen stores it.
+    native.stored = () => Promise.resolve();
     native.state!("active");
     await vi.advanceTimersByTimeAsync(0);
     expect(registrations()).toHaveLength(4);
-    native.stored = (registration) => Promise.resolve(registration);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(registrations()).toHaveLength(5);
     // Stored: back on screen, nothing to send.
     native.state!("active");
     await vi.advanceTimersByTimeAsync(60 * 60_000);
-    expect(registrations()).toHaveLength(5);
+    expect(registrations()).toHaveLength(4);
   });
 
   it("tries again when back online in an app that started offline", async () => {
@@ -227,7 +225,7 @@ describe("registration", () => {
     // Every try fails while offline, until none is left.
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(registrations()).toHaveLength(4);
-    native.stored = (registration) => Promise.resolve(registration);
+    native.stored = () => Promise.resolve();
     native.network!({ isConnected: true, isInternetReachable: true });
     await vi.advanceTimersByTimeAsync(0);
     expect(registrations()).toHaveLength(5);

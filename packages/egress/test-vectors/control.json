@@ -74,17 +74,19 @@
     }
   },
   {
-    "text": "{\"type\":\"unavailable\",\"reason\":\"wifi-only\"}",
+    "text": "{\"type\":\"unavailable\",\"reason\":\"wifi-only\",\"seq\":0}",
     "parsed": {
       "type": "unavailable",
-      "reason": "wifi-only"
+      "reason": "wifi-only",
+      "seq": 0
     }
   },
   {
-    "text": "{\"type\":\"unavailable\",\"reason\":\"low-power-standby\"}",
+    "text": "{\"type\":\"unavailable\",\"reason\":\"low-power-standby\",\"seq\":1}",
     "parsed": {
       "type": "unavailable",
-      "reason": "low-power-standby"
+      "reason": "low-power-standby",
+      "seq": 1
     }
   },
   {
@@ -159,6 +161,10 @@
   },
   {
     "text": "{\"type\":\"unavailable\",\"reason\":\"stopped\",\"seq\":-1}",
+    "parsed": null
+  },
+  {
+    "text": "{\"type\":\"unavailable\",\"reason\":\"stopped\"}",
     "parsed": null
   },
   {

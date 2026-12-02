@@ -106,7 +106,7 @@ export function ColorPicker({
           </View>
         );
       })}
-      {/* A color from before the palette (or set by a teammate) still shows as picked. */}
+      {/* A color outside the palette, as a teammate can set, still shows as picked. */}
       {!TEAMMATE_COLORS.some((color) => color.toLowerCase() === value.toLowerCase()) && (
         <View style={styles.cell}>
           <View

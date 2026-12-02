@@ -141,7 +141,10 @@ describe.skipIf(!url)("FCM fan-out", () => {
     fcm.start();
   });
   beforeEach(async () => {
-    await db.delete(nativePushDevices);
+    // The owner's sessions go with them, and each session's phones with it.
+    await db.delete(user);
+    await db.insert(user).values({ id: "owner", name: "Owner", email: "owner@example.com" });
+    await signIn("live", new Date(Date.now() + 60_000));
     await db.delete(egressDevices);
     sent.length = 0;
     gone.clear();
@@ -167,14 +170,20 @@ describe.skipIf(!url)("FCM fan-out", () => {
     approvalKind: "purchase",
   };
 
+  const signIn = (id: string, expiresAt: Date) =>
+    db.insert(session).values({ id, token: `token-${id}`, userId: "owner", expiresAt });
+  /** Registers a phone signed in with the live session, under a registration of its own. */
+  const register = (token: string, device = "Pixel", registration = `reg-${token}`) =>
+    fcm.register({ token, platform: "android", device, registration, sessionId: "live" });
+
   async function until(predicate: () => boolean) {
     for (let i = 0; i < 100 && !predicate(); i++) await new Promise((r) => setTimeout(r, 20));
     expect(predicate()).toBe(true);
   }
 
   it("sends approvals to every phone as urgent data messages the app renders itself", async () => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" });
-    await fcm.register({ token: "phone-2", platform: "android", device: "Pixel 8" });
+    await register("phone-1", "Pixel 9");
+    await register("phone-2", "Pixel 8");
     events.emit("notification", approval);
     await until(() => sent.length === 2);
 
@@ -192,6 +201,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
       runId: "r1",
       approvalId: "a1",
       approvalNeedsBiometric: "true",
+      registration: `reg-${sent[0]!.token}`,
     });
     // The access token is fetched once and reused.
     const before = tokenRequests;
@@ -209,7 +219,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   ] as const)(
     "sends %s at high priority so Android can display it from the background",
     async (kind) => {
-      await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" });
+      await register("phone-1", "Pixel 9");
       events.emit("notification", {
         id: "n3",
         kind,
@@ -232,7 +242,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   );
 
   it("removes an approval's notification once it's decided anywhere", async () => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" });
+    await register("phone-1", "Pixel 9");
     events.emit("approvalDecided", "a1");
     await until(() => sent.length === 1);
     expect(sent[0]).toMatchObject({
@@ -242,8 +252,8 @@ describe.skipIf(!url)("FCM fan-out", () => {
   });
 
   it("forgets phones FCM says are unregistered", async () => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" });
-    await fcm.register({ token: "phone-old", platform: "android", device: "Old phone" });
+    await register("phone-1", "Pixel 9");
+    await register("phone-old", "Old phone");
     gone.add("phone-old");
     expect(await fcm.sendAll({ data: { type: "dismiss", tag: "x" }, priority: "normal" })).toBe(1);
     const devices = await db.select().from(nativePushDevices);
@@ -252,15 +262,15 @@ describe.skipIf(!url)("FCM fan-out", () => {
   });
 
   it("keeps one row per phone when it registers again", async () => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" });
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9 Pro" });
+    await register("phone-1", "Pixel 9");
+    await register("phone-1", "Pixel 9 Pro");
     const devices = await db.select().from(nativePushDevices);
     expect(devices).toEqual([expect.objectContaining({ token: "phone-1", device: "Pixel 9 Pro" })]);
     await fcm.unregister("phone-1");
     expect(await db.select().from(nativePushDevices)).toEqual([]);
   });
   it("wakes only the phones it's given, urgently and briefly, with each one's result", async () => {
-    await fcm.register({ token: "notify-only", platform: "android", device: "Pixel 9" });
+    await register("notify-only", "Pixel 9");
     const sentAt = new Date("2026-11-06T10:00:00.000Z");
     const results = await fcm.sendToTokens(
       ["egress-1"],
@@ -293,7 +303,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   });
 
   it("forgets a gone token everywhere: as a notification device and as a phone's wake token", async () => {
-    await fcm.register({ token: "stale", platform: "android", device: "Old phone" });
+    await register("stale", "Old phone");
     await db.insert(egressDevices).values({
       id: "6f1c1f3e-8a5b-4c39-9a51-1c1e1d0f0a01",
       name: "Old phone",
@@ -312,8 +322,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   });
 
   it("counts the sends that failed and could work if tried again, apart from gone or refused phones", async () => {
-    for (const token of ["phone-1", "phone-2", "phone-3", "phone-4"])
-      await fcm.register({ token, platform: "android", device: "Pixel" });
+    for (const token of ["phone-1", "phone-2", "phone-3", "phone-4"]) await register(token);
     unavailable.add("phone-2");
     gone.add("phone-3");
     invalid.add("phone-4");
@@ -332,7 +341,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   });
 
   it("sends a long run's progress at normal priority, collapsed per run, then its end uncollapsed", async () => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" });
+    await register("phone-1", "Pixel 9");
     const snapshot: RunProgressSnapshot = {
       teammateId: "b1",
       teammateName: "Rex",
@@ -394,6 +403,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
       url: "/chats/c1?run=r9",
       title: "Rex is working",
       body: "Searching the web",
+      registration: "reg-phone-1",
     });
     expect(sent[1]!.data).toEqual({
       type: "run-progress",
@@ -401,6 +411,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
       runId: "r9",
       runState: "ended",
       sentAt: expect.any(String),
+      registration: "reg-phone-1",
     });
     expect(sent[1]!.data.sentAt! > sent[0]!.data.sentAt!).toBe(true);
   });
@@ -449,7 +460,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
     ],
     ["UNREGISTERED", 404, { status: "NOT_FOUND", details: [fcmError("UNREGISTERED")] }, "gone"],
   ] as const)("counts %s (HTTP %i, %j) as %s", async (_name, status, error, expected) => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel" });
+    await register("phone-1");
     errors.set("phone-1", { status, error });
     const push = { data: { type: "dismiss" as const, tag: "x" }, priority: "normal" as const };
     expect((await fcm.sendToTokens(["phone-1"], push)).get("phone-1")).toBe(expected);
@@ -463,7 +474,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
     ["details that aren't a list", JSON.stringify({ error: { details: "UNREGISTERED" } })],
     ["a null detail", JSON.stringify({ error: { status: "UNAUTHENTICATED", details: [null] } })],
   ])("asks for a new access token after a 401 with %s, and keeps the phone", async (_, body) => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel" });
+    await register("phone-1");
     const push = { data: { type: "dismiss" as const, tag: "x" }, priority: "normal" as const };
     // A working token is cached first.
     expect((await fcm.sendToTokens(["phone-1"], push)).get("phone-1")).toBe("sent");
@@ -479,7 +490,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   });
 
   it("reads FCM's error codes only from its own detail, never from another that has one", async () => {
-    await fcm.register({ token: "phone-1", platform: "android", device: "Pixel" });
+    await register("phone-1");
     const push = { data: { type: "dismiss" as const, tag: "x" }, priority: "normal" as const };
     errors.set("phone-1", {
       status: 400,
@@ -498,87 +509,47 @@ describe.skipIf(!url)("FCM fan-out", () => {
     ]);
   });
 
-  it("says which registration it stored, so the phone knows its sign-in is on the server", async () => {
-    expect(
-      await fcm.register({
-        token: "phone-1",
-        platform: "android",
-        device: "Pixel 9",
-        registration: "reg-1",
-      }),
-    ).toBe("reg-1");
-    expect(await fcm.register({ token: "phone-1", platform: "android", device: "Pixel 9" })).toBe(
-      null,
-    );
-  });
-
   it("gives a phone nothing once its session has expired, and forgets it when its session ends", async () => {
-    await db.insert(user).values({ id: "owner", name: "Owner", email: "owner@example.com" });
-    try {
-      const signIn = async (id: string, expiresAt: Date) =>
-        db.insert(session).values({ id, token: `token-${id}`, userId: "owner", expiresAt });
-      await signIn("live", new Date(Date.now() + 60_000));
-      await signIn("expired", new Date(Date.now() - 1_000));
-      await signIn("revoked", new Date(Date.now() + 60_000));
-      for (const [token, sessionId] of [
-        ["phone-live", "live"],
-        ["phone-expired", "expired"],
-        ["phone-revoked", "revoked"],
-      ] as const)
-        await fcm.register({ token, platform: "android", device: "Pixel", sessionId });
-      // An app or web app from before sessions were kept.
-      await fcm.register({ token: "phone-old", platform: "android", device: "Pixel" });
-      // Signed out on the web, or revoked: Better Auth deletes the session.
-      await db.delete(session).where(eq(session.id, "revoked"));
-      expect(await fcm.sendAll({ data: { type: "dismiss", tag: "x" }, priority: "normal" })).toBe(
-        2,
-      );
-      expect(sent.map((message) => message.token).sort()).toEqual(["phone-live", "phone-old"]);
-      expect((await db.select().from(nativePushDevices)).map((row) => row.token).sort()).toEqual([
-        "phone-expired",
-        "phone-live",
-        "phone-old",
-      ]);
-      // The session is refreshed (Better Auth moves its expiry on): the phone gets pushes again.
-      await db
-        .update(session)
-        .set({ expiresAt: sql`now() + interval '1 day'` })
-        .where(eq(session.id, "expired"));
-      sent.length = 0;
-      expect(await fcm.sendAll({ data: { type: "dismiss", tag: "x" }, priority: "normal" })).toBe(
-        3,
-      );
-    } finally {
-      await db.delete(user);
-    }
+    await signIn("expired", new Date(Date.now() - 1_000));
+    await signIn("revoked", new Date(Date.now() + 60_000));
+    for (const [token, sessionId] of [
+      ["phone-live", "live"],
+      ["phone-expired", "expired"],
+      ["phone-revoked", "revoked"],
+    ] as const)
+      await fcm.register({
+        token,
+        platform: "android",
+        device: "Pixel",
+        registration: `reg-${token}`,
+        sessionId,
+      });
+    // Signed out on the web, or revoked: Better Auth deletes the session.
+    await db.delete(session).where(eq(session.id, "revoked"));
+    expect(await fcm.sendAll({ data: { type: "dismiss", tag: "x" }, priority: "normal" })).toBe(1);
+    expect(sent.map((message) => message.token)).toEqual(["phone-live"]);
+    expect((await db.select().from(nativePushDevices)).map((row) => row.token).sort()).toEqual([
+      "phone-expired",
+      "phone-live",
+    ]);
+    // The session is refreshed (Better Auth moves its expiry on): the phone gets pushes again.
+    await db
+      .update(session)
+      .set({ expiresAt: sql`now() + interval '1 day'` })
+      .where(eq(session.id, "expired"));
+    sent.length = 0;
+    expect(await fcm.sendAll({ data: { type: "dismiss", tag: "x" }, priority: "normal" })).toBe(2);
   });
 
   it("stamps each phone's push with its sign-in's registration", async () => {
-    await fcm.register({
-      token: "phone-1",
-      platform: "android",
-      device: "Pixel 9",
-      registration: "reg-1",
-    });
-    await fcm.register({ token: "phone-2", platform: "android", device: "Old app" });
+    await register("phone-1", "Pixel 9", "reg-1");
     // Signing in again on the same phone moves its registration on.
-    await fcm.register({
-      token: "phone-3",
-      platform: "android",
-      device: "Pixel 8",
-      registration: "reg-old",
-    });
-    await fcm.register({
-      token: "phone-3",
-      platform: "android",
-      device: "Pixel 8",
-      registration: "reg-new",
-    });
+    await register("phone-3", "Pixel 8", "reg-old");
+    await register("phone-3", "Pixel 8", "reg-new");
     await fcm.deliver({ data: { type: "dismiss", tag: "x" }, priority: "normal" });
     const byToken = Object.fromEntries(sent.map((message) => [message.token, message.data]));
     expect(byToken).toEqual({
       "phone-1": { type: "dismiss", tag: "x", registration: "reg-1" },
-      "phone-2": { type: "dismiss", tag: "x" },
       "phone-3": { type: "dismiss", tag: "x", registration: "reg-new" },
     });
     // A wake goes to a paired phone's wake token, which has no registration.

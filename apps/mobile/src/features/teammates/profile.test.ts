@@ -78,9 +78,9 @@ describe("a teammate's profile form", () => {
     expect(problem({ color: "teal" })).toBe("Pick one of the colors.");
   });
 
-  it("neither judges nor sends a field left as it was saved, like a color from before", () => {
-    const legacy = profileDraft(view({ color: "#abc", emoji: "🦊🐙" }));
-    const draft = editProfile(legacy, { role: "Editor" });
+  it("neither judges nor sends a field left as it was saved, like a color outside the palette", () => {
+    const saved = profileDraft(view({ color: "#abc", emoji: "🦊🐙" }));
+    const draft = editProfile(saved, { role: "Editor" });
     expect(profileProblem(draft)).toBeNull();
     expect(profileUpdate("t1", draft).profile).toEqual({ role: "Editor" });
     // Picking a color from the palette is a change like any other.

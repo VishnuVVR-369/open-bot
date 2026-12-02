@@ -106,13 +106,9 @@ const readDependencies: readonly {
 
 /** What an app-wide stream change makes stale, including the shared snapshots. */
 export function keysForAppEvent(type: string): (readonly unknown[])[] {
-  // Retain the old screen-event alias for callers on an older stream.
-  const event = type === "screens" ? "computer" : type;
   const paths = [
-    ...(SNAPSHOT_FREE_EVENTS.has(event as AppEventType) ? [] : ALWAYS_REFRESHED),
-    ...(Object.hasOwn(APP_EVENT_REFRESHES, event)
-      ? APP_EVENT_REFRESHES[event as AppEventType]
-      : []),
+    ...(SNAPSHOT_FREE_EVENTS.has(type as AppEventType) ? [] : ALWAYS_REFRESHED),
+    ...(Object.hasOwn(APP_EVENT_REFRESHES, type) ? APP_EVENT_REFRESHES[type as AppEventType] : []),
   ];
   return [
     ...paths,

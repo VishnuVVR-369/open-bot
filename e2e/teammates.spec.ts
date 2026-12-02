@@ -213,43 +213,6 @@ test("start from a template with starter automations", async ({ page }) => {
   );
 });
 
-test("old teammate addresses keep working", async ({ page }) => {
-  const name = uniqueName("Ida");
-  await createTeammate(page, name);
-  const teammateId = await teammateIdOf(page, name);
-  // As bookmarks and notifications from before the rename have them.
-  const oldPages = "/bots"; // vocabulary: allow (an old URL)
-  const oldApi = "/api/bots"; // vocabulary: allow (an old URL)
-  const oldParam = "botId"; // vocabulary: allow (an old URL)
-
-  for (const [from, to] of [
-    [`${oldPages}/${teammateId}?tab=memory`, `/teammates/${teammateId}?tab=memory`],
-    [`${oldPages}/new`, "/teammates/new"],
-    [`${oldApi}/${teammateId}/export`, `/api/teammates/${teammateId}/export`],
-  ]) {
-    const response = await page.request.get(from!, { maxRedirects: 0 });
-    expect(response.status(), from).toBe(308);
-    expect(response.headers().location, from).toBe(to);
-  }
-
-  // An old bookmark opens the same tab of the same teammate.
-  await page.goto(`${oldPages}/${teammateId}?tab=memory`);
-  await expect(page).toHaveURL(`/teammates/${teammateId}?tab=memory`);
-  await expect(page.getByRole("heading", { name: new RegExp(name) })).toBeVisible();
-  await expect(page.getByTestId("memory-manager")).toBeVisible();
-
-  const file = await page.request.get(`${oldApi}/${teammateId}/export`);
-  expect(file.status()).toBe(200);
-  expect(((await file.json()) as { teammate: { name: string } }).teammate.name).toBe(name);
-
-  // The memory download still reads its old parameter.
-  const memory = await page.request.get(`/api/memory?${oldParam}=${teammateId}`);
-  expect(memory.status()).toBe(200);
-  expect(memory.headers()["content-type"]).toContain("text/markdown");
-  expect((await page.request.get("/api/memory?teammateId=nope")).status()).toBe(400);
-  expect((await page.request.get(`/api/memory?${oldParam}=nope`)).status()).toBe(400);
-});
-
 test("export a teammate to a file and import it as a new one", async ({ page }) => {
   // A teammate with routines, from a template.
   await page.goto("/teammates/new");

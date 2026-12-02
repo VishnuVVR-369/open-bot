@@ -6,17 +6,16 @@ export interface RegistrarDeps {
   registration: string;
   /** The phone's FCM token now. */
   token: () => Promise<string>;
-  /** Registers the token with the registration, and returns the registration the server stored. */
-  register: (token: string, registration: string) => Promise<string | undefined>;
+  /** Registers the token with the registration; rejects when the server didn't store it. */
+  register: (token: string, registration: string) => Promise<void>;
   onError?: (error: unknown) => void;
 }
 
 /**
- * Keeps this phone's FCM token on the server with this sign-in's registration. A registration
- * counts as stored only when the server says it stored that very one: a failed request, or a
- * server that dropped it (one older than this app), is tried again with backoff, then on the
- * next `sync()`. The app calls `sync()` when it starts, comes back to the screen, gets back
- * online or gets a new token, and `stop()` when you sign out; nothing is sent after that.
+ * Keeps this phone's FCM token on the server with this sign-in's registration. A request that
+ * failed is tried again with backoff, then on the next `sync()`. The app calls `sync()` when it
+ * starts, comes back to the screen, gets back online or gets a new token, and `stop()` when you
+ * sign out; nothing is sent after that.
  *
  * Until then, the phone draws only pushes that carry this registration, and a registration is
  * this sign-in's alone: an unconfirmed one can miss pushes, never show another sign-in's.
@@ -62,10 +61,8 @@ export class PushRegistrar {
       const token = await this.deps.token();
       if (this.stopped || token === this.stored) return;
       this.stored = null;
-      const echoed = await this.deps.register(token, this.deps.registration);
+      await this.deps.register(token, this.deps.registration);
       if (this.stopped) return;
-      if (echoed !== this.deps.registration)
-        throw new Error("The server didn't store this sign-in's registration");
       this.stored = token;
     } catch (error) {
       if (this.stopped) return;

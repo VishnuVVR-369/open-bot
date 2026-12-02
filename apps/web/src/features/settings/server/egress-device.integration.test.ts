@@ -2,6 +2,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { testDatabase, testDatabaseServer } from "@open-bot/db/testing";
 import { randomBytes } from "node:crypto";
+import { OFFLINE_EGRESS_STATUS } from "@open-bot/api";
+import type { WorkerStatus } from "@open-bot/api/worker";
 import { hashDeviceSecret, readToken } from "@open-bot/domain/server";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +11,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 const url = testDatabaseServer();
 const WORKER_SECRET = "egress-device-test-secret";
 const PHONE = "6f1c1f3e-8a5b-4c39-9a51-1c1e1d0f0a01";
+/** What the stand-in worker says of itself: running, with no phone connected. */
+const WORKER_STATUS: WorkerStatus = {
+  computer: { online: true, health: null, lifecycle: null },
+  codex: { connected: true, authSource: "host", account: null, login: null, error: null },
+  egress: OFFLINE_EGRESS_STATUS,
+  apiFallbackOff: null,
+};
 
 /**
  * A paired phone's credential, through the real route handlers against a disposable database,
@@ -25,11 +34,12 @@ describe.skipIf(!url)("egress device credential", () => {
       const path = request.url ?? "";
       workerCalls.push({ path, body: body ? JSON.parse(body) : null });
       response.setHeader("content-type", "application/json");
-      response.end(
-        JSON.stringify(
-          path.endsWith("/pair") ? { secret: "from-worker", generation: 3 } : { ok: true },
-        ),
-      );
+      const answer = path.endsWith("/pair")
+        ? { secret: "from-worker", generation: 3 }
+        : path === "/internal/status"
+          ? WORKER_STATUS
+          : { ok: true };
+      response.end(JSON.stringify(answer));
     });
   });
 
@@ -196,21 +206,17 @@ describe.skipIf(!url)("egress device credential", () => {
   it("forwards an unavailable report with the pairing's generation and its number", async () => {
     const { secret } = await pair();
     workerCalls.length = 0;
-    expect((await call(modules.unavailable, secret, { reason: "low-battery" })).status).toBe(200);
     expect((await call(modules.unavailable, secret, { reason: "stopped", seq: 3 })).status).toBe(
       200,
     );
     expect(workerCalls).toEqual([
       {
         path: `/internal/egress/devices/${PHONE}/unavailable`,
-        body: { reason: "low-battery", generation: 1 },
-      },
-      {
-        path: `/internal/egress/devices/${PHONE}/unavailable`,
         body: { reason: "stopped", generation: 1, seq: 3 },
       },
     ]);
-    expect((await call(modules.unavailable, secret, { reason: "bored" })).status).toBe(400);
+    expect((await call(modules.unavailable, secret, { reason: "bored", seq: 4 })).status).toBe(400);
+    expect((await call(modules.unavailable, secret, { reason: "stopped" })).status).toBe(400);
     expect((await call(modules.unavailable, secret, { reason: "stopped", seq: -1 })).status).toBe(
       400,
     );

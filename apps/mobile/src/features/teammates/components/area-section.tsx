@@ -30,8 +30,7 @@ export function AreaSection({
   const { data: areas } = useAreas();
   // Editing an area (`area`), adding one (`area` null), or neither.
   const [sheet, setSheet] = useState<{ area: Area | null } | null>(null);
-  // A server from before areas has none, and no way to add one.
-  if (!areas || teammate.areaId === undefined) return null;
+  if (!areas) return null;
   const current = areas.some((area) => area.id === teammate.areaId) ? teammate.areaId : null;
   const options: (Area | { id: null; name: string; emoji: string })[] = [
     { id: null, name: "None", emoji: "" },

@@ -288,4 +288,13 @@ test.describe("versioned memory in an isolated database", () => {
     expect(response.status()).toBe(401);
     await anonymous.dispose();
   });
+
+  test("downloads memory as Markdown, and refuses an id that can't be a teammate's", async ({
+    page,
+  }) => {
+    const memory = await page.request.get("/api/memory");
+    expect(memory.status()).toBe(200);
+    expect(memory.headers()["content-type"]).toContain("text/markdown");
+    expect((await page.request.get("/api/memory?teammateId=nope")).status()).toBe(400);
+  });
 });

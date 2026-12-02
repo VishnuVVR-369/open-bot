@@ -85,11 +85,9 @@ export const WAKE_TIMINGS: WakeTimings = {
 interface PhoneState {
   suppressedUntil: number;
   reason: UnavailableReason | null;
-  /** When it said so: only a connection made after that clears it. */
-  reportedAt: number;
   /** The phone said its reports up to this one are over: an older one arriving late is ignored. */
   availableSeq: number;
-  /** The current report's number, if it has one: only an `available` covering it clears it. */
+  /** The number of the report that stands, or null: only an `available` covering it clears it. */
   reportSeq: number | null;
   /** When the wakes it didn't answer began, until it connects. */
   unansweredSince: number | null;
@@ -140,17 +138,14 @@ export class WakeController {
   }
 
   /** A phone can't carry traffic right now; don't ask it again for a while. */
-  unavailable(phoneId: string, reason: UnavailableReason, seq?: number): void {
+  unavailable(phoneId: string, reason: UnavailableReason, seq: number): void {
     const state = this.phone(phoneId);
-    if (seq !== undefined) {
-      // Over already, or older than the report that stands (they can arrive out of order).
-      if (seq <= state.availableSeq) return;
-      if (state.reason !== null && state.reportSeq !== null && seq < state.reportSeq) return;
-    }
+    // Over already, or older than the report that stands (they can arrive out of order).
+    if (seq <= state.availableSeq) return;
+    if (state.reportSeq !== null && seq < state.reportSeq) return;
     state.suppressedUntil = this.deps.now() + this.timings.suppressMs;
     state.reason = reason;
-    state.reportedAt = this.deps.now();
-    state.reportSeq = seq ?? null;
+    state.reportSeq = seq;
     this.evaluate();
     this.deps.publish();
   }
@@ -373,20 +368,13 @@ export class WakeController {
   }
 
   /**
-   * A phone that has connected has answered. Numbered reports are cleared by the phone's
-   * `available` instead. An unnumbered one (from an older app) is cleared by a connection made
-   * after it, even one that replaces a connection that went dead with the network.
+   * A phone that has connected has answered. Its report that it can't carry traffic is cleared
+   * only by an `available` covering it: a connection can be adopted after a newer report arrived,
+   * while still covering only older ones.
    */
   private observeConnections(): void {
-    for (const [id, state] of this.phones) {
-      const connectedAt = this.deps.relay.phoneConnectedAt(id);
-      if (connectedAt === null) continue;
-      state.unansweredSince = null;
-      // A numbered report is only cleared by an `available` covering it: a connection can be
-      // adopted after a newer report arrived, while still covering only older ones.
-      if (state.reportSeq === null && connectedAt > state.reportedAt)
-        Object.assign(state, { suppressedUntil: 0, reason: null });
-    }
+    for (const [id, state] of this.phones)
+      if (this.deps.relay.phoneConnectedAt(id) !== null) state.unansweredSince = null;
   }
 
   private phone(id: string): PhoneState {
@@ -395,7 +383,6 @@ export class WakeController {
       state = {
         suppressedUntil: 0,
         reason: null,
-        reportedAt: 0,
         availableSeq: -1,
         reportSeq: null,
         unansweredSince: null,

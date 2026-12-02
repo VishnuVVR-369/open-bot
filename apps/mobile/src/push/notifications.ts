@@ -95,9 +95,7 @@ export async function handlePushData(data: PushData): Promise<void> {
       ...(data.chatId ? { chatId: data.chatId } : {}),
       ...(plan.approvalId ? { approvalId: plan.approvalId } : {}),
       ...(plan.reply ? { replyChatId: plan.reply.chatId } : {}),
-      // A key the phone keeps with each shown notification, so ones shown before an update
-      // still reply to their teammate.
-      ...(plan.reply ? { replyBotId: plan.reply.teammateId } : {}), // vocabulary: allow
+      ...(plan.reply ? { replyTeammateId: plan.reply.teammateId } : {}),
     },
     android: {
       channelId: plan.channel,
@@ -221,7 +219,7 @@ async function queuedBehind(
 /** Send what was typed into a notification's Reply, to the teammate the notification is from. */
 async function sendReply(notification: Notification, text: string): Promise<void> {
   const chatId = notification.data?.replyChatId;
-  const teammateId = notification.data?.replyBotId; // vocabulary: allow (a stored key)
+  const teammateId = notification.data?.replyTeammateId;
   // Nothing typed: the notification stays as it was.
   if (!notification.id || typeof chatId !== "string" || !text.trim()) return;
   if (

@@ -286,12 +286,11 @@ const unbroken = (zone: string) => zone.replaceAll("/", "/\u2060");
  */
 export function runNowOutcome(
   schedule: Pick<ScheduleView, "title">,
-  answer: { started?: boolean },
+  answer: { started: boolean },
   teammateName: string,
   retried: boolean,
 ): { title: string; body: string; failed: boolean } {
-  // A server from before `started` says nothing: it started a run.
-  if (answer.started === false && retried)
+  if (!answer.started && retried)
     return {
       title: `“${schedule.title}” was already started`,
       body: `Your earlier tap went through, so nothing more started. ${teammateName} is on it.`,

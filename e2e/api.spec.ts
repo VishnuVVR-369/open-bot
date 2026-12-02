@@ -474,8 +474,9 @@ test.describe("the phone's API", () => {
 
   test("registers a phone for notifications", async () => {
     const token = `e2e-${crypto.randomUUID()}`;
-    await api.push.registerDevice({ token, platform: "android", device: "Pixel 9" });
-    await api.push.registerDevice({ token, platform: "android", device: "Pixel 9" });
+    const phone = { token, platform: "android" as const, device: "Pixel 9", registration: token };
+    await api.push.registerDevice(phone);
+    await api.push.registerDevice(phone);
     const { rows } = await db.query("select device from native_push_devices where token = $1", [
       token,
     ]);

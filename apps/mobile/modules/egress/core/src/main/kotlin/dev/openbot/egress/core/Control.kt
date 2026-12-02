@@ -73,7 +73,7 @@ sealed interface ControlMessage {
   data class Stats(val openStreams: Long, val bytesIn: Long, val bytesOut: Long) : ControlMessage
 
   /** [seq] numbers the phone's reports, so one that arrives late can be told apart. */
-  data class Unavailable(val reason: UnavailableReason, val seq: Long? = null) : ControlMessage
+  data class Unavailable(val reason: UnavailableReason, val seq: Long) : ControlMessage
 
   /** Once connected: the phone carries traffic again, so its reports up to [seq] are over. */
   data class Available(val seq: Long) : ControlMessage
@@ -114,9 +114,8 @@ object Control {
       }
       "unavailable" -> {
         val reason = UnavailableReason.fromWire(value.opt("reason")) ?: return null
-        val seq = value.opt("seq")
-        if (seq != null && count(seq) == null) return null
-        ControlMessage.Unavailable(reason, seq?.let(::count))
+        val seq = count(value.opt("seq")) ?: return null
+        ControlMessage.Unavailable(reason, seq)
       }
       "available" -> count(value.opt("seq"))?.let { ControlMessage.Available(it) }
       else -> null
@@ -149,9 +148,7 @@ object Control {
           .put("bytesIn", message.bytesIn)
           .put("bytesOut", message.bytesOut)
       is ControlMessage.Unavailable ->
-        JSONObject().put("type", "unavailable").put("reason", message.reason.wire).apply {
-          message.seq?.let { put("seq", it) }
-        }
+        JSONObject().put("type", "unavailable").put("reason", message.reason.wire).put("seq", message.seq)
       is ControlMessage.Available -> JSONObject().put("type", "available").put("seq", message.seq)
     }
 
