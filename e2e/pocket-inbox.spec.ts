@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
-import { createApiClient, mobileApiHeaders, type ChatData } from "@open-bot/api";
+import {
+  createApiClient,
+  MOBILE_API_HEADER,
+  MOBILE_API_VERSION,
+  mobileApiHeaders,
+  type ChatData,
+} from "@open-bot/api";
 import { expect, test } from "./fixtures";
 
 const databaseUrl = process.env.POCKET_TEST_DATABASE_URL;
@@ -256,5 +262,72 @@ test.describe("isolated pocket inbox regression", () => {
         chat: (await api.chats.list()).find((chat) => chat.id === chatId),
       },
     });
+  });
+
+  test("refuses an Android build that wasn't made for this server, and leaves the browser alone", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const cookie = (await context.cookies(baseURL))
+      .map((entry) => `${entry.name}=${entry.value}`)
+      .join("; ");
+    const older = mobileApiHeaders(MOBILE_API_VERSION - 1);
+    const newer = mobileApiHeaders(MOBILE_API_VERSION + 1);
+    const call = (path: string, method: "GET" | "POST", headers: Record<string, string>) =>
+      fetch(`${baseURL}${path}`, {
+        method,
+        headers: {
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          ...headers,
+        },
+        ...(method === "POST" ? { body: "{}" } : {}),
+      });
+    /** The refusal the phone knows: its status, with the number this server runs. */
+    const expectRefused = async (response: Response) => {
+      expect(response.status).toBe(426);
+      expect(response.headers.get(MOBILE_API_HEADER)).toBe(String(MOBILE_API_VERSION));
+      expect(((await response.json()) as { error: string }).error).toMatch(/open-bot server/);
+    };
+
+    // The API: signed in or not, older or newer, or saying no number (a build before the check).
+    for (const headers of [{ cookie, ...older }, { cookie, ...newer }, older, { cookie }])
+      await expectRefused(await call("/api/rpc/chats/list", "POST", headers));
+    // The stream, a file, sign-in, the session and the route a refused build asks again.
+    await expectRefused(await call("/api/stream", "GET", { cookie, ...older }));
+    await expectRefused(
+      await call("/api/files/download?path=%2Fhome%2Fbot", "GET", { cookie, ...older }),
+    );
+    await expectRefused(await call("/api/auth/get-session", "GET", { cookie, ...older }));
+    await expectRefused(
+      await call("/api/auth/sign-in/email", "POST", { "expo-origin": "openbot://", ...older }),
+    );
+    await expectRefused(await call("/api/mobile/version", "GET", newer));
+    await expectRefused(await call("/api/mobile/version", "GET", {}));
+
+    // This server's own number goes on to the session check, and to what it asked for.
+    const current = mobileApiHeaders();
+    expect((await call("/api/rpc/chats/list", "POST", current)).status).toBe(401);
+    expect((await call("/api/rpc/chats/list", "POST", { cookie, ...current })).status).toBe(200);
+    const session = await call("/api/auth/get-session", "GET", { cookie, ...current });
+    expect(((await session.json()) as { user: { email: string } }).user.email).toBe(email);
+    const asked = await call("/api/mobile/version", "GET", current);
+    expect(asked.status).toBe(200);
+    expect(await asked.json()).toEqual({ version: MOBILE_API_VERSION });
+
+    // The browser says no number and is left alone: its own page reads, writes and follows the
+    // stream as before (it signed in above the same way).
+    const fromPage = await page.evaluate(async () => {
+      const write = await fetch("/api/rpc/chats/list", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const session = await fetch("/api/auth/get-session");
+      const stream = await fetch("/api/stream");
+      await stream.body?.cancel();
+      return { write: write.status, session: session.status, stream: stream.status };
+    });
+    expect(fromPage).toEqual({ write: 200, session: 200, stream: 200 });
   });
 });

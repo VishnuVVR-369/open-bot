@@ -1,12 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  createApiClient,
-  MOBILE_API_HEADER,
-  MOBILE_API_VERSION,
-  mobileApiHeaders,
-  UPLOAD_HEADERS,
-  type ApiClient,
-} from "@open-bot/api";
+import { createApiClient, mobileApiHeaders, UPLOAD_HEADERS, type ApiClient } from "@open-bot/api";
 import { isDefinedError, safe } from "@orpc/client";
 import pg from "pg";
 import { expect, test } from "./fixtures";
@@ -52,45 +45,6 @@ test.describe("the phone's API", () => {
       body: "{}",
     });
     expect(response.status).toBe(403);
-  });
-
-  test("refuses a build that wasn't made for this server, before the session", async () => {
-    const post = (headers: Record<string, string>) =>
-      fetch(`${baseURL}/api/rpc/teammates/list`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: "{}",
-      });
-    // Signed in or not, older or newer, or saying no number at all (a build before the check).
-    for (const headers of [
-      { cookie, ...mobileApiHeaders(MOBILE_API_VERSION - 1) },
-      { cookie, ...mobileApiHeaders(MOBILE_API_VERSION + 1) },
-      mobileApiHeaders(MOBILE_API_VERSION - 1),
-      { cookie },
-    ]) {
-      const refused = await post(headers);
-      expect(refused.status).toBe(426);
-      expect(refused.headers.get(MOBILE_API_HEADER)).toBe(String(MOBILE_API_VERSION));
-    }
-    // The stream, a file and the route a refused build asks again answer the same way.
-    for (const path of [
-      "/api/stream",
-      "/api/files/download?path=%2Fhome%2Fbot",
-      "/api/mobile/version",
-    ]) {
-      const refused = await fetch(`${baseURL}${path}`, {
-        headers: { cookie, ...mobileApiHeaders(MOBILE_API_VERSION + 1) },
-      });
-      expect(refused.status).toBe(426);
-      await refused.body?.cancel();
-    }
-    // This server's own number goes through, to the session check; so does asking again.
-    expect((await post({ ...mobileApiHeaders() })).status).toBe(401);
-    const matched = await fetch(`${baseURL}/api/mobile/version`, { headers: mobileApiHeaders() });
-    expect(await matched.json()).toEqual({ version: MOBILE_API_VERSION });
-    // The browser says no number: its writes carry its origin, and are left alone.
-    const browser = await post({ cookie, origin: new URL(baseURL).origin });
-    expect(browser.status).toBe(200);
   });
 
   test("sends a message once however often it's retried", async ({ page }) => {
