@@ -33,3 +33,31 @@ export async function setLeadOptimistically<E>(
     );
   return error;
 }
+
+/**
+ * Puts a teammate in an area (or none) in the list at once, then writes it. A read of the team on
+ * its way is called off first, so an answer from before the tap can't move it back; a write that
+ * fails puts back only that teammate's area. Resolves with the write's error, or null.
+ */
+export async function setAreaOptimistically<E>(
+  client: QueryClient,
+  teammateId: string,
+  areaId: string | null,
+  write: () => Promise<{ error: E | null }>,
+): Promise<E | null> {
+  const key = queryKeys.teammates;
+  await client.cancelQueries({ queryKey: key, exact: true });
+  const before = client
+    .getQueryData<readonly TeammateSummary[]>(key)
+    ?.find((entry) => entry.id === teammateId)?.areaId;
+  const put = (value: string | null | undefined) =>
+    client.setQueryData<readonly TeammateSummary[]>(key, (team) =>
+      team?.map((teammate) =>
+        teammate.id === teammateId ? { ...teammate, areaId: value } : teammate,
+      ),
+    );
+  put(areaId);
+  const { error } = await write();
+  if (error) put(before);
+  return error;
+}

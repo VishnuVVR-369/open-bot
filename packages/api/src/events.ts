@@ -22,9 +22,11 @@ export const APP_EVENT_REFRESHES: Record<AppEventType, readonly ProcedurePath[]>
   notification: [["notifications"]],
   approvals: [["approvals"]],
   takeovers: [["screens", "list"]],
-  // A teammate's suggested instructions come and go with this event too.
+  // A teammate's suggested instructions, and the areas teammates are grouped under, come and go
+  // with this event too.
   teammates: [
     ["teammates", "list"],
+    ["areas", "list"],
     ["teammates", "profile"],
     ["chats", "list"],
     ["proposals", "pending"],

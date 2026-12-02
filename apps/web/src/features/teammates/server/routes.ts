@@ -1,7 +1,8 @@
 import "server-only";
 import { ApiError } from "@/lib/server/api/errors";
 import { os } from "@/lib/server/api/rpc";
-import { listTeammates } from "./queries";
+import { createArea, removeArea, reorderAreas, setTeammateArea, updateArea } from "./areas";
+import { listAreas, listTeammates } from "./queries";
 import {
   acceptProposal,
   archiveTeammate,
@@ -19,8 +20,9 @@ import {
 } from "./service";
 
 /**
- * Teammates and the instructions they suggest for themselves, as the browser and the phone ask
- * (`contract.teammates` and `contract.proposals`).
+ * Teammates, the areas of life they're grouped under, and the instructions they suggest for
+ * themselves, as the browser and the phone ask (`contract.teammates`, `contract.areas` and
+ * `contract.proposals`).
  */
 export function teammateRoutes() {
   return {
@@ -40,6 +42,14 @@ export function teammateRoutes() {
       setLead: os.teammates.setLead.handler(({ input }) => setLead(input)),
       archive: os.teammates.archive.handler(({ input }) => archiveTeammate(input)),
       setBudget: os.teammates.setBudget.handler(({ input }) => setBudget(input)),
+      setArea: os.teammates.setArea.handler(({ input }) => setTeammateArea(input)),
+    },
+    areas: {
+      list: os.areas.list.handler(() => listAreas()),
+      create: os.areas.create.handler(({ input }) => createArea(input)),
+      update: os.areas.update.handler(({ input }) => updateArea(input)),
+      reorder: os.areas.reorder.handler(({ input }) => reorderAreas(input)),
+      remove: os.areas.remove.handler(({ input }) => removeArea(input)),
     },
     proposals: {
       pending: os.proposals.pending.handler(({ input }) => pendingProposalFor(input.teammateId)),

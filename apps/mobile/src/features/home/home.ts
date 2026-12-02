@@ -1,6 +1,6 @@
 import type { ActivityItem, TeammateSummary, BriefingItem, ChatSummary, Home } from "@open-bot/api";
 import { plural } from "@open-bot/chat-core";
-import { teammateStatus } from "@open-bot/domain";
+import { type Area, type AreaGroup, groupByArea, teammateStatus } from "@open-bot/domain";
 import { conversationWith } from "../chat/chats";
 
 /** How many recent turns from groups and automations Home shows. */
@@ -58,6 +58,25 @@ export function rankTeammates(
   return [...teammates].sort(
     (a, b) => rank[activity(a)] - rank[activity(b)] || at(b).localeCompare(at(a)),
   );
+}
+
+/**
+ * The roster by area: teammates in no area first, then each area that has someone in it, each
+ * ranked like the whole roster. Empty areas stay off Home; a teammate's profile lists them all.
+ */
+export function teammateSections(
+  teammates: TeammateSummary[],
+  areas: readonly Area[],
+  chats: ChatSummary[],
+): { loose: TeammateSummary[]; areas: AreaGroup<TeammateSummary>[] } {
+  const ranked = rankTeammates(teammates, chats);
+  const groups = groupByArea(ranked, areas);
+  // In rank order, as the roster was before areas, rather than the lead first.
+  const loose = new Set(groups.loose);
+  return {
+    loose: ranked.filter((teammate) => loose.has(teammate)),
+    areas: groups.areas.filter((group) => group.teammates.length > 0),
+  };
 }
 
 /** Conversations already show on the roster; include automation and email work here. */

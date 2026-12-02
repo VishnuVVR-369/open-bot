@@ -8,7 +8,7 @@ Database access goes in `packages/db`, OAuth and token storage in `packages/inte
 
 One folder per feature under `packages/domain/src`, each with an `index.ts` barrel:
 
-- `teammates`: profile options, creation and edit schemas (`management.ts`), export bundles, templates, status.
+- `teammates`: profile options, creation and edit schemas (`management.ts`), export bundles, templates, status, and the areas of life that group teammates (`areas.ts`).
 - `computer`: botd's wire protocol (`protocol.ts`), screen operations, disk paths, file kinds.
 - `egress`: the owner's settings for which devices carry the browser's traffic.
 - `events`: the app events announced to open tabs and phones (`appEventSchema`).

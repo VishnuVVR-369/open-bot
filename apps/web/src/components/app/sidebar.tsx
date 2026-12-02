@@ -24,7 +24,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { TeammateAvatar } from "@/components/teammate-avatar";
 import { Wordmark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,11 +37,12 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
 import { useAppState } from "@/features/app-shell";
-import { COMPUTER_OFFLINE_LINE, isComputerOnline, teammateStatus } from "@/lib/status";
+import { COMPUTER_OFFLINE_LINE, isComputerOnline } from "@/lib/status";
 import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCommandMenu } from "./command-menu";
 import { NewGroupDialog } from "./new-group-dialog";
+import { SidebarTeammates } from "./sidebar-teammates";
 import { NotificationsButton } from "@/features/notifications";
 
 function NavItem({
@@ -256,53 +256,14 @@ export function Sidebar({
                 Create your first teammate
               </Link>
             )}
-            {state.teammates.map((teammate) => {
-              const href = teammate.directChatId
-                ? `/chats/${teammate.directChatId}`
-                : `/teammates/${teammate.id}`;
-              const active =
-                (currentChat?.kind !== "group" && currentChat?.teammateId === teammate.id) ||
-                pathname === `/teammates/${teammate.id}`;
-              const status = teammateStatus(teammate, computerOnline);
-              return (
-                <Link
-                  key={teammate.id}
-                  href={href}
-                  onClick={onNavigate}
-                  aria-current={active ? "page" : undefined}
-                  // The line under the name is status only; their job shows on hover.
-                  title={`${teammate.name}, ${teammate.role}`}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-[background-color,box-shadow] hover:bg-sidebar-accent/70",
-                    active &&
-                      "bg-surface shadow-raised [--avatar-ring:var(--surface)] hover:bg-surface dark:bg-sidebar-accent dark:[--avatar-ring:var(--sidebar-accent)]",
-                  )}
-                  data-testid={`sidebar-teammate-${teammate.slug}`}
-                >
-                  <TeammateAvatar
-                    name={teammate.name}
-                    color={teammate.color}
-                    emoji={teammate.emoji}
-                    size="sm"
-                    activity={status.activity}
-                  />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-[13.5px] leading-tight font-medium">
-                      {teammate.name}
-                    </span>
-                    <span
-                      className={cn(
-                        "truncate text-[12px] leading-tight text-muted-foreground",
-                        status.needsYou && "text-attention-ink",
-                      )}
-                      data-testid="teammate-status"
-                    >
-                      {status.label}
-                    </span>
-                  </span>
-                </Link>
-              );
-            })}
+            <SidebarTeammates
+              teammates={state.teammates}
+              areas={state.areas}
+              pathname={pathname}
+              currentChat={currentChat}
+              computerOnline={computerOnline}
+              onNavigate={onNavigate}
+            />
           </div>
 
           {(groups.length > 0 || state.teammates.length >= 2) && (

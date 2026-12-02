@@ -46,11 +46,14 @@ export async function createTeammate({
   profile,
   templateId,
   starterIds,
+  areaId,
 }: Inputs["create"]): Promise<Outputs["create"]> {
   return worker.teammates.create({
     ...profile,
     template_id: templateId ?? undefined,
     starter_ids: starterIds,
+    // Only when there is one: a worker from before areas refuses fields it doesn't know.
+    ...(areaId ? { area_id: areaId } : {}),
   });
 }
 

@@ -64,6 +64,8 @@ export const createTeammateSchema = teammateProfileSchema
     starter_ids: z.array(z.string()).max(20).default([]),
     skills: z.array(newTeammateSkillSchema).max(MAX_NEW_TEAMMATE_SETUP).default([]),
     schedules: z.array(newTeammateScheduleSchema).max(MAX_NEW_TEAMMATE_SETUP).default([]),
+    /** The area it's grouped under (`areas`), or none. */
+    area_id: z.string().uuid().nullable().optional(),
   })
   .strict()
   .superRefine((input, ctx) => {
@@ -127,6 +129,8 @@ export type UpdatedTeammate = z.infer<typeof updatedTeammateSchema>;
 export interface TeammateCreationPlan {
   profile: TeammateProfile;
   templateId: string | null;
+  /** The area it's grouped under, or none. */
+  areaId?: string | null;
   skills: z.infer<typeof newTeammateSkillSchema>[];
   schedules: {
     title: string;
@@ -145,7 +149,7 @@ export function teammateCreation(
   color: string = TEAMMATE_COLORS[0],
 ): TeammateCreationPlan {
   const parsed = createTeammateSchema.parse(input);
-  const { template_id, starter_ids, skills, schedules, ...overrides } = parsed;
+  const { template_id, starter_ids, skills, schedules, area_id, ...overrides } = parsed;
   const template = TEAMMATE_TEMPLATES.find((entry) => entry.id === template_id);
   // A template never grants more autonomy than "ask before risky actions" on its own.
   const profile = teammateProfileSchema.parse({
@@ -162,6 +166,7 @@ export function teammateCreation(
   return {
     profile,
     templateId: template_id ?? null,
+    areaId: area_id ?? null,
     skills: [
       ...templateSkills(template_id ?? null).filter((skill) => !own.has(skill.name)),
       ...skills,

@@ -52,6 +52,11 @@ export const LOCKS = {
    * tasks added or moved at once never read the same neighbours and share a place.
    */
   taskBoard: "task_board",
+  /**
+   * Your areas and who is in them: adding, renaming, ordering and deleting an area, and putting a
+   * teammate in one, so a teammate never lands in an area deleted a moment before.
+   */
+  areas: "areas",
 } as const;
 
 /** A key hashed with `hashtext`, as a lock that shipped before `hashtextextended` was the rule. */

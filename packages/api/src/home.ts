@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { areaSchema } from "@open-bot/domain";
 import { egressStatusSchema } from "./egress";
 import { skillSummarySchema } from "./skills";
 import {
@@ -49,6 +50,8 @@ export const appStateSchema = attentionSchema.extend({
   /** Your timezone, for schedules and the teammates' sense of time. */
   timezone: z.string(),
   teammates: z.array(teammateSummarySchema),
+  /** The areas of life your teammates are grouped under, in your order. */
+  areas: z.array(areaSchema),
   chats: z.array(chatSummarySchema),
   skills: z.array(skillSummarySchema),
   computer: computerViewSchema,

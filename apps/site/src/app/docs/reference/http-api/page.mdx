@@ -144,6 +144,11 @@ A path or input field is removed only once no deployed web app calls it.
 | `POST /internal/teammates/:id/lead`                    | Make this teammate the lead                                                               |
 | `POST /internal/teammates/:id/archive`                 | Archive a teammate: stop its runs, pause its automations                                  |
 | `POST /internal/teammates/:id/budget`                  | Set the monthly budget and auto-approve limit; 409 when `expected` isn't the saved budget |
+| `POST /internal/teammates/:id/area`                    | Put a teammate in an area of life, or none (`areaId` null); 404 when either is gone       |
+| `POST /internal/areas`                                 | Add an area (name, emoji); 409 for a name you have, or past 20 areas                      |
+| `POST /internal/areas/:id`                             | Rename an area or change its emoji; 409 for a name another area has                       |
+| `POST /internal/areas/order`                           | Put the areas in order; ones left out keep their order after                              |
+| `POST /internal/areas/:id/remove`                      | Delete an area; its teammates stay, in none                                               |
 | `POST /internal/proposals/:id/accept`, `/dismiss`      | Accept (`expectedInstructions`, 409 when stale) or dismiss one                            |
 
 ### Approvals and screens

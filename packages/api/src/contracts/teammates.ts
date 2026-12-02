@@ -1,4 +1,6 @@
 import {
+  areaInputSchema,
+  areaSchema,
   teammateProfileSchema as profileSchema,
   teammateProfileChangesSchema,
   createdTeammateSchema,
@@ -38,6 +40,8 @@ export const teammatesContract = {
         profile: profileSchema,
         templateId: z.string().min(1).nullable(),
         starterIds: z.array(z.string().max(80)).max(20),
+        /** The area to put it in; optional for clients from before areas. */
+        areaId: id.nullable().optional(),
       }),
     )
     .output(createdTeammateSchema),
@@ -107,6 +111,28 @@ export const teammatesContract = {
    * `expected`, a budget changed since you saw it fails with `STATE_CONFLICT`.
    */
   setBudget: base.input(budgetInputSchema).output(ok),
+  /**
+   * Put a teammate in an area of life, or in none (`null`). An area or teammate that's gone fails
+   * with `NOT_FOUND`.
+   */
+  setArea: base.input(z.object({ teammateId: id, areaId: id.nullable() })).output(ok),
+};
+
+/**
+ * Areas of life (Career, Finance) that group your teammates on the web and the phone. They only
+ * organize the lists: a teammate in one can do just what it could before.
+ */
+export const areasContract = {
+  /** Your areas, in your order. */
+  list: base.output(z.array(areaSchema)),
+  /** A new area, last in the order. A name you already have fails with `STATE_CONFLICT`. */
+  create: base.input(areaInputSchema).output(z.object({ areaId: z.string() })),
+  /** Rename an area or change its emoji. */
+  update: base.input(areaInputSchema.extend({ areaId: id })).output(ok),
+  /** Put the areas in this order; ones left out keep their order after the given ones. */
+  reorder: base.input(z.object({ areaIds: z.array(id).max(100) })).output(ok),
+  /** Delete an area. Its teammates stay, in no area. */
+  remove: base.input(z.object({ areaId: id })).output(ok),
 };
 
 export const proposalsContract = {

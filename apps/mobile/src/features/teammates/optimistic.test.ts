@@ -2,7 +2,7 @@ import type { TeammateSummary } from "@open-bot/api";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { queryKeys } from "../../lib/query";
-import { setLeadOptimistically } from "./optimistic";
+import { setAreaOptimistically, setLeadOptimistically } from "./optimistic";
 
 const teammate = (id: string, isLead: boolean): TeammateSummary => ({
   id,
@@ -81,5 +81,42 @@ describe("making a teammate the lead", () => {
       return { error: null };
     });
     expect(leads(client)).toEqual(["kit"]);
+  });
+});
+
+describe("putting a teammate in an area", () => {
+  const areaOf = (client: QueryClient, id: string) =>
+    client.getQueryData<TeammateSummary[]>(queryKeys.teammates)?.find((entry) => entry.id === id)
+      ?.areaId;
+
+  it("moves it at once, while the write is on its way", async () => {
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.teammates, team());
+    let seen: string | null | undefined;
+    const error = await setAreaOptimistically(client, "kit", "career", async () => {
+      seen = areaOf(client, "kit");
+      return { error: null };
+    });
+    expect(error).toBeNull();
+    expect(seen).toBe("career");
+    expect(areaOf(client, "iris")).toBeUndefined();
+  });
+
+  it("puts back only that teammate's area when the write fails", async () => {
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.teammates, [
+      { ...teammate("iris", true), areaId: "home" },
+      { ...teammate("kit", false), areaId: "fun" },
+    ]);
+    const error = await setAreaOptimistically(client, "kit", null, async () => {
+      // Iris moves on another device meanwhile.
+      client.setQueryData<TeammateSummary[]>(queryKeys.teammates, (current) =>
+        current!.map((entry) => (entry.id === "iris" ? { ...entry, areaId: "career" } : entry)),
+      );
+      return { error: new Error("That area no longer exists.") };
+    });
+    expect(error).toBeInstanceOf(Error);
+    expect(areaOf(client, "kit")).toBe("fun");
+    expect(areaOf(client, "iris")).toBe("career");
   });
 });

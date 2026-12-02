@@ -47,6 +47,7 @@ import { useTasks } from "@/features/tasks/hooks";
 import { teammateTasks } from "@/features/tasks/tasks";
 import { HeaderButton } from "@/features/home/components/header-actions";
 import { InstructionsProposalSection } from "@/features/teammates/components/instructions-proposal";
+import { AreaSection } from "@/features/teammates/components/area-section";
 import { TeammateManage } from "@/features/teammates/components/teammate-manage";
 import { useArchiving } from "@/features/teammates/archiving";
 import { TeammateSpending } from "@/features/vault/components/teammate-spending";
@@ -450,6 +451,7 @@ export default function TeammateScreen() {
           </Section>
         )}
 
+        <AreaSection teammate={teammate} team={allTeammates} />
         <TeammateManage teammate={teammate} team={allTeammates} />
       </ScrollView>
     </View>

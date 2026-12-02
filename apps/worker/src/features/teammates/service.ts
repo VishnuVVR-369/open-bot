@@ -1,13 +1,11 @@
 import {
+  areas,
   teammates,
-  chatMembers,
   configurationRevision,
   LOCKS,
   lockUntilCommit,
   notify,
   ownerTimeZone,
-  type Queryable,
-  chats,
   schedules,
   teammateCopies,
   teammateRevision,
@@ -29,7 +27,7 @@ import {
   type TeammateBundle,
   toCents,
 } from "@open-bot/domain";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import { errorMessage } from "../../logger";
 import type { Teammate } from "../../core/db-types";
@@ -46,6 +44,8 @@ import {
 } from "../automations";
 import { addTeammateSkills, type SkillService } from "../skills";
 import { type MemoryService } from "@open-bot/memory";
+import { requireArea } from "./areas";
+import { COPY_ID_TAKEN, type CopyRecord, madeCopy } from "./team";
 import { assignConnection, connectionSummaries, type ConnectionSummary } from "./connections";
 import { TeammateError } from "./errors";
 import { teammateParts, type TeammateParts } from "./parts";
@@ -56,62 +56,8 @@ import {
   type InstructionProposalInput,
 } from "./proposals";
 
-/** A copy of a teammate: which one it was made from, and whether its memory came along. */
-type CopyRecord = typeof teammateCopies.$inferSelect;
-
-const COPY_ID_TAKEN = "That id is already another teammate's. Duplicate again with a new one.";
-
-/**
- * The copy of `from` made under `copyId` by an earlier ask, with its chat, or null if there's
- * none yet. An id another teammate has, or a copy of someone else, is refused.
- */
-async function madeCopy(
-  tx: Queryable,
-  copyId: string,
-  from: string,
-): Promise<{ teammate: Teammate; chatId: string; copy: CopyRecord } | null> {
-  const [row] = await tx
-    .select({ teammate: teammates, copy: teammateCopies })
-    .from(teammates)
-    .leftJoin(teammateCopies, eq(teammateCopies.teammateId, teammates.id))
-    .where(eq(teammates.id, copyId));
-  if (!row) return null;
-  if (row.copy?.sourceId !== from) throw new TeammateError(409, COPY_ID_TAKEN);
-  if (row.teammate.archivedAt)
-    throw new TeammateError(404, "That copy was made, and has been archived since.");
-  // Its main chat, or the direct chat that took that role over when it was archived.
-  const [chat] = await tx
-    .select({ id: chats.id })
-    .from(chats)
-    .where(and(eq(chats.teammateId, copyId), eq(chats.kind, "direct")))
-    .orderBy(desc(chats.main), asc(chats.createdAt))
-    .limit(1);
-  if (!chat) throw new TeammateError(404, "That copy has no chat any more.");
-  return { teammate: row.teammate, chatId: chat.id, copy: row.copy };
-}
-
 /** The memory a new teammate can start with. */
 export type TeammateMemory = Pick<MemoryService, "copyTeammate" | "addLessons">;
-
-/** Teammates on the team now, oldest first; with `inChat`, only that group chat's members. */
-export async function activeTeammates(
-  db: Queryable,
-  { inChat }: { inChat?: string } = {},
-): Promise<{ id: string; name: string; slug: string }[]> {
-  const columns = { id: teammates.id, name: teammates.name, slug: teammates.slug };
-  if (!inChat)
-    return db
-      .select(columns)
-      .from(teammates)
-      .where(isNull(teammates.archivedAt))
-      .orderBy(asc(teammates.createdAt));
-  return db
-    .select(columns)
-    .from(chatMembers)
-    .innerJoin(teammates, eq(teammates.id, chatMembers.teammateId))
-    .where(and(eq(chatMembers.chatId, inChat), isNull(teammates.archivedAt)))
-    .orderBy(asc(teammates.createdAt));
-}
 
 export type CreatedBy = { kind: "user" } | { kind: "teammate"; teammateId: string; runId: string };
 
@@ -160,7 +106,7 @@ export class TeammateService {
       .select()
       .from(teammates)
       .where(and(eq(teammates.id, id), isNull(teammates.archivedAt)));
-    if (!teammate) throw new TeammateError(404, "That teammate no longer exists or is archived.");
+    if (!teammate) throw new TeammateError(404, "That teammate no longer exists.");
     return teammate;
   }
 
@@ -179,8 +125,11 @@ export class TeammateService {
         role: teammates.role,
         emoji: teammates.emoji,
         autonomy: teammates.autonomy,
+        /** The area of life it's grouped under in the user's lists, or null. */
+        area: areas.name,
       })
       .from(teammates)
+      .leftJoin(areas, eq(areas.id, teammates.areaId))
       .where(isNull(teammates.archivedAt))
       .orderBy(asc(teammates.createdAt));
     const mainChats = await shownMainChats(this.ctx.db);
@@ -288,15 +237,18 @@ export class TeammateService {
   ): Promise<CreatedTeammate> {
     const plan = "profile" in input ? input : await this.plan(input);
     const { profile } = plan;
+    const areaId = plan.areaId ?? null;
     const created = await this.ctx.db.transaction(async (tx) => {
-      await lockUntilCommit(tx, LOCKS.team);
+      await lockUntilCommit(tx, LOCKS.team, ...(areaId ? [LOCKS.areas] : []));
+      // You chose the area, so one deleted meanwhile refuses instead of leaving it out.
+      if (areaId) await requireArea(tx, areaId);
       const team = await tx
         .select({ slug: teammates.slug, archivedAt: teammates.archivedAt })
         .from(teammates);
       const { slug, first } = newTeammateSlot(team, profile.name);
       const [teammate] = await tx
         .insert(teammates)
-        .values({ ...profile, slug, isLead: first })
+        .values({ ...profile, slug, isLead: first, areaId })
         .returning();
       const chatId = await addChat(tx, {
         kind: "direct",
@@ -362,7 +314,7 @@ export class TeammateService {
         .from(teammates)
         .where(and(eq(teammates.id, id), isNull(teammates.archivedAt)))
         .for("update");
-      if (!current) throw new TeammateError(404, "That teammate no longer exists or is archived.");
+      if (!current) throw new TeammateError(404, "That teammate no longer exists.");
       if (expectedRevision && !TeammateService.isCurrent(current, expectedRevision))
         throw new TeammateError(
           409,
@@ -405,20 +357,29 @@ export class TeammateService {
    * by an earlier ask whose answer was lost: it's answered with, and nothing is added.
    */
   private async addTeammate(
-    profile: Pick<Teammate, "name" | "role" | "instructions" | "color" | "emoji" | "autonomy">,
+    profile: Pick<Teammate, "name" | "role" | "instructions" | "color" | "emoji" | "autonomy"> & {
+      areaId?: string | null;
+    },
     parts: TeammateParts,
     copy?: { from: string; id?: string; copyMemory: boolean },
   ): Promise<{ teammate: Teammate; chatId: string; copy?: CopyRecord }> {
     const timezone = await ownerTimeZone(this.ctx.db);
     // Its lessons live in memory: saved in the same transaction as the rest.
     return this.ctx.db.transaction(async (tx) => {
-      await lockUntilCommit(tx, LOCKS.team);
+      await lockUntilCommit(tx, LOCKS.team, ...(profile.areaId ? [LOCKS.areas] : []));
       // Under the team lock, so an ask sent again while the first is still adding the copy waits
       // for it and finds it here.
       if (copy?.id) {
         const made = await madeCopy(tx, copy.id, copy.from);
         if (made) return made;
       }
+      // A copy joins its original's area, or none if that area was deleted meanwhile.
+      const areaId = profile.areaId
+        ? await requireArea(tx, profile.areaId).then(
+            () => profile.areaId!,
+            () => null,
+          )
+        : null;
       const team = await tx
         .select({ id: teammates.id, slug: teammates.slug, archivedAt: teammates.archivedAt })
         .from(teammates);
@@ -428,7 +389,13 @@ export class TeammateService {
       const { slug, first } = newTeammateSlot(team, profile.name);
       const [teammate] = await tx
         .insert(teammates)
-        .values({ ...profile, ...(copy?.id ? { id: copy.id } : {}), slug, isLead: first })
+        .values({
+          ...profile,
+          ...(copy?.id ? { id: copy.id } : {}),
+          slug,
+          isLead: first,
+          areaId,
+        })
         .returning();
       const id = teammate!.id;
       const chatId = await addChat(tx, {
@@ -482,9 +449,9 @@ export class TeammateService {
     // An ask sent again may find its original archived since: the copy it made still answers.
     const source = await (copyId ? this.findTeammate(id) : this.requireTeammate(id));
     const { lessons: learned, ...parts } = await teammateParts(this.ctx.db, id);
-    const { role, instructions, color, emoji, autonomy } = source;
+    const { role, instructions, color, emoji, autonomy, areaId } = source;
     const created = await this.addTeammate(
-      { name, role, instructions, color, emoji, autonomy },
+      { name, role, instructions, color, emoji, autonomy, areaId },
       { ...parts, lessons: copyMemory ? learned : [] },
       { from: id, id: copyId, copyMemory },
     );
@@ -547,6 +514,26 @@ export class TeammateService {
         .update(teammates)
         .set({ isLead: leads })
         .where(sql`${teammates.isLead} <> ${leads}`);
+    });
+    await publishApp(this.ctx, { type: "teammates" });
+  }
+
+  /**
+   * Puts a teammate in an area, or in none with null. It only groups the teammate in your lists,
+   * so it isn't part of the profile's revision and needs none.
+   */
+  async setArea(id: string, areaId: string | null): Promise<void> {
+    await this.ctx.db.transaction(async (tx) => {
+      await lockUntilCommit(tx, LOCKS.areas);
+      const [teammate] = await tx
+        .select({ areaId: teammates.areaId })
+        .from(teammates)
+        .where(and(eq(teammates.id, id), isNull(teammates.archivedAt)))
+        .for("update");
+      if (!teammate) throw new TeammateError(404, "That teammate no longer exists.");
+      if (areaId) await requireArea(tx, areaId);
+      if (teammate.areaId !== areaId)
+        await tx.update(teammates).set({ areaId }).where(eq(teammates.id, id));
     });
     await publishApp(this.ctx, { type: "teammates" });
   }

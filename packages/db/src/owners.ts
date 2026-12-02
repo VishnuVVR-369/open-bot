@@ -57,6 +57,7 @@ export const TABLE_OWNERS = {
     ),
   },
   teammate_copies: { owner: `${WORKER}features/teammates/service.ts` },
+  areas: { owner: `${WORKER}features/teammates/areas.ts` },
   instruction_proposals: { owner: `${WORKER}features/teammates/proposals.ts` },
   skills: { owner: `${WORKER}features/skills/service.ts` },
   schedules: { owner: `${WORKER}features/automations/schedules.ts` },

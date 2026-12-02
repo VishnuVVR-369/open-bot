@@ -1,6 +1,6 @@
 import "server-only";
 import { listSkills } from "@/features/skills/server";
-import { listTeammates } from "@/features/teammates/server";
+import { listAreas, listTeammates } from "@/features/teammates/server";
 import { listChats } from "@/features/chat/server";
 import { listActiveTakeovers } from "@/features/computer/server";
 import { ownerTimeZone } from "@open-bot/db";
@@ -11,9 +11,10 @@ import { workerStatus } from "@/lib/server/worker-status";
 import { getAttention } from "./attention";
 
 export async function getAppState(user: { name: string; email: string }): Promise<AppState> {
-  const [team, chatList, status, attention, activeTakeovers, timezone, skillList] =
+  const [team, areaList, chatList, status, attention, activeTakeovers, timezone, skillList] =
     await Promise.all([
       listTeammates(),
+      listAreas(),
       listChats({ previews: false }),
       workerStatus(),
       getAttention(),
@@ -26,6 +27,7 @@ export async function getAppState(user: { name: string; email: string }): Promis
     user,
     timezone,
     teammates: team,
+    areas: areaList,
     chats: chatList,
     skills: skillList.map(({ instructions: _, ...summary }) => summary),
     computer: {

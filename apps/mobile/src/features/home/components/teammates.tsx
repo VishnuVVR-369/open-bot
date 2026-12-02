@@ -1,4 +1,5 @@
 import type { TeammateSummary, ChatSummary } from "@open-bot/api";
+import { type Area, areaSummary } from "@open-bot/domain";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -15,7 +16,7 @@ import { haptics } from "@/lib/haptics";
 import { useNewDirectChat } from "@/features/chat/hooks";
 import { ago } from "@/lib/time";
 import { useColors, space } from "@/theme";
-import { rankTeammates } from "@/features/home/home";
+import { teammateSections } from "@/features/home/home";
 
 /**
  * One teammate: their face, name and job, and their status from the fixed list (the same words as
@@ -98,15 +99,22 @@ function TeammateRow({
   );
 }
 
+/**
+ * Your teammates: those in no area under "Teammates", then a card per area of life with how it's
+ * going ("1 needs you · 2 working"), amber when someone waits on you. Without areas it's one list.
+ */
 export function Teammates({
   teammates,
+  areas,
   chats,
   computerOffline,
 }: {
   teammates: TeammateSummary[];
+  areas: readonly Area[];
   chats: ChatSummary[];
   computerOffline: boolean;
 }) {
+  const colors = useColors();
   const newChat = useNewDirectChat();
   const open = (teammate: TeammateSummary) => {
     haptics.tap();
@@ -115,22 +123,49 @@ export function Teammates({
     if (chatId) router.push(`/chats/${chatId}`);
     else newChat.mutate(teammate.id);
   };
-  const sorted = rankTeammates(teammates, chats);
+  const sections = teammateSections(teammates, areas, chats);
+  const rows = (list: TeammateSummary[]) =>
+    list.map((teammate, index) => (
+      <TeammateRow
+        key={teammate.id}
+        teammate={teammate}
+        chat={conversationWith(teammate, chats)}
+        first={index === 0}
+        computerOffline={computerOffline}
+        onPress={() => open(teammate)}
+      />
+    ));
   return (
-    <Section title="Teammates">
-      <Card>
-        {sorted.map((teammate, index) => (
-          <TeammateRow
-            key={teammate.id}
-            teammate={teammate}
-            chat={conversationWith(teammate, chats)}
-            first={index === 0}
-            computerOffline={computerOffline}
-            onPress={() => open(teammate)}
-          />
-        ))}
-      </Card>
-    </Section>
+    <>
+      {sections.loose.length > 0 && (
+        <Section title="Teammates">
+          <Card>{rows(sections.loose)}</Card>
+        </Section>
+      )}
+      {sections.areas.map(({ area, teammates: members }) => {
+        const summary = areaSummary(members, !computerOffline);
+        const needsYou = summary.needsYou > 0;
+        return (
+          <Section
+            key={area.id}
+            title={area.emoji ? `${area.emoji}  ${area.name}` : area.name}
+            action={
+              <Text
+                variant="caption"
+                muted={!needsYou}
+                numberOfLines={1}
+                style={[styles.summary, needsYou && { color: colors.attentionInk }]}
+                testID="area-summary"
+              >
+                {summary.label}
+              </Text>
+            }
+          >
+            <Card tint={needsYou ? colors.attention : undefined}>{rows(members)}</Card>
+          </Section>
+        );
+      })}
+    </>
   );
 }
 
@@ -146,4 +181,5 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: "row", alignItems: "center", gap: space(1.5) },
   previewRow: { flexDirection: "row", alignItems: "center", gap: space(2) },
   unread: { width: 9, height: 9, borderRadius: 5 },
+  summary: { flexShrink: 1, marginLeft: space(3), textAlign: "right" },
 });

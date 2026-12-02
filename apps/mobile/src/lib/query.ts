@@ -35,6 +35,8 @@ export const queryKeys = {
   screens: ["screens", "list"] as const,
   home: ["home", "get"] as const,
   teammates: ["teammates", "list"] as const,
+  // The "teammates" event refreshes the areas teammates are grouped under too.
+  areas: ["areas", "list"] as const,
   chats: ["chats", "list"] as const,
   chatDetails: ["chats", "get"] as const,
   chat: (chatId: string) => ["chats", "get", chatId] as const,

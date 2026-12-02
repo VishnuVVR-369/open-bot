@@ -1,6 +1,13 @@
 import type { ActivityItem, TeammateSummary, BriefingItem, ChatSummary, Home } from "@open-bot/api";
 import { describe, expect, it } from "vitest";
-import { activityPlace, briefingGroups, elsewhere, rankTeammates, statusLine } from "./home";
+import {
+  activityPlace,
+  briefingGroups,
+  elsewhere,
+  rankTeammates,
+  statusLine,
+  teammateSections,
+} from "./home";
 
 type Run = NonNullable<TeammateSummary["activeRun"]>;
 const teammate = (id: string, run?: Partial<Run>) =>
@@ -121,5 +128,38 @@ describe("activityPlace", () => {
     expect(activityPlace(item("1", { trigger: "watch" }))).toBe("Page changed");
     expect(activityPlace(item("1", { trigger: "gmail" }))).toBe("New mail");
     expect(activityPlace(item("1"))).toBeNull();
+  });
+});
+
+describe("teammateSections", () => {
+  const career = { id: "career", name: "Career", emoji: "💼" };
+  const health = { id: "health", name: "Health", emoji: "🌿" };
+  const inArea = (id: string, areaId: string | null, run?: Partial<Run>) => ({
+    ...teammate(id, run),
+    isLead: id === "atlas",
+    areaId,
+  });
+
+  it("ranks each area's teammates like the roster, and leaves empty areas off", () => {
+    const sections = teammateSections(
+      [
+        inArea("atlas", null),
+        inArea("scout", "career"),
+        inArea("quill", "career", { status: "waiting", waitingFor: "approval" }),
+        inArea("errand", null, { status: "running" }),
+      ],
+      [career, health],
+      [],
+    );
+    expect(sections.loose.map((t) => t.id)).toEqual(["errand", "atlas"]);
+    expect(
+      sections.areas.map((group) => [group.area.id, group.teammates.map((t) => t.id)]),
+    ).toEqual([["career", ["quill", "scout"]]]);
+  });
+
+  it("lists everyone as before when there are no areas, or the server has none", () => {
+    const team = [teammate("ana"), teammate("bo")];
+    expect(teammateSections(team, [], []).loose).toHaveLength(2);
+    expect(teammateSections(team, [], []).areas).toEqual([]);
   });
 });
