@@ -22,7 +22,7 @@ import { errorMessage } from "../../logger";
 import { WorkerError } from "../../core/errors";
 import { isMissingPath } from "../../codex/files";
 
-/** Where files you attach to messages, and files that arrive by email or Telegram, go on the computer. */
+/** Where files you attach to messages, and files that arrive by email, go on the computer. */
 export const UPLOAD_DIR = `${COMPUTER_PATHS.shared}/uploads`;
 
 export function sanitizeFileName(name: string): string {
@@ -194,7 +194,7 @@ export class UploadService {
   }
 
   /**
-   * Keep a file that arrived some other way (an email, Telegram) as an upload under a new id, so
+   * Keep a file that arrived some other way (an email) as an upload under a new id, so
    * it's checked and cleaned up like one. Nothing retries these with the same id; the caller saves
    * what refers to it right away, long before cleanup would count it as unused.
    */

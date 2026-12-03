@@ -43,7 +43,7 @@ const more = [
   {
     term: "Reaches you anywhere",
     detail:
-      "Approve from Telegram, get push notifications, and give every teammate an email address on your domain.",
+      "Approve from your phone, get push notifications, and give every teammate an email address on your domain.",
   },
   {
     term: "Connections",

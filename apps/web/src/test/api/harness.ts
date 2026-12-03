@@ -22,14 +22,6 @@ const WORKER: Record<string, unknown> = {
     egress: OFFLINE_EGRESS_STATUS,
     apiFallbackOff: null,
   },
-  "/internal/telegram": {
-    connected: false,
-    botUsername: null,
-    tokenHint: null,
-    linked: false,
-    linkedName: null,
-    problem: null,
-  },
   "/internal/push": { publicKey: "key", devices: [] },
   "/internal/email": {
     domain: null,

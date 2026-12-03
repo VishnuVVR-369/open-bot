@@ -363,12 +363,10 @@ export class Seeder {
     {
       mentions = [],
       attachments = [],
-      via = "app",
       extra = {},
     }: {
       mentions?: { id: string }[];
       attachments?: InferInsertModel<typeof messages>["attachments"];
-      via?: InferInsertModel<typeof messages>["via"];
       extra?: Partial<InferInsertModel<typeof messages>>;
     } = {},
   ) {
@@ -380,7 +378,6 @@ export class Seeder {
       text,
       attachments: attachments,
       mentions: mentions.map((teammate) => teammate.id),
-      via,
       dispatchStatus: "dispatched",
       createdAt: at,
       ...extra,

@@ -12,7 +12,7 @@ The full guide, with every command and variable, is "End-to-end tests" in `apps/
 - `e2e/shared-state.ts`: `suiteLock()` and `savePlanSettings()` for specs that change what the whole app shares.
 - `e2e/fixtures.ts`: the `test` and `expect` every spec imports.
 - `e2e/helpers.ts`: API clients and shared actions (`createTeammate()`, `sendMessage()`, `waitForLastRun()`).
-- `e2e/stand-ins/`: one file per outside service (Telegram, Google and Notion, an MCP server, Job Scout).
+- `e2e/stand-ins/`: one file per outside service (Google and Notion, an MCP server, Job Scout).
 
 ## Invariants
 
@@ -20,7 +20,7 @@ The full guide, with every command and variable, is "End-to-end tests" in `apps/
   Anything else stops before the first test.
 - Specs write to a real database and computer, so everything a spec creates carries the run's tag, and cleanup deletes only tagged rows.
   Never delete by a fixed name or by time.
-- A spec that changes shared settings (plan, email, accounts, Telegram) holds `suiteLock()` and puts back only what it changed.
+- A spec that changes shared settings (plan, email, accounts) holds `suiteLock()` and puts back only what it changed.
 - Tests run with one worker, because they share one computer and one database.
 - Tests tagged `@agent` run real turns on the computer, take minutes and use the owner's ChatGPT plan; leave them out unless asked.
 - A stand-in replaces an outside service, never open-bot's own code.

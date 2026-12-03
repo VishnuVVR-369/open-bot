@@ -50,5 +50,4 @@ export type {
   ConnectionTest as ConnectionTestView,
   PushStatus,
   RateLimitWindow as RateLimitWindowView,
-  TelegramStatus as TelegramStatusView,
 } from "@open-bot/api/worker";

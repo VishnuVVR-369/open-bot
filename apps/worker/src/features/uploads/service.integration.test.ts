@@ -253,7 +253,7 @@ describe.skipIf(!url)("uploads with Postgres", () => {
     expect(await service.status(kept.id)).not.toBeNull();
   });
 
-  it("keeps a file that arrived by email or Telegram as a checked upload under a new id", async () => {
+  it("keeps a file that arrived by email as a checked upload under a new id", async () => {
     const data = Buffer.from("Gate B12, boarding at 09:10");
     const saved = await service.save({ name: "notes?.txt", mime: "text/plain", data });
     expect(saved).toEqual({
@@ -289,7 +289,7 @@ describe.skipIf(!url)("uploads with Postgres", () => {
       mime: "application/pdf",
       data: Buffer.from("%PDF-1.7"),
     });
-    // Saved, but the message that would have used it never was (Telegram, before a crash).
+    // Saved, but the message that would have used it never was (a crash in between).
     const orphan = await service.save({
       name: "photo-12.jpg",
       mime: "image/jpeg",

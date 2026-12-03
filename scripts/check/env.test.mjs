@@ -24,7 +24,6 @@ const NOT_IN_ENV_EXAMPLE = {
   RAILWAY_PRIVATE_DOMAIN: "set by Railway",
   GOOGLE_BASE_URL: "tests only: a stand-in for Google",
   NOTION_MCP_URL: "tests only: a stand-in for Notion",
-  TELEGRAM_API_BASE_URL: "tests only: a stand-in for Telegram",
   FCM_API_BASE_URL: "tests only: a stand-in for Firebase Cloud Messaging",
   OPEN_BOT_PLAN_BASE_URL: "tests only: rehearses the plan fallback",
 };

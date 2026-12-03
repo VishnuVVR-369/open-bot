@@ -22,7 +22,7 @@ It runs every teammate turn, serves every tool call, and owns every timer and lo
 5. Build every service, then `ToolHandlers`, then the `RunExecutor`.
 6. **Recover**: mark every run still in `starting`, `running` or `waiting` as `interrupted`, with the error "The worker restarted while this was running". A Codex turn can't be resumed after its driver went away, so this is honest rather than optimistic.
 7. Connect to botd's `/events` socket. When it opens, connect to Codex and start claiming runs. When Codex first reports a connection, write every saved skill to the computer.
-8. Start the egress relay, push, phone notifications and Telegram, the account action executor, the scheduler, page watches, Gmail and Calendar triggers, and the email outbox sweep.
+8. Start the egress relay, push and phone notifications, the account action executor, the scheduler, page watches, Gmail and Calendar triggers, and the email outbox sweep.
 9. `LISTEN openbot_worker` on a dedicated connection (`src/signal-listener.ts`, which listens again on a new one if the database ends it), and start the HTTP server on `WORKER_PORT` (4001).
 
 Whatever starts a timer, a listener, a socket or a background loop registers how to stop it with the `Runtime` (`src/core/runtime.ts`).
@@ -30,8 +30,8 @@ A feature folder with background work exports a `Feature` (`src/core/feature.ts`
 `signalHandlers` puts every feature's handlers together with the ones `index.ts` answers itself: a signal with no handler, or one `index.ts` answers for a feature, doesn't compile, and the worker refuses to start with a signal two features answer.
 On `SIGTERM` or `SIGINT` it stops them all in reverse.
 The server, the `LISTEN` connection and the timers are stopped first, then the triggers, the scheduler and the computer lifecycle.
-Then account actions drain while push, phone notifications and Telegram still listen, and the egress relay, Codex, botd and the pool stop last (`src/shutdown.test.ts` pins the order of these stop calls, including the parts features register).
-Stopping a part doesn't wait for everything it started: the server isn't awaited until its last connection closes, and Telegram can still receive messages while account actions drain.
+Then account actions drain while push and phone notifications still listen, and the egress relay, Codex, botd and the pool stop last (`src/shutdown.test.ts` pins the order of these stop calls, including the parts features register).
+Stopping a part doesn't wait for everything it started: the server isn't awaited until its last connection closes.
 
 ## Waking up
 
@@ -94,7 +94,7 @@ When a session ends, it calls `pump()` again.
 
 For each target, if that teammate already has a session running in this chat and the message has no attachments, the message is **steered** into the running turn with Codex's `turn/steer`.
 Otherwise a new run is queued with trigger `user`.
-Each target is claimed once in `message_dispatches`, so dispatching a message again (a retried Telegram update, a restart) never delivers it twice.
+Each target is claimed once in `message_dispatches`, so dispatching a message again (a retried send, a restart) never delivers it twice.
 A steer the turn refuses becomes a run of its own: the claim is marked `failed` before that run is saved, so if saving it fails, the next dispatch of the message or the startup recovery saves the run without steering again.
 `session.steer()` reports a steer Codex never answered (a transport error or a timeout) as refused too, so that message also becomes a run of its own, even though it may have reached the turn.
 
@@ -177,7 +177,7 @@ Services talk to each other through constructor injection and the typed `ctx.eve
 | Service          | File                                       | Responsibility                                                                                                              |
 | ---------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | Teammates        | `features/teammates/`                      | Creating and editing teammates, with revisions, for the web app and teammates' tools                                        |
-| Chat             | `features/chat/`                           | Direct and group chats and their messages, from the app and Telegram                                                        |
+| Chat             | `features/chat/`                           | Direct and group chats and their messages                                                                                   |
 | Approvals        | `features/approvals/`                      | Creating approvals, waiting for decisions, Always allow rules, expiring native approvals                                    |
 | Screens          | `features/screens/`                        | The screen tools, takeovers and teammates' requests for help, hand-back notes, codes you type on a screen                   |
 | Schedules        | `features/automations/schedules.ts`        | Cron routines and reminders, the 10 s scheduler tick                                                                        |
@@ -191,7 +191,6 @@ Services talk to each other through constructor injection and the typed `ctx.eve
 | Accounts         | `features/integrations/`                   | Your Gmail, Calendar and Notion: access, tokens, tools and the action executor (below)                                      |
 | Account triggers | `features/automations/account-triggers.ts` | Gmail and Calendar triggers: polling, firing once, the hourly limit                                                         |
 | Email            | `features/email/`                          | Inbound mail from Postmark, the outbox, sending, the email tools                                                            |
-| Telegram         | `features/telegram/`                       | Long polling, linking, routing messages, approval buttons                                                                   |
 | Notifications    | `features/notifications/`                  | Saving notifications, VAPID keys and Web Push, FCM to your phones, long runs' progress on phones, the devices that get them |
 | Files            | `features/files/`                          | Reading, writing, naming and removing files on the computer                                                                 |
 | Uploads          | `features/uploads/`                        | Streamed attachments, retry verification and cleanup                                                                        |

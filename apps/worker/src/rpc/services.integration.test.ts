@@ -18,7 +18,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     expect(await worker.screenOperations.cancel({ operationId: ID })).toEqual(operation);
   });
 
-  it("email, connections, swarms, telegram and egress: reach their services", async () => {
+  it("email, connections, swarms and egress: reach their services", async () => {
     expect(
       await worker.email.inbound({ params: { token: "inbound-token" }, body: { Subject: "Hi" } }),
     ).toEqual({ ok: true, teammateId: null });
@@ -26,7 +26,6 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     expect(await worker.connections.test({ connectionId: ID })).toMatchObject({ ok: true });
     await worker.swarms.stop({ swarmId: ID });
     expect(services.swarms.stop).toHaveBeenLastCalledWith(ID);
-    expect(await worker.telegram.status()).toMatchObject({ connected: false });
     await worker.egress.setMode({ mode: "prefer" });
     expect(services.egress.setMode).toHaveBeenLastCalledWith("prefer");
     expect(await failure(worker.egress.setMode({ mode: "sometimes" as "off" }))).toMatchObject({

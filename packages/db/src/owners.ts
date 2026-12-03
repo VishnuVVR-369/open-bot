@@ -112,8 +112,6 @@ export const TABLE_OWNERS = {
     ),
   },
   credentials: { owner: `${WORKER}features/credentials/service.ts` },
-  telegram: { owner: `${WORKER}features/telegram/` },
-  telegram_messages: { owner: `${WORKER}features/telegram/` },
   push_subscriptions: { owner: `${WORKER}features/notifications/push.ts` },
   native_push_devices: { owner: `${WORKER}features/notifications/fcm.ts` },
   run_progress_notifications: { owner: `${WORKER}features/notifications/run-progress-store.ts` },

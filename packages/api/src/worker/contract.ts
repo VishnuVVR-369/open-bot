@@ -9,7 +9,7 @@ import { uploadsContract } from "./contracts/uploads";
 import { schedulesContract, triggersContract, hooksContract } from "./contracts/automations";
 import { pushContract, notificationsContract } from "./contracts/notifications";
 import { tasksContract } from "./contracts/tasks";
-import { emailContract, connectionsContract, telegramContract } from "./contracts/integrations";
+import { emailContract, connectionsContract } from "./contracts/integrations";
 import { vaultContract } from "./contracts/vault";
 import { settingsContract, codexContract } from "./contracts/settings";
 import { egressContract } from "./contracts/egress";
@@ -60,7 +60,6 @@ export const workerContract = {
   swarms: swarmsContract,
   triggers: triggersContract,
   hooks: hooksContract,
-  telegram: telegramContract,
   skills: skillsContract,
   codex: codexContract,
   egress: egressContract,

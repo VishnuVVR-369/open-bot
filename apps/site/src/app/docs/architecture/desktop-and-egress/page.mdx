@@ -125,7 +125,7 @@ A phone in `fallback` is not connected most of the time, so the worker's wake co
 2. With demand, no active agent and a paired phone, the worker sends that phone a high-priority FCM data message, `egress-needed` with stage `wake` (`apps/worker/src/features/notifications/fcm.ts`).
    The phone's native messaging service starts the foreground service without starting JavaScript, and ignores a wake more than two minutes old.
 3. No connection after 30 seconds: one more `wake`. After 60 seconds: `ask`, a notification you tap to start it, since a tap is one of Android's allowed background starts.
-4. Still nothing: the episode ends, the phone is marked as not answering, and you get "Your phone didn't answer" through your other channels (the web app, web push, Telegram) at most once an hour, since the phone's own push may be what failed.
+4. Still nothing: the episode ends, the phone is marked as not answering, and you get "Your phone didn't answer" through your other channels (the web app and web push) at most once an hour, since the phone's own push may be what failed.
    A new episode can start 15 minutes later if there is still demand.
 
 In `always`, the worker wakes a disconnected phone with backoff (30 seconds, 2 minutes, 10 minutes, then every 30 minutes), and the phone restarts its service at boot.

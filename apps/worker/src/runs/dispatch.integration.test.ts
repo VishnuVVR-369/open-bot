@@ -205,7 +205,7 @@ describe.skipIf(!url)("message dispatch with Postgres", () => {
     const [waiting] = await db.select().from(messages).where(eq(messages.id, sent.id));
     expect(waiting!.dispatchStatus).toBe("pending");
 
-    // Retried while the turn still runs (a Telegram retry), then again by the reconciler.
+    // Retried while the turn still runs (a retried send), then again by the reconciler.
     await executor.dispatchMessage(sent.id);
     await executor.reconcileDispatches(0);
     expect(steer).toHaveBeenCalledTimes(1);

@@ -47,15 +47,7 @@ const NOT_VOCABULARY = [
   /\bbot:bot\b/g,
   /\bbot(User|Group|Processes)\b/g, // botd's names for that user, its group and its processes.
   /`bots` group|\bBOTS_GID\b/g, // The Linux group both computer users share.
-  /\bBotFather\b/g, // Telegram's own name.
-  // Telegram's bot: its Bot API, its username and token, and the users it marks as bots.
-  /\b(bot_?[uU]sername|BotUsername|telegram_bot_token|TELEGRAM_BOT_TOKEN|is_bot)\b/g,
-  /\bBot API\b/g,
-  /\bTelegram bots?\b/gi,
 ];
-
-/** Files about Telegram, where "bot" always means Telegram's bot: not counted for "bot". */
-const TELEGRAM_FILE = /(^|\/)telegram([-./]|$)/;
 
 /** An identifier, or a hyphenated word like `open-bot` or `desktop-takeover`; Unicode-aware. */
 const TOKEN = /[\p{L}_$][\p{L}\p{N}_$]*(?:-[\p{L}\p{N}_$]+)*/gu;
@@ -163,7 +155,6 @@ function measure(root) {
   const result = {};
   for (const file of files(root)) {
     const counts = countTerms(readFileSync(path.join(root, file), "utf8"));
-    if (TELEGRAM_FILE.test(file)) delete counts.bot;
     if (standInName(file)) counts[STAND_IN.term] = 1;
     if (Object.keys(counts).length > 0) result[file] = counts;
   }

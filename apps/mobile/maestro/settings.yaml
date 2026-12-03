@@ -89,4 +89,4 @@ name: Notification channels, where the browser goes online, and the web's settin
 - scrollUntilVisible:
     element:
       id: settings-web
-- assertVisible: "Model access, connections, skills, email and Telegram are set up on the web"
+- assertVisible: "Model access, connections, skills and email are set up on the web"

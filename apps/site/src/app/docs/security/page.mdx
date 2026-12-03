@@ -49,7 +49,7 @@ The web app issues them only to a signed-in session, and they say what they're f
 
 `ENCRYPTION_KEY` (32 random bytes, base64) encrypts every secret in Postgres with AES-256-GCM, with a random IV per value and an authentication tag that detects tampering:
 
-- the OpenAI API key, the Telegram bot token and the VAPID private key (`credentials`);
+- the OpenAI API key, the Postmark token and the VAPID private key (`credentials`);
 - vault logins and cards (`vault_items`);
 - MCP connection headers and environment variables (`connections`);
 - your Google OAuth client's secret (`oauth_clients`), and the tokens of your Gmail, Calendar and Notion accounts (`account_connections`).

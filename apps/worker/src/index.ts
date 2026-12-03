@@ -57,7 +57,6 @@ import { ScreenOperationService } from "./features/screens";
 import { MemoryCoordinator, memoryFeature } from "./features/memory";
 import { SkillService } from "./features/skills";
 import { TakeoverService } from "./features/screens";
-import { TelegramService, telegramFeature } from "./features/telegram";
 import { PageService } from "./features/pages";
 import { ToolHandlers } from "./tools/handlers";
 import { AreaService, TeammateService } from "./features/teammates";
@@ -158,7 +157,7 @@ const runProgress = new RunProgressService(
 const notifications = notificationsFeature({ push, fcm, runProgress });
 const vault = new VaultService(ctx, approvals);
 const swarms = new SwarmService(ctx, sessions);
-// Files you attach, and files that arrive by email or Telegram.
+// Files you attach, and files that arrive by email.
 const uploads = new UploadService(db, computerFiles(ctx), log.child("uploads"));
 const email = new EmailService(ctx, approvals, sessions, uploads);
 const emailJobs = emailFeature(email, log);
@@ -364,9 +363,6 @@ computer.lifecycle = lifecycle;
 codex.lifecycle = lifecycle;
 if (lifecycle.enabled) egress.pauseComputer();
 
-const telegram = new TelegramService(ctx, executor, approvals, uploads);
-const telegramPolling = telegramFeature(telegram, log);
-
 // What tells you about decisions starts before what makes them, so it still hears the last ones
 // at shutdown (account actions expire approvals while they drain), and before recovery, so runs a
 // restart interrupted take their progress notifications off your phones (the progress service
@@ -408,7 +404,6 @@ const reconcileTakeovers = () =>
 reconcileTakeovers();
 runtime.every("takeover reconciliation", 30_000, reconcileTakeovers);
 await runtime.start("egress relay", egress);
-await telegramPolling.start(runtime);
 // Account actions drain at shutdown, after everything that adds to them has stopped: the lifecycle
 // (no run starts once it pauses Codex), schedules and triggers.
 await integrationJobs.start(runtime);
@@ -502,7 +497,6 @@ const server = createHttpServer({
   swarms,
   connections,
   email,
-  telegram,
   egress,
   wake,
   uploads,

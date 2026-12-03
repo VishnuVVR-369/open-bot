@@ -7,7 +7,7 @@ import {
   emailSettingsInputSchema,
   emailStatusViewSchema,
 } from "../../integrations";
-import { connectionTestSchema, telegramStatusSchema } from "../views";
+import { connectionTestSchema } from "../views";
 
 export const emailContract = {
   /** Mail Postmark delivered to a teammate's address; `token` is the secret in the URL. */
@@ -69,19 +69,4 @@ export const connectionsContract = {
     .route({ method: "POST", path: "/internal/connections/{connectionId}/test" })
     .input(z.object({ connectionId: id }))
     .output(connectionTestSchema),
-};
-
-export const telegramContract = {
-  status: base.route({ method: "GET", path: "/internal/telegram" }).output(telegramStatusSchema),
-  connect: base
-    .route({ method: "POST", path: "/internal/telegram/connect" })
-    .input(z.object({ token: z.string().max(200) }))
-    .output(telegramStatusSchema),
-  /** A code to send your Telegram bot from the Telegram account to link. */
-  linkCode: base
-    .route({ method: "POST", path: "/internal/telegram/link-code" })
-    .output(z.object({ code: z.string(), url: z.string(), expiresAt: z.string() })),
-  sendTest: base.route({ method: "POST", path: "/internal/telegram/test" }).output(ok),
-  unlink: base.route({ method: "POST", path: "/internal/telegram/unlink" }).output(ok),
-  disconnect: base.route({ method: "POST", path: "/internal/telegram/disconnect" }).output(ok),
 };

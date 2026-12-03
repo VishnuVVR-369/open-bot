@@ -14,7 +14,7 @@ import type { ComputerClient } from "./computer/client";
 import type { Env } from "./env";
 import type { Logger } from "./logger";
 
-/** A notification as it's created, with what a channel like Telegram needs to act on it. */
+/** A notification as it's created, with what a channel like a phone push needs to act on it. */
 export interface NotificationEvent {
   id: string;
   kind: NotificationKind;

@@ -216,11 +216,7 @@ export function SystemDiagram() {
             tone="wash"
           />
 
-          <Label
-            x={350}
-            y={456}
-            lines="Telegram, Postmark and Web Push talk to the worker directly."
-          />
+          <Label x={350} y={456} lines="Postmark, Web Push and FCM talk to the worker directly." />
         </>
       )}
     </Svg>

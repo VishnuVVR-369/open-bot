@@ -9,12 +9,7 @@ import { vaultContract } from "./contracts/vault";
 import { profileContract, chatgptContract, settingsContract } from "./contracts/settings";
 import { memoryContract } from "./contracts/memory";
 import { filesContract } from "./contracts/files";
-import {
-  connectionsContract,
-  accountsContract,
-  emailContract,
-  telegramContract,
-} from "./contracts/integrations";
+import { connectionsContract, accountsContract, emailContract } from "./contracts/integrations";
 import { chatsContract, runsContract, swarmsContract, searchContract } from "./contracts/chat";
 import { uploadsContract } from "./contracts/uploads";
 import { notificationsContract } from "./contracts/notifications";
@@ -70,7 +65,6 @@ export const contract = {
   connections: connectionsContract,
   accounts: accountsContract,
   email: emailContract,
-  telegram: telegramContract,
   chatgpt: chatgptContract,
   settings: settingsContract,
   chats: chatsContract,

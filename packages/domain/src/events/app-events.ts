@@ -18,7 +18,6 @@ export const APP_EVENT_TYPES = [
   "profile",
   "lessons",
   "tasks",
-  "telegram",
   "skills",
   "vault",
   "connections",

@@ -6,7 +6,6 @@ import { ConnectionsSection, EmailSection } from "@/features/integrations";
 import { PushSection } from "./push-section";
 import { ProfileEditor } from "./profile-editor";
 import { PasswordSection } from "./password-section";
-import { TelegramSection } from "./telegram-section";
 import { Section } from "./section";
 import { ChatgptSection } from "./chatgpt-section";
 import { BrowsingSection } from "./browsing-section";
@@ -92,22 +91,13 @@ function GroupContent({ group, hash }: { group: GroupId; hash: string }) {
       );
     case "notifications":
       return (
-        <>
-          <Section
-            id="notifications"
-            title="Notifications"
-            description="Know when a teammate finishes or needs you, on this computer and your phone."
-          >
-            <PushSection fallback={<NotificationsSection />} />
-          </Section>
-          <Section
-            id="telegram"
-            title="Telegram"
-            description="Approve, take over and talk to your teammates from your phone."
-          >
-            <TelegramSection />
-          </Section>
-        </>
+        <Section
+          id="notifications"
+          title="Notifications"
+          description="Know when a teammate finishes or needs you, on this computer and your phone."
+        >
+          <PushSection fallback={<NotificationsSection />} />
+        </Section>
       );
     case "connections":
       return (
