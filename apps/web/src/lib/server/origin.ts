@@ -19,6 +19,14 @@ export function allowedOrigin(origin: string | null, host: string | null): boole
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
+ * A write that no browser sent: a browser puts an `Origin` on every write, and a native app (the
+ * Android app) sends none.
+ */
+export function nativeWrite(request: Request): boolean {
+  return !SAFE_METHODS.has(request.method) && request.headers.get("origin") === null;
+}
+
+/**
  * The answer for a write a page on another site sent with the owner's cookies, or null when the
  * request may go on. Every route that changes something on the owner's session goes through it:
  * the API (`/api/rpc`) and `authed()` routes.

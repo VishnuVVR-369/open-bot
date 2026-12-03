@@ -128,7 +128,8 @@ try {
         const approvalId = approvals[request.url.split("/").pop()];
         const result = await fetch(`${appUrl}/api/rpc/approvals/decide`, {
           method: "POST",
-          headers: { cookie, "content-type": "application/json" },
+          // Decided from the web: a write without an origin is taken for the Android app's.
+          headers: { cookie, "content-type": "application/json", origin: appUrl },
           body: JSON.stringify({
             json: { approvalId, decision: "denied", alwaysAllow: null },
           }),

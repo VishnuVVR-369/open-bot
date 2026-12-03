@@ -20,6 +20,7 @@ Shared domain logic goes in `packages/domain`.
 - `packages/api/src/live.ts` has the server-sent event parser and the chat stream types.
 - `packages/api/src/uploads.ts` is the client side of `PUT /api/uploads/<id>`: headers, answers and `uploadWithRetries`, shared by the web app and the phone.
 - `packages/api/src/screens.ts` and `packages/api/src/egress.ts` have the screen and egress views.
+- `packages/api/src/version.ts` has `MOBILE_API_VERSION`, the one number an Android build and the server must agree on, its header and refusal status, and `mobileApiMismatchWords()`, the only place that words a mismatch.
 
 ## Invariants
 
@@ -31,10 +32,12 @@ Shared domain logic goes in `packages/domain`.
 - Schemas for botd's wire shapes (health, leases, events, action results) live in `packages/domain/src/computer/protocol.ts`; the contract composes them.
 - The worker bundler resolves this package for its types, so new deps must be declared (`apps/worker/build.mjs`).
 - The stream format in `live.ts` is a public contract with the phone: do not change event names without shipping both sides.
+- A change that would break an Android build made before it bumps `MOBILE_API_VERSION` by one in the same PR; the header comment in `packages/api/src/version.ts` lists what counts.
+  The server refuses every other number, older or newer, so never add a per-field fallback for an older phone build.
 
 ## Tests
 
-- `pnpm --filter @open-bot/api test` runs `packages/api/src/live.test.ts`, `packages/api/src/uploads.test.ts` and any other unit tests.
+- `pnpm --filter @open-bot/api test` runs `packages/api/src/live.test.ts`, `packages/api/src/uploads.test.ts`, `packages/api/src/version.test.ts` and any other unit tests.
 - Feature-local `apps/web/src/features/*/server/routes.integration.test.ts` suites call every read through the web router on a throwaway database, so a view that disagrees with its query fails there.
 - `pnpm --filter @open-bot/api typecheck` checks types.
 - `e2e/api.spec.ts` drives the contract through the real stack.

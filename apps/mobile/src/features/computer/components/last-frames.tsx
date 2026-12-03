@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, useColorScheme, View } from "react-native";
 import { TeammateAvatar } from "@/features/teammates/components/teammate-avatar";
 import { Text } from "@/components/text";
 import { APP_URL } from "@/lib/config";
-import { fileHeaders } from "@/features/files/files";
+import { requestHeaders } from "@/lib/auth";
 import { haptics } from "@/lib/haptics";
 import { screenHref } from "@/features/computer/screens";
 import { lastSeen } from "@/lib/time";
@@ -25,7 +25,7 @@ export function LastFrames({ screens }: { screens: ScreenView[] }) {
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   useEffect(() => {
     let current = true;
-    void fileHeaders().then((value) => current && setHeaders(value));
+    void requestHeaders().then((value) => current && setHeaders(value));
     return () => {
       current = false;
     };

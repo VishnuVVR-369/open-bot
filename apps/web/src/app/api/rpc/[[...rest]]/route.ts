@@ -1,5 +1,6 @@
 import { BodyLimitPlugin, RPCHandler } from "@orpc/server/fetch";
 import { router } from "@/lib/server/api/router";
+import { mobileVersionRefusal } from "@/lib/server/mobile-version";
 import { crossSiteRefusal } from "@/lib/server/origin";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +22,12 @@ const handler = new RPCHandler(router, {
 });
 
 /**
- * The open-bot API (see `@open-bot/api`). The phone calls it with its session cookie; browsers
- * may only call it from the app's own pages.
+ * The open-bot API (see `@open-bot/api`). The phone calls it with its session cookie and the
+ * number it was built with, and is refused before anything runs when that isn't this server's;
+ * browsers may only call it from the app's own pages.
  */
 async function handle(request: Request): Promise<Response> {
-  const refused = crossSiteRefusal(request);
+  const refused = crossSiteRefusal(request) ?? mobileVersionRefusal(request);
   if (refused) return refused;
   const { response } = await handler.handle(request, {
     prefix: "/api/rpc",

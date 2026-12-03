@@ -196,6 +196,15 @@ describe("phone notifications", () => {
     const long = "Book the 9am one. ".repeat(20).trim();
     // Not "Open to reply.": nothing else keeps what you typed, so it isn't lost.
     expect(replyText(false, ` ${long} `)).toEqual({ title: "Your reply wasn't sent", body: long });
+    // A build the server refuses: the title says which side to update, the body keeps the words.
+    expect(replyText(false, long, { app: 3, server: 4 })).toEqual({
+      title: "Your reply wasn't sent: update the app",
+      body: long,
+    });
+    expect(replyText(false, long, { app: 5, server: 4 }).title).toBe(
+      "Your reply wasn't sent: the server is behind",
+    );
+    expect(replyText(true, "Book it", { app: 3, server: 4 }).title).toBe("Reply sent");
   });
 
   it("says a reply waits behind the messages you haven't sent in its chat", () => {
@@ -259,6 +268,13 @@ describe("phone notifications", () => {
       title: "Couldn't reach open-bot",
       body: "Open to decide.",
     });
+    expect(outcomeText({ kind: "mismatch", mismatch: { app: 3, server: 4 } })).toEqual({
+      title: "Not decided: update the app",
+      body: "Open to see why.",
+    });
+    expect(outcomeText({ kind: "mismatch", mismatch: { app: 5, server: 4 } }).title).toBe(
+      "Not decided: the server is behind",
+    );
   });
 
   it("hands a run's progress to the native module exactly as FCM would deliver it", () => {

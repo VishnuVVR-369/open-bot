@@ -3,7 +3,8 @@ import { router } from "expo-router";
 import { ImageOff } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { fileHeaders, fileName, fileUrl } from "@/features/files/files";
+import { fileName, fileUrl } from "@/features/files/files";
+import { requestHeaders } from "@/lib/auth";
 import { radius, useColors } from "@/theme";
 
 /** An image on the computer, as a picture you can tap to see full size. */
@@ -13,7 +14,7 @@ export function ImageThumb({ path, name = fileName(path) }: { path: string; name
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
-    void fileHeaders().then((value) => current && setHeaders(value));
+    void requestHeaders().then((value) => current && setHeaders(value));
     return () => {
       current = false;
     };

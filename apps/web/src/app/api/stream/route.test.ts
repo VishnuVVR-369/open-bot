@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { MOBILE_API_HEADER, MOBILE_API_VERSION } from "@open-bot/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // Imported once, up front: loading the route is slow when the machine is busy, and a test's own
 // time should only be the stream. The mocks below are hoisted above this import.
@@ -32,7 +33,9 @@ function standInHub() {
 const hub = vi.hoisted(() => ({ current: null as unknown }));
 const current = () => hub.current as ReturnType<typeof standInHub>;
 
-vi.mock("@/lib/server/session", () => ({ sessionOrNull: async () => ({ user: { id: "owner" } }) }));
+const sessionOrNull = vi.hoisted(() => vi.fn(async () => ({ user: { id: "owner" } })));
+vi.mock("@/lib/server/session", () => ({ sessionOrNull }));
+vi.mock("@/lib/server/auth-config", () => ({ TRUSTED_ORIGINS: ["http://app.test"] }));
 vi.mock("@/lib/server/db", () => ({ db: {} }));
 vi.mock("@/lib/server/realtime", () => ({
   get realtime() {
@@ -41,6 +44,37 @@ vi.mock("@/lib/server/realtime", () => ({
 }));
 
 const request = () => new Request("http://app.test/api/stream");
+
+describe("the event stream for the phone", () => {
+  beforeEach(() => {
+    hub.current = standInHub();
+    sessionOrNull.mockClear();
+  });
+
+  const from = (version: number) =>
+    new Request("http://app.test/api/stream", {
+      headers: { [MOBILE_API_HEADER]: String(version) },
+    });
+
+  it("refuses a build that wasn't made for this server, before the session", async () => {
+    for (const version of [MOBILE_API_VERSION - 1, MOBILE_API_VERSION + 1]) {
+      const response = await GET(from(version));
+      expect(response.status).toBe(426);
+      expect(response.headers.get(MOBILE_API_HEADER)).toBe(String(MOBILE_API_VERSION));
+    }
+    expect(sessionOrNull).not.toHaveBeenCalled();
+  });
+
+  it("opens for a build with this server's number, and for a tab, which says none", async () => {
+    current().connected();
+    for (const opened of [from(MOBILE_API_VERSION), request()]) {
+      const response = await GET(opened);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
+      await response.body?.cancel();
+    }
+  });
+});
 
 describe("the event stream while the server stops", () => {
   beforeEach(() => {

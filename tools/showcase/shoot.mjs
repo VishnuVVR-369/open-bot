@@ -35,9 +35,19 @@ const context = await browser.newContext({
   locale: "en-US",
 });
 
-/** Calls the app's API (`@open-bot/api`) as the signed-in browser does. */
+/**
+ * Calls the app's API (`@open-bot/api`) as the signed-in browser does, with its origin: a write
+ * without one is taken for the Android app's, which must say the number it was built with.
+ */
 const rpc = async (procedure) =>
-  (await (await context.request.post(`/api/rpc/${procedure}`, { data: {} })).json()).json;
+  (
+    await (
+      await context.request.post(`/api/rpc/${procedure}`, {
+        data: {},
+        headers: { origin: new URL(BASE).origin },
+      })
+    ).json()
+  ).json;
 const state = await rpc("app/state");
 const pages = (await rpc("pages/list").catch(() => [])) ?? [];
 const chatByTitle = (text) => state.chats.find((chat) => chat.title.includes(text));

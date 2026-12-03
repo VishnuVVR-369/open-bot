@@ -21,6 +21,7 @@ import {
 import { visibleChat } from "@/lib/realtime";
 import { palette } from "@/theme/colors";
 import RunProgress from "../../modules/run-progress";
+import { isVersionMismatch } from "../lib/version-check";
 import {
   CHANNELS,
   isOnScreen,
@@ -162,6 +163,9 @@ async function decide(approvalId: string, decision: ApprovalDecision): Promise<D
       kind: "already",
       status: result.error.data.status as "approved" | "denied" | "expired",
     };
+  // The server refuses this build: nothing was decided, and the notification says which side to
+  // update instead of that open-bot couldn't be reached.
+  if (isVersionMismatch(result.error)) return { kind: "mismatch", mismatch: result.error.mismatch };
   return { kind: "unreachable" };
 }
 
@@ -243,7 +247,12 @@ async function sendReply(notification: Notification, text: string): Promise<void
         )
       : { error: new Error("The notification doesn't say who it's from.") };
   const sent = !result.error;
-  const outcome = replyText(sent, text);
+  // A build the server refuses keeps what you typed, like any reply that didn't go, and says why.
+  const outcome = replyText(
+    sent,
+    text,
+    isVersionMismatch(result.error) ? result.error.mismatch : null,
+  );
   const url = typeof notification.data?.url === "string" ? notification.data.url : undefined;
   await notifee.displayNotification({
     // Sent, it replaces the notification replied to. Unsent, it's a notification of its own (and
@@ -290,7 +299,8 @@ export async function handleNotificationEvent({ type, detail }: Event): Promise<
   if (action !== "approve" && action !== "deny") return;
   const outcome = await decide(approvalId, action === "approve" ? "approved" : "denied");
   const text = outcomeText(outcome);
-  const unreachable = outcome.kind === "unreachable";
+  // Not decided: the notification stays, and says what to do instead of what it was about.
+  const unreachable = outcome.kind === "unreachable" || outcome.kind === "mismatch";
   const replacement: Notification = {
     id: notification.id,
     title: text.title,

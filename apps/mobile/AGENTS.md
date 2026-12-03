@@ -38,6 +38,10 @@ Feature imports may compose other features directly; shared infrastructure does 
   The one exception is a reply typed into a notification (`apps/mobile/src/push/notifications.ts`): it joins the outbox after its chat's unsent messages while the app runs signed in and none of them was refused, and is otherwise sent at once, keeping its words in the notification when it can't be.
   The store is `apps/mobile/src/lib/outbox.ts`; a change to its saved shape bumps its `VERSION`, and what was saved under another version is dropped.
 - Approvals, takeovers, Wake, Hand back and Type the code are never queued: offline, their buttons are off (`useOnline()` in `apps/mobile/src/lib/network.ts`).
+- Every request from JavaScript to the web app says the phone API's number and goes through the version check: headers come from `requestHeaders()` (`apps/mobile/src/lib/auth.ts`) and the fetch is wrapped in `checked()` (`apps/mobile/src/lib/version-check.ts`); a native transfer calls `refuseWhileMismatched()` before it starts and `noteAnswer()` with its answer, as `apps/mobile/src/features/files/uploads.ts` does.
+  While the server refuses the build, the root layout shows `apps/mobile/src/features/update/components/update-screen.tsx` in place of the app and nothing else calls the server; never handle an older or newer server field by field.
+  That switches off only what talks to the server or opens a screen.
+  What keeps your words or shows you something stays mounted and holds itself back: `usePushNotifications()` (`apps/mobile/src/push/register.ts`) keeps its listeners for the whole sign-in, or a reply typed into a notification with the update screen in front would reach nobody (`apps/mobile/src/push/refused.test.ts`).
 
 ## Recipes
 

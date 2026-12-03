@@ -16,3 +16,4 @@ export * from "./live";
 export * from "./screens";
 export * from "./egress";
 export * from "./uploads";
+export * from "./version";

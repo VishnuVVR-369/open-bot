@@ -13,10 +13,11 @@ import {
 } from "react";
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
-import { sessionCookie } from "./auth";
+import { requestHeaders } from "./auth";
 import { APP_URL } from "./config";
 import { createLiveStream, type LiveStream } from "./live-stream";
 import { keysForAppEvent, queryKeys } from "./query";
+import { checked } from "./version-check";
 
 type RunListener = (event: StreamRunEvent) => void;
 
@@ -82,13 +83,10 @@ export function RealtimeProvider({
       stream.current = createLiveStream({
         cursors: cursors.current,
         appUrl: APP_URL,
-        headers: async () => {
-          const cookie = await sessionCookie();
-          const headers: Record<string, string> = cookie ? { cookie } : {};
-          return headers;
-        },
-        fetch: (url, init) =>
+        headers: requestHeaders,
+        fetch: checked((url, init) =>
           streamingFetch(url, { headers: init.headers, signal: init.signal, credentials: "omit" }),
+        ),
         // Anything could have changed while disconnected.
         onReady: () => void queryClient.invalidateQueries(),
         onApp: (event) => {

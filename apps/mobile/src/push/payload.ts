@@ -3,6 +3,7 @@
  * how the app shows it. Platform-free, so it's tested in Node.
  */
 
+import { mobileApiMismatchWords, type MobileApiMismatch } from "@open-bot/api";
 import {
   NATIVE_PUSH_TYPES,
   RUN_PROGRESS_STATES,
@@ -225,10 +226,15 @@ export function planNotification(data: PushData): NotificationPlan | null {
  * What a replied-to notification says once the reply was sent, or wasn't. Unsent, it shows all
  * you typed: it's the only copy, kept nowhere else.
  */
-export function replyText(sent: boolean, text: string): { title: string; body: string } {
-  return sent
-    ? { title: "Reply sent", body: text }
-    : { title: "Your reply wasn't sent", body: text.trim() };
+export function replyText(
+  sent: boolean,
+  text: string,
+  mismatch: MobileApiMismatch | null = null,
+): { title: string; body: string } {
+  if (sent) return { title: "Reply sent", body: text };
+  // The server refuses this build: the title says so, and the body still keeps what you typed.
+  const why = mismatch ? `: ${mismatchClause(mismatch)}` : "";
+  return { title: `Your reply wasn't sent${why}`, body: text.trim() };
 }
 
 /** What a reply's notification says when it waits behind `waiting` unsent messages in its chat. */
@@ -274,7 +280,15 @@ export function isOnScreen(data: PushData, visibleChatId: string | null, appActi
 export type DecideOutcome =
   | { kind: "decided"; status: "approved" | "denied" }
   | { kind: "already"; status: "approved" | "denied" | "expired" }
-  | { kind: "unreachable" };
+  | { kind: "unreachable" }
+  /** The server refuses this build (`lib/version-check.ts`): nothing was decided. */
+  | { kind: "mismatch"; mismatch: MobileApiMismatch };
+
+/** A mismatch's title inside a sentence: "update the app", "the server is behind". */
+function mismatchClause(mismatch: MobileApiMismatch): string {
+  const { title } = mobileApiMismatchWords(mismatch);
+  return `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+}
 
 /** What the notification says after a button press, so you know it worked. */
 export function outcomeText(outcome: DecideOutcome): { title: string; body: string } {
@@ -291,5 +305,10 @@ export function outcomeText(outcome: DecideOutcome): { title: string; body: stri
       };
     case "unreachable":
       return { title: "Couldn't reach open-bot", body: "Open to decide." };
+    case "mismatch":
+      return {
+        title: `Not decided: ${mismatchClause(outcome.mismatch)}`,
+        body: "Open to see why.",
+      };
   }
 }

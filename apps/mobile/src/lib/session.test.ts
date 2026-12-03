@@ -42,6 +42,8 @@ import {
   type SessionState,
 } from "./session";
 
+import { VersionMismatchError } from "./version-check";
+
 const signedIn: SessionState = { data: { session: { id: "s1" } }, isPending: false, error: null };
 const loading: SessionState = { data: null, isPending: true, error: null };
 /** The server answered: no session. */
@@ -65,6 +67,14 @@ describe("sessionEnded", () => {
       expect(sessionEnded(state)).toBe(false);
     // Better Auth keeps the session it had while it can't check.
     expect(sessionEnded({ ...signedIn, error: { status: 503 } })).toBe(false);
+  });
+
+  it("is never true because the server refuses this build", () => {
+    // What the session check ends in then (`lib/version-check.ts`): an error with the refusal's
+    // status, whether a session was kept from before or not.
+    const refusedBuild = new VersionMismatchError({ app: 3, server: 4 });
+    expect(sessionEnded({ ...signedIn, error: refusedBuild })).toBe(false);
+    expect(sessionEnded({ data: null, isPending: false, error: refusedBuild })).toBe(false);
   });
 });
 

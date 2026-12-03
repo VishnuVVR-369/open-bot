@@ -267,7 +267,7 @@ test("page links are signed and expire", async ({ page }) => {
   // Without the session, the app won't sign one.
   const signedOut = await fetch(new URL("/api/rpc/pages/open", page.url()), {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: new URL(page.url()).origin },
     body: JSON.stringify({ json: { versionId: published.data.versionId } }),
   });
   expect(signedOut.status).toBe(401);

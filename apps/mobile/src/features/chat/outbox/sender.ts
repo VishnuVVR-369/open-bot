@@ -18,6 +18,7 @@ import {
   type OutboxFile,
   type OutboxItem,
 } from "../../../lib/outbox";
+import { subscribeVersionMismatch, versionMismatch } from "../../../lib/version-check";
 import { backoff, sendFailure, uploadFailure, type AttemptFailure } from "./failures";
 
 export interface SenderDeps {
@@ -273,3 +274,20 @@ export function createOutboxSender(deps: SenderDeps) {
 }
 
 export type OutboxSender = ReturnType<typeof createOutboxSender>;
+
+/**
+ * Runs the sender for `userId` while the server takes this build (`lib/version-check.ts`), and
+ * answers a function that stops it. The moment the server refuses the build, the sender stops,
+ * before the refused attempt's own failure is read: that attempt ends as one cut short by a
+ * sign-out does, so every message stays as it was, neither tried again nor marked refused, and
+ * nothing more is sent to a server that would refuse it. It starts again once the two match.
+ */
+export function runWhileAccepted(sender: OutboxSender, userId: string): () => void {
+  const run = () => (versionMismatch() ? sender.stop() : void sender.start(userId));
+  run();
+  const unsubscribe = subscribeVersionMismatch(run);
+  return () => {
+    unsubscribe();
+    sender.stop();
+  };
+}

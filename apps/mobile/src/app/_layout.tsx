@@ -5,6 +5,7 @@ import {
   SplashScreen,
   Stack,
   ThemeProvider,
+  usePathname,
   type Theme,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -22,6 +23,7 @@ import { useTrackPresence } from "@/lib/presence";
 import { queryClient, setUnauthorizedHandler } from "@/lib/query";
 import { RealtimeProvider } from "@/lib/realtime";
 import { sessionGone, useSignOutWhenSessionEnds } from "@/lib/session";
+import { useCheckVersionOnReturn, useVersionMismatch } from "@/lib/use-version-check";
 import { useOutboxSender } from "@/features/chat/outbox/use-outbox";
 import { useIncomingShares } from "@/features/chat/share-inbox";
 import { usePushNotifications } from "@/push/register";
@@ -51,16 +53,31 @@ function App() {
   const scheme = useColorScheme();
   const { data: session, isPending, error } = authClient.useSession();
   const signedIn = Boolean(session);
+  // The server refuses this build (`lib/version-check.ts`): the update screen takes the app's
+  // place, and nothing below talks to the server until the two match. You stay signed in, and
+  // what you wrote and hadn't sent stays in the outbox. `running` switches off only what talks to
+  // the server or opens a screen; what keeps your words or shows you something stays mounted and
+  // holds itself back (notifications, the outbox).
+  const refused = useVersionMismatch() !== null;
+  // The update screen is in front until the navigator has left it. It goes back to the tabs
+  // then, and drops a screen opened before that, so what opens a screen by itself waits for this.
+  const updateScreen = usePathname() === "/update" || refused;
+  useCheckVersionOnReturn(refused);
+  const running = signedIn && !refused;
   const lock = useAppLock(isPending ? "pending" : signedIn ? "signedIn" : "signedOut");
-  usePushNotifications(session?.session.id ?? null);
+  // Not `running`: a reply typed into a notification with the update screen in front still needs
+  // its listener. The hook registers no token while the build is refused, and opens no screen
+  // while the update screen is in front.
+  usePushNotifications(session?.session.id ?? null, updateScreen);
   useSignOutWhenSessionEnds({ data: session, isPending, error });
   useTrackPresence(signedIn);
   // A phone connection that an offline sign-out couldn't revoke is revoked once back.
-  usePendingRevokes(signedIn);
-  // Messages written offline (or not sent yet) go while you're signed in, in order.
+  usePendingRevokes(running);
+  // Messages written offline (or not sent yet) go while you're signed in, in order. The sender
+  // stops by itself the moment the server refuses this build, and keeps every message.
   useOutboxSender(session?.user.id ?? null);
   // Something shared from another app opens once you're signed in and past the lock.
-  useIncomingShares(signedIn && !lock.locked && !lock.checking);
+  useIncomingShares(signedIn && !updateScreen && !lock.locked && !lock.checking);
 
   // Signed out elsewhere, or the session expired: back to sign-in, with nothing left behind.
   useEffect(() => setUnauthorizedHandler(() => void sessionGone()), []);
@@ -88,7 +105,7 @@ function App() {
   // The splash screen already covers the initial session and lock checks.
   return (
     <ThemeProvider value={theme}>
-      <RealtimeProvider enabled={signedIn} onSignedOut={() => void sessionGone()}>
+      <RealtimeProvider enabled={running} onSignedOut={() => void sessionGone()}>
         <ComputerAccess.Provider value={!lock.locked && !lock.checking}>
           <Stack
             screenOptions={{
@@ -99,7 +116,7 @@ function App() {
               contentStyle: { backgroundColor: colors.background },
             }}
           >
-            <Stack.Protected guard={signedIn}>
+            <Stack.Protected guard={running}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="chats/[chatId]" options={{ title: "" }} />
               <Stack.Screen name="teammates/[teammateId]" options={{ title: "" }} />
@@ -146,8 +163,11 @@ function App() {
               <Stack.Screen name="vault/budget/[teammateId]" options={{ title: "Budget" }} />
               <Stack.Screen name="share" options={{ title: "Share with a teammate" }} />
             </Stack.Protected>
-            <Stack.Protected guard={!signedIn}>
+            <Stack.Protected guard={!signedIn && !refused}>
               <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+            </Stack.Protected>
+            <Stack.Protected guard={refused}>
+              <Stack.Screen name="update" options={{ headerShown: false }} />
             </Stack.Protected>
           </Stack>
         </ComputerAccess.Provider>

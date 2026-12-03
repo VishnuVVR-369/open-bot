@@ -1,3 +1,4 @@
+import { MOBILE_API_HEADER, MOBILE_API_VERSION } from "@open-bot/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // Imported once while the file loads, not in each test: the first import compiles the whole API
 // (contract, router, oRPC), which under a full parallel run took longer than a test's timeout.
@@ -27,13 +28,15 @@ vi.mock("@/lib/server/auth-config", () => ({ TRUSTED_ORIGINS: ["https://app.test
 const chatId = "39559277-e46c-466a-89c7-23864aa758a7";
 const url = "https://app.test/api/rpc/chats/archive";
 
-function post(origin: string | null): Request {
+/** A write from a page (`origin`), or from the phone, which sends none and says its number. */
+function post(origin: string | null, version?: number): Request {
   return new Request(url, {
     method: "POST",
     headers: {
       host: "app.test",
       "content-type": "application/json",
       ...(origin ? { origin } : {}),
+      ...(version === undefined ? {} : { [MOBILE_API_HEADER]: String(version) }),
     },
     body: JSON.stringify({ json: { chatId } }),
   });
@@ -61,8 +64,31 @@ describe("the API route", () => {
 
   it("runs writes from the app's own pages and from the phone, which sends no Origin", async () => {
     expect((await POST(post("https://app.test"))).status).toBe(200);
-    expect((await POST(post(null))).status).toBe(200);
+    expect((await POST(post(null, MOBILE_API_VERSION))).status).toBe(200);
     expect(archived).toEqual([chatId, chatId]);
+  });
+
+  it("refuses an Android build that wasn't made for this server, before running anything", async () => {
+    for (const [refused, words] of [
+      // Older than the server, and newer than it.
+      [post(null, MOBILE_API_VERSION - 1), /older than your open-bot server/],
+      [post(null, MOBILE_API_VERSION + 1), /newer than your open-bot server/],
+      // No number and no Origin: a build older than the check itself, or a browser whose Origin
+      // something removed. The same refusal, in words that take it for neither.
+      [post(null), /^open-bot can't tell what sent this request\./],
+    ] as const) {
+      const response = await POST(refused);
+      expect(response.status).toBe(426);
+      // The refusal the phone knows: this status, with the number the server runs.
+      expect(response.headers.get(MOBILE_API_HEADER)).toBe(String(MOBILE_API_VERSION));
+      expect(((await response.json()) as { error: string }).error).toMatch(words);
+    }
+    expect(archived).toEqual([]);
+  });
+
+  it("leaves the browser alone: a page's write says no number and still runs", async () => {
+    expect((await POST(post("https://app.test"))).status).toBe(200);
+    expect(archived).toEqual([chatId]);
   });
 
   it("refuses a body over 8 MB without holding it, said or streamed", async () => {
@@ -73,6 +99,7 @@ describe("the API route", () => {
         host: "app.test",
         "content-type": "application/json",
         "content-length": String(limit + 1),
+        [MOBILE_API_HEADER]: String(MOBILE_API_VERSION),
       },
       body: "{}",
     });
@@ -81,7 +108,11 @@ describe("the API route", () => {
     let sent = 0;
     const streamed = new Request(url, {
       method: "POST",
-      headers: { host: "app.test", "content-type": "application/json" },
+      headers: {
+        host: "app.test",
+        "content-type": "application/json",
+        [MOBILE_API_HEADER]: String(MOBILE_API_VERSION),
+      },
       body: new ReadableStream<Uint8Array>({
         pull(controller) {
           if (sent > 4 * limit) return controller.close();

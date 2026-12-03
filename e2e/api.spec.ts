@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createApiClient, UPLOAD_HEADERS, type ApiClient } from "@open-bot/api";
+import { createApiClient, mobileApiHeaders, UPLOAD_HEADERS, type ApiClient } from "@open-bot/api";
 import { isDefinedError, safe } from "@orpc/client";
 import pg from "pg";
 import { expect, test } from "./fixtures";
@@ -7,7 +7,7 @@ import { e2eStack, createTeammate, testLabel, testSlug, uniqueName } from "./hel
 
 /**
  * The API the phone uses (`/api/rpc`), called the way the phone calls it: with the session
- * cookie and no browser origin.
+ * cookie, the number the build was made with, and no browser origin.
  */
 
 const baseURL = e2eStack().baseUrl;
@@ -16,7 +16,7 @@ const databaseUrl = e2eStack().databaseUrl;
 function client(cookie: string | null, extra: Record<string, string> = {}): ApiClient {
   return createApiClient({
     appUrl: baseURL,
-    headers: () => ({ ...(cookie ? { cookie } : {}), ...extra }),
+    headers: () => ({ ...(cookie ? { cookie } : {}), ...mobileApiHeaders(), ...extra }),
   });
 }
 
@@ -176,6 +176,7 @@ test.describe("the phone's API", () => {
       method: "PUT",
       headers: {
         cookie,
+        ...mobileApiHeaders(),
         "content-type": "application/octet-stream",
         [UPLOAD_HEADERS.name]: encodeURIComponent(name),
         [UPLOAD_HEADERS.mime]: "text/plain",
@@ -221,6 +222,7 @@ test.describe("the phone's API", () => {
     // Only you can upload.
     const anonymous = await fetch(`${baseURL}/api/uploads/${crypto.randomUUID()}`, {
       method: "PUT",
+      headers: mobileApiHeaders(),
       body: data,
     });
     expect(anonymous.status).toBe(401);
