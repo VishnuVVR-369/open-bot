@@ -51,11 +51,7 @@ Here they are grouped by what they're for:
         { name: "run_events", note: "The ordered log of everything a run did, as jsonb payloads" },
         {
           name: "teammate_threads",
-          note: "The conversation thread for each teammate and chat, with what it was made with",
-        },
-        {
-          name: "chat_lane_threads",
-          note: "Independent threads for each automation and email lane",
+          note: "The Codex thread for each teammate, chat and lane (the conversation, an automation, email), with what it was made with",
         },
         { name: "artifacts", note: "Screenshots and uploads, as bytes" },
       ],
@@ -157,8 +153,8 @@ Here they are grouped by what they're for:
         { name: "memory_jobs", note: "Durable background jobs: embedding and extraction" },
         { name: "memory_contexts", note: "Which memory ids and revisions each run was given" },
         {
-          name: "memory_imports, memory_usage",
-          note: "Forgotten memories and sources that must not be learned again, and the daily AI request budget",
+          name: "memory_forgotten, memory_usage",
+          note: "Forgotten memories and their source messages, which must not be learned again, and the daily AI request budget",
         },
         { name: "lessons", note: "A compatibility projection of feedback lessons" },
       ],

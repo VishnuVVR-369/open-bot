@@ -57,7 +57,7 @@ function fixture(
   const session = new RunSession(
     ctx,
     services,
-    { id: runId, chatId: "chat" } as Run,
+    { id: runId, chatId: "chat", lane: "chat" } as Run,
     { id: teammateId, slug: "test", name: "Test", model: "test", autonomy: "risky" } as Teammate,
     { id: "chat" } as Chat,
   );

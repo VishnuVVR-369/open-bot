@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   memoryEmbeddings,
-  memoryImports,
+  memoryForgotten,
   memoryItems,
   memoryJobs,
   memoryRevisions,
@@ -87,10 +87,10 @@ export class MemoryService {
         if (earlier) return earlier;
         if (actor.kind === "teammate") {
           const blocked = await tx
-            .select({ key: memoryImports.key })
-            .from(memoryImports)
+            .select({ key: memoryForgotten.key })
+            .from(memoryForgotten)
             .where(
-              inArray(memoryImports.key, [
+              inArray(memoryForgotten.key, [
                 `forgotten:${scopeOf(data.teammateId)}:${hash}`,
                 ...(actor.messageId ? [`forget-source:${actor.messageId}`] : []),
               ]),
@@ -314,14 +314,14 @@ export class MemoryService {
           .where(eq(memoryRevisions.memoryId, old.id));
         for (const revision of previous) {
           await tx
-            .insert(memoryImports)
+            .insert(memoryForgotten)
             .values({
               key: `forgotten:${scopeOf(old.teammateId)}:${fingerprint(revision.content)}`,
             })
             .onConflictDoNothing();
           if (revision.source.messageId)
             await tx
-              .insert(memoryImports)
+              .insert(memoryForgotten)
               .values({ key: `forget-source:${revision.source.messageId}` })
               .onConflictDoNothing();
         }

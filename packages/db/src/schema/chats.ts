@@ -72,7 +72,10 @@ export const chatMembers = pgTable(
   (table) => [primaryKey({ columns: [table.chatId, table.teammateId] })],
 );
 
-/** One Codex thread per teammate per chat. */
+/**
+ * One Codex thread per teammate per chat per lane: the conversation is lane `chat`, and each
+ * automation or email lane keeps its own independent thread.
+ */
 export const teammateThreads = pgTable(
   "teammate_threads",
   {
@@ -82,40 +85,7 @@ export const teammateThreads = pgTable(
     teammateId: uuid("teammate_id")
       .notNull()
       .references(() => teammates.id, { onDelete: "cascade" }),
-    codexThreadId: text("codex_thread_id").notNull(),
-    memoryGeneration: text("memory_generation").notNull().default(""),
-    /**
-     * A hash of the tools and developer instructions the thread started with. Codex keeps both for
-     * a thread's life, so a change starts a new thread.
-     */
-    toolsRevision: text("tools_revision"),
-    /** Whether the thread talks to the model through the ChatGPT plan or the API key. */
-    authMode: text("auth_mode").$type<AuthMode>().notNull().default("plan"),
-    /**
-     * The connections and AGENTS.md the thread was given. Codex keeps both for a thread's life, so
-     * a change forks the conversation into a thread that has the new ones.
-     */
-    configurationKey: text("configuration_key").notNull().default(""),
-    /** When the thread last saw your profile: in AGENTS.md when it started, or in a message since. */
-    profileSeenAt: timestamp("profile_seen_at", { withTimezone: true }).notNull().defaultNow(),
-    /** When the thread last saw the teammate's lessons, the same way. */
-    lessonsSeenAt: timestamp("lessons_seen_at", { withTimezone: true }).notNull().defaultNow(),
-    createdAt: createdAt(),
-  },
-  (table) => [primaryKey({ columns: [table.chatId, table.teammateId] })],
-);
-
-/** Independent automation threads: one Codex thread per teammate per chat per automation lane. */
-export const chatLaneThreads = pgTable(
-  "chat_lane_threads",
-  {
-    chatId: uuid("chat_id")
-      .notNull()
-      .references(() => chats.id, { onDelete: "cascade" }),
-    teammateId: uuid("teammate_id")
-      .notNull()
-      .references(() => teammates.id, { onDelete: "cascade" }),
-    lane: text("lane").$type<Exclude<RunLane, "chat">>().notNull(),
+    lane: text("lane").$type<RunLane>().notNull(),
     codexThreadId: text("codex_thread_id").notNull(),
     memoryGeneration: text("memory_generation").notNull().default(""),
     /**

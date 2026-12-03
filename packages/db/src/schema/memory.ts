@@ -128,10 +128,10 @@ export const memoryEmbeddings = pgTable(
 );
 
 /**
- * Markers that keep forgotten memory from being learned again: `forgotten:<scope>:<fingerprint>`
- * and `forget-source:<message id>`.
+ * What was forgotten, so it is never learned again: `forgotten:<scope>:<fingerprint>` for the
+ * content of a forgotten memory, and `forget-source:<message id>` for the message it came from.
  */
-export const memoryImports = pgTable("memory_imports", {
+export const memoryForgotten = pgTable("memory_forgotten", {
   key: text("key").primaryKey(),
   createdAt: createdAt(),
 });

@@ -372,6 +372,20 @@
       "when": 1796224108635,
       "tag": "0052_remove_telegram",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796224688994,
+      "tag": "0053_one_table_for_threads",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796224714522,
+      "tag": "0054_name_memory_forgotten",
+      "breakpoints": true
     }
   ]
 }
