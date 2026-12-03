@@ -55,7 +55,7 @@ They all fail with `user_has_control` while you hold the screen.
 ## Automations
 
 Each of these acts on the caller, or on the teammate given by `teammate_id`.
-Acting on another teammate may ask you first: see [Building the team](/docs/flows/teamwork#what-asks-you).
+Acting on another teammate may ask you first: see [What asks you](#what-asks-you).
 
 | Tool                | Arguments                                                                                                                                                                    | Does                                                                                                                  | Helpers |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------- |
@@ -70,7 +70,7 @@ Acting on another teammate may ask you first: see [Building the team](/docs/flow
 
 ## Teammates
 
-These create and configure permanent teammates. See [Building the team](/docs/flows/teamwork#building-the-team).
+These create and configure permanent teammates.
 
 | Tool                        | Arguments                                                                                                                   | Does                                                              | Helpers |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
@@ -81,6 +81,18 @@ These create and configure permanent teammates. See [Building the team](/docs/fl
 | `update_teammate`           | `teammate_id`, `expected_revision`, `changes`                                                                               | Changes profile fields, failing on a stale revision               | no      |
 | `list_teammate_connections` |                                                                                                                             | Lists connections and who may use them, without credentials       | yes     |
 | `set_teammate_connection`   | `teammate_id`, `connection_id`, `assigned`, `expected_revision`                                                             | Gives a teammate a connection or takes it away, always asking you | no      |
+
+### What asks you
+
+| Change                                                        | Asks you                           | Always allow covers                              |
+| ------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------ |
+| Create a teammate                                             | Unless the caller works on its own | "Create teammates"                               |
+| Edit a profile (itself included)                              | Unless the caller works on its own | "Edit teammates' profiles"                       |
+| Set up another teammate's skills or automations               | Unless the caller works on its own | "Set up other teammates' skills and automations" |
+| Give a teammate more autonomy than "ask before risky actions" | Always                             | Nothing                                          |
+| Let a teammate use a connection, or stop it                   | Always                             | Nothing                                          |
+
+The caller's autonomy is read fresh from the database on every call, and an approval is tied to the exact tool call by a canonical hash of it.
 
 ## Teamwork
 
@@ -112,7 +124,6 @@ These create and configure permanent teammates. See [Building the team](/docs/fl
 
 ## Pages
 
-See [Pages](/docs/flows/pages).
 `path` is a `.html` file in the teammate's workspace, like `pages/kafka/index.html`, or a full path under `/home/bot`.
 
 | Tool           | Arguments                                       | Does                                                                                                                      | Helpers |
@@ -140,13 +151,13 @@ See [Pages](/docs/flows/pages).
 
 ## Your accounts
 
-These act in your own [Gmail, Google Calendar and Notion](/docs/flows/accounts).
+These act in your own Gmail, Google Calendar and Notion.
 They are in the `gmail`, `calendar` and `notion` namespaces, so a call reads like `gmail.search`, and they load on demand (`deferLoading`): a teammate looks them up when a task needs them.
 
 - Every thread has them. The worker checks on every call that the connection is on, shared with the teammate, allows the tool, and was granted it at sign-in.
 - Every tool takes `account?`, the email address or Notion workspace to use, when you connected several of a kind.
-- Reads come back as outside data, and the first one makes the rest of the run [ask before sending anything](/docs/flows/accounts#mail-events-and-pages-are-not-instructions).
-- **Asks** says when a call needs you: by the teammate's autonomy, or always for anything others see. See [What asks you first](/docs/flows/accounts#what-asks-you-first).
+- Reads come back as outside data, and the first one makes the rest of the run [ask before sending anything](/docs/security#your-accounts).
+- **Asks** says when a call needs you: by the teammate's autonomy, or always for anything others see. `approvalFor()` decides it from the call's effect (see [Accounts](/docs/architecture/worker#accounts)).
 - Helpers can use the reads only.
 
 ### Gmail
@@ -206,6 +217,6 @@ Codex also gives every teammate:
 - **file edits** as patches;
 - **web search**;
 - **plans**, which show as a checklist in the timeline;
-- **MCP tools** from the teammate's [connections](/docs/flows/skills-and-connections#connections).
+- **MCP tools** from the teammate's connections.
 
 For teammates on "Ask before every command", the shell and file edits need your approval through Codex's own approval requests.

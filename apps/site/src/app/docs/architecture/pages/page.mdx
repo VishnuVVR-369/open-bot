@@ -4,7 +4,7 @@ export const metadata = docMetadata("/docs/architecture/pages");
 
 # The pages service
 
-[Pages](/docs/flows/pages) are HTML written by a teammate, often from websites it read.
+Pages are HTML written by a teammate, often from websites it read.
 That HTML has to be treated as hostile: a page built from a poisoned post could carry a script that tries to act as you.
 So a page never runs on the app's origin, never sees your session, and can't reach the network.
 This page covers where pages are stored, how they are served and checked, and why each piece is shaped the way it is.
@@ -158,7 +158,7 @@ At each width it waits for fonts, for the page to stop changing for 600 ms (at m
 Width is measured against the device's width, because a phone zooms out to fit a page that's too wide, so the window's own width can't be trusted.
 
 While it loads, the checker collects script exceptions, console errors, CSP violations and failed requests, and turns each into one message a teammate can act on.
-The rules are on [Checking](/docs/flows/pages#checking).
+An error stops `publish_page`; a warning is kept with the version.
 
 It returns the file, its size and SHA-256, its title and text, the issues, a phone screenshot (up to 3200 px tall), a laptop screenshot (up to 2400 px tall, at 0.6 scale) and the thumbnail, all JPEG.
 The worker calls it with `POST /pages/check` on botd, with a 90 second timeout.

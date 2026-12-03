@@ -78,14 +78,8 @@ export function nextTeammateColor(usedColors: readonly string[]): string {
   return TEAMMATE_COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best));
 }
 
-/** The longest the "About you" profile every teammate reads can be. */
-export const MAX_ABOUT_ME_CHARS = 8000;
-
 /** The longest a lesson from your feedback can be. */
 export const MAX_LESSON_CHARS = 500;
-
-/** How many of its newest lessons a teammate reads. */
-export const MAX_LESSONS = 40;
 
 /**
  * A name for a copy of a teammate: "Iris 2", or the next number no teammate uses yet. A name

@@ -39,5 +39,4 @@ Tool wiring and routes go in `apps/worker`, memory tables in `packages/db`, shar
 
 ## Docs
 
-- `apps/site/src/app/docs/flows/memory/page.mdx`
 - `apps/site/src/app/docs/architecture/data/page.mdx`

@@ -114,12 +114,11 @@ Stopping a run sets `runs.cancel_requested_at` and sends `NOTIFY openbot_worker,
 A `RunSession` (`src/runs/session/run-session.ts`) executes one run.
 Its folder, `src/runs/session/`, splits it along its steps: the class holds the run's state, the turn and the fallback from the plan to the API key, steering and interrupt.
 `threads.ts` chooses the Codex thread, `notifications.ts` maps Codex notifications, `approvals.ts` answers tool calls and native approvals, and `finalize.ts` finishes the run.
-It is covered step by step in [Life of a message](/docs/flows/chat-turn).
-In short, it:
+It:
 
 1. writes the teammate's workspace (`AGENTS.md`, skills, the memory pointer);
 2. builds the prompt: the time, group chat context, memory, Always allow rules, the request and attachments;
-3. picks the plan or the API key (see [Models and usage](/docs/flows/models-and-usage));
+3. picks the plan or the API key (see [Usage](/docs/architecture/data#usage));
 4. finds or creates the Codex thread (see [Agent runtime](/docs/architecture/agent-runtime#choosing-a-thread));
 5. starts a turn, and maps every Codex notification to timeline items in `run_events`;
 6. answers Codex's requests: dynamic tool calls, and approvals for commands and file changes;
@@ -127,6 +126,18 @@ In short, it:
 
 The `SessionRegistry` (`src/runs/registry.ts`) keeps executing sessions by run id and by chat and teammate.
 Steering, approvals and takeovers use it to find a live session to deliver to.
+
+### Plan or API key
+
+Every path that could pick the key goes through one decision, `ModelAccess.decide()` (`src/features/model-access/service.ts`): the start of a run, and its one retry.
+
+1. A turn on the plan fails with `codexErrorInfo` of `usageLimitExceeded`.
+2. `markPlanLimited()` reads the plan's windows and stores the latest reset time among the exhausted ones as `plan_limited_until`. If it can't read them, it assumes one hour.
+3. The run decides again. If it may use the key, it adds a note to the timeline and retries the turn once on the key.
+4. If there is no key, or the monthly cap is reached, the run fails with a message that says which.
+
+Later runs go straight to the key while `plan_limited_until` is in the future, and back to the plan on their own once it has passed.
+How the key's spend is counted toward the cap is under [Usage](/docs/architecture/data#usage).
 
 ### Writing events efficiently
 

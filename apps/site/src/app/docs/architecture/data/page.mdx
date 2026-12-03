@@ -374,7 +374,6 @@ Every listener reads the rows itself, and the worker sweeps for queued runs and 
 ## Accounts
 
 Your Gmail, Google Calendar and Notion are three tables and two kinds of `connections` row.
-See [Your accounts](/docs/flows/accounts) for what you see.
 
 - An **`account_connections`** row is one sign-in: Google's `sub`, or Notion's workspace and user, unique per provider, with the granted scopes and the token set encrypted as one value. One Google account serves both a Gmail and a Calendar connection.
 - `credential_version` is bumped by every change to the tokens, which happen only inside a transaction holding the row with `FOR UPDATE`, so two workers never refresh at once or lose a rotated refresh token.
@@ -434,12 +433,11 @@ Both copies skip a key they already hold, so migration 0041 ran the copy once mo
 
 `apiKeySpendMicros()` in `packages/db/src/usage.ts` adds up the API key's spend for the cap and Settings: counted API key requests, the cost `model_log_gaps.api_cost_micros` keeps of lost ones, and the legacy totals.
 `model_requests_api_started_idx`, partial on counted API key requests, keeps its sum of the month's requests small.
-See [Models and usage](/docs/flows/models-and-usage#the-monthly-cap).
 
 ## Model logs
 
 Every model request that goes through the [model proxy](/docs/architecture/agent-runtime#the-model-proxy) is saved by one buffered writer (`apps/worker/src/features/model-logs/writer.ts`), which owns the seven tables.
-So are the requests of the [memory AI](/docs/flows/memory#optional-ai), with `source` `memory`.
+So are the requests of the [memory AI](/docs/reference/configuration#memory-ai), with `source` `memory`.
 
 - `model_requests` has one row per request: the route (`plan` or `api`), the transport (`http` or `websocket`), the method (over a WebSocket, the message type `response.create`), the endpoint, the HTTP status (over a WebSocket, 200 once the response streams, or an error's own status), when it started, sent its first byte and ended, the token counts and `cost_micros` from the response's usage (or, for an API key request that ended without reporting it, an estimate that errs high, with `usage_estimated` set), how it ended (`stop_reason`, `error_type`, `error_message`), its headers without credentials, the rate-limit headers, and the response's text and reasoning summary.
   `params` holds the request body without its input, instructions and tools; it is left out, with a warning, when it nests more than 256 levels deep.

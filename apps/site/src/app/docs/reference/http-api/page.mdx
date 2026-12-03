@@ -101,7 +101,8 @@ A folder the computer keeps but hasn't made yet, such as a new teammate's worksp
 
 `PUT /api/uploads/:uploadId` accepts raw attachment bytes with the owner's session.
 The browser and the phone upload the same way, with `uploadWithRetries` in `packages/api/src/uploads.ts`: one id for every attempt, and before sending again it asks `uploads.status` whether the last attempt arrived.
-The metadata headers are `UPLOAD_HEADERS` in the same file; see [Saving the message](/docs/flows/chat-turn#saving-the-message) for attachment acceptance and cleanup.
+The metadata headers are `UPLOAD_HEADERS` in the same file.
+A message is accepted only with completed upload records, checked in the transaction that saves it; the lock this shares with upload writes and cleanup is documented on `LOCKS.upload` in `packages/db/src/locks.ts`.
 
 ## The worker
 

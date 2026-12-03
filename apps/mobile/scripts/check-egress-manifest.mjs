@@ -4,13 +4,10 @@
 // CI runs it after building each variant:
 //
 //   node scripts/check-egress-manifest.mjs <merged AndroidManifest.xml> [--firebase] [--development]
-//
-// `scripts/check/egress-manifest.test.mjs` tests it (`pnpm test:scripts`).
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
 /** What's wrong with a merged manifest, in words, for the variant the flags name. */
-export function manifestProblems(xml, { firebase = false, development = false } = {}) {
+function manifestProblems(xml, { firebase = false, development = false } = {}) {
   const failures = [];
   const check = (ok, message) => ok || failures.push(message);
 
@@ -135,22 +132,20 @@ function asksFor(xml, permission) {
   );
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [path, ...flags] = process.argv.slice(2);
-  if (!path) {
-    console.error(
-      "Usage: check-egress-manifest.mjs <AndroidManifest.xml> [--firebase] [--development]",
-    );
-    process.exit(2);
-  }
-  const firebase = flags.includes("--firebase");
-  const development = flags.includes("--development");
-  const failures = manifestProblems(readFileSync(path, "utf8"), { firebase, development });
-  if (failures.length) {
-    console.error(`${path}:\n${failures.map((failure) => `  - ${failure}`).join("\n")}`);
-    process.exit(1);
-  }
-  console.log(
-    `Manifest OK (${[firebase && "firebase", development && "development"].filter(Boolean).join(", ") || "normal, no firebase"})`,
+const [path, ...flags] = process.argv.slice(2);
+if (!path) {
+  console.error(
+    "Usage: check-egress-manifest.mjs <AndroidManifest.xml> [--firebase] [--development]",
   );
+  process.exit(2);
 }
+const firebase = flags.includes("--firebase");
+const development = flags.includes("--development");
+const failures = manifestProblems(readFileSync(path, "utf8"), { firebase, development });
+if (failures.length) {
+  console.error(`${path}:\n${failures.map((failure) => `  - ${failure}`).join("\n")}`);
+  process.exit(1);
+}
+console.log(
+  `Manifest OK (${[firebase && "firebase", development && "development"].filter(Boolean).join(", ") || "normal, no firebase"})`,
+);

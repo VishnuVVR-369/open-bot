@@ -66,6 +66,5 @@ Paths are relative to the repo root; symbols are in parentheses.
 ## Docs
 
 - `apps/mobile/README.md`
-- `apps/site/src/app/docs/flows/android-app/page.mdx`
+- `apps/site/src/app/docs/architecture/mobile/page.mdx`
 - `apps/site/src/app/docs/architecture/desktop-and-egress/page.mdx`
-- `apps/site/src/app/docs/flows/screens-and-takeover/page.mdx`

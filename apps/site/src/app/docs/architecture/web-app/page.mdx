@@ -67,7 +67,8 @@ A passkey sign-in from "Forgot password?" goes to setting a new password instead
 It sends the shared `WORKER_SECRET` in an `x-worker-secret` header, times out after 30 seconds by default, and throws a `WorkerError` with the worker's status and message.
 If the worker can't be reached at all, the error is a 503 that says to start it.
 
-Message persistence and dispatch retries are described in [Saving the message](/docs/flows/chat-turn#saving-the-message); the worker's chat service (`apps/worker/src/features/chat/service.ts`) saves every message.
+The worker's chat service (`apps/worker/src/features/chat/service.ts`) saves every message.
+The client-generated message id makes a retry safe: the same request returns the saved message, and reusing the id for different content is a conflict.
 
 ## Live updates
 
@@ -126,24 +127,24 @@ To connect, the browser asks `GET /api/desktop/token` for the worker's websocket
 It then opens `wss://<worker>/vnc?screen=<id>&mode=view|control&token=...`.
 
 The worker checks the token, and only allows `mode=control` while you hold that screen's lease.
-See [Screens and takeover](/docs/flows/screens-and-takeover).
+See [The lease](/docs/architecture/computer#the-lease).
 
 ## Pages
 
-| Route                                       | What it shows                                                                                |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `/`                                         | Home: what needs you, what each teammate finished, and a card per area of life.              |
-| `/chats/[chatId]`                           | A chat, with the live timeline and the teammate's screen beside it.                          |
-| `/teammates/new`, `/teammates/[teammateId]` | Creating and editing a teammate: job, memory, lessons, rules, automations, spending.         |
-| `/computer`                                 | Every screen, live, with takeover.                                                           |
-| `/approvals`                                | The approvals inbox.                                                                         |
-| `/automations`                              | Schedules, page watches and webhooks, with their run history.                                |
-| `/tasks`                                    | The shared task board.                                                                       |
-| `/skills`                                   | Saved skills.                                                                                |
-| `/vault`                                    | Logins and cards.                                                                            |
-| `/files`                                    | A file browser for the computer's `/home/bot`.                                               |
-| `/pages`, `/pages/[pageId]`                 | The library of [pages](/docs/flows/pages), and one page in a sandboxed frame, with Ask.      |
-| `/settings`                                 | ChatGPT sign-in, the API key and cap, egress, Telegram, email, push, connections, About you. |
+| Route                                       | What it shows                                                                                  |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/`                                         | Home: what needs you, what each teammate finished, and a card per area of life.                |
+| `/chats/[chatId]`                           | A chat, with the live timeline and the teammate's screen beside it.                            |
+| `/teammates/new`, `/teammates/[teammateId]` | Creating and editing a teammate: job, memory, lessons, rules, automations, spending.           |
+| `/computer`                                 | Every screen, live, with takeover.                                                             |
+| `/approvals`                                | The approvals inbox.                                                                           |
+| `/automations`                              | Schedules, page watches and webhooks, with their run history.                                  |
+| `/tasks`                                    | The shared task board.                                                                         |
+| `/skills`                                   | Saved skills.                                                                                  |
+| `/vault`                                    | Logins and cards.                                                                              |
+| `/files`                                    | A file browser for the computer's `/home/bot`.                                                 |
+| `/pages`, `/pages/[pageId]`                 | The library of [pages](/docs/architecture/pages), and one page in a sandboxed frame, with Ask. |
+| `/settings`                                 | ChatGPT sign-in, the API key and cap, egress, Telegram, email, push, connections, About you.   |
 
 The sidebar lists teammates in no area first, the lead among them, then each area of life as a section you fold; a folded one still shows its faces and an amber dot while one of them needs you.
 Which areas you folded is kept in the browser only.

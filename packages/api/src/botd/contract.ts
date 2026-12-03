@@ -1,8 +1,4 @@
-import {
-  type InferContractRouterInputs,
-  type InferContractRouterOutputs,
-  oc,
-} from "@orpc/contract";
+import { oc } from "@orpc/contract";
 import {
   codeEntryResultSchema,
   computePhaseSchema,
@@ -226,11 +222,6 @@ export const botdContract = {
 };
 
 export type BotdContract = typeof botdContract;
-
-/** What each procedure takes, as callers write it. */
-export type BotdInputs = InferContractRouterInputs<BotdContract>;
-/** What each procedure returns. */
-export type BotdOutputs = InferContractRouterOutputs<BotdContract>;
 
 /** botd's WebSockets, which carry streams rather than calls. Each takes `?token=`. */
 export const BOTD_SOCKETS = {

@@ -1,4 +1,3 @@
-import type { InferContractRouterInputs, InferContractRouterOutputs } from "@orpc/contract";
 import { statusContract } from "./contracts/status";
 import { areasContract, teammatesContract, proposalsContract } from "./contracts/teammates";
 import { chatsContract, messagesContract, runsContract, swarmsContract } from "./contracts/chat";
@@ -69,7 +68,3 @@ export const workerContract = {
 };
 
 export type WorkerContract = typeof workerContract;
-/** What each worker procedure takes, as callers write it. */
-export type WorkerInputs = InferContractRouterInputs<WorkerContract>;
-/** What each worker procedure returns. */
-export type WorkerOutputs = InferContractRouterOutputs<WorkerContract>;

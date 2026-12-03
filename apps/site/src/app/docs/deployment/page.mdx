@@ -167,7 +167,7 @@ Use the targeted build commands above rather than the root `pnpm build`, which a
 
 ## 6. The pages service
 
-The pages service shows published [pages](/docs/flows/pages).
+The pages service shows published [pages](/docs/architecture/pages).
 It must have a domain of its own, never a path or subdomain you also use for the web app, because its isolation depends on being a different site from the app.
 A Railway generated domain works: `up.railway.app` is on the Public Suffix List, so two of its subdomains are different sites.
 If you use custom domains, give the pages service a separate registrable domain, not a subdomain of the app's.

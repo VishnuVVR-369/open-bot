@@ -52,7 +52,7 @@ Paths are relative to the repo root; symbols are in parentheses.
 4. Web: `CLIENT_GUIDES` in `apps/web/src/features/integrations/components/provider-guides.tsx` for owner-supplied OAuth clients.
    A new `IntegrationIcon` (`packages/domain/src/integrations/accounts/types.ts`) needs its icon in `ICONS` (`apps/web/src/features/integrations/components/accounts/shared.tsx`).
    The integration's tool steps in a chat get their icon from its tool namespace in `NAMESPACE_ICONS` (`packages/domain/src/timeline/tool-display.ts`); a new icon meaning is drawn as step 4 of "Add an agent tool" in `apps/worker/AGENTS.md` says.
-5. A stand-in in `e2e/stand-ins/` (one file per service, served by `AccountsStandIn` in `e2e/stand-ins/accounts.ts`), and docs in `apps/site/src/app/docs/flows/accounts/page.mdx`.
+5. A stand-in in `e2e/stand-ins/` (one file per service, served by `AccountsStandIn` in `e2e/stand-ins/accounts.ts`), and docs in `apps/site/src/app/docs/architecture/worker/page.mdx` (Accounts).
 
 ## Tests
 
@@ -63,5 +63,4 @@ Paths are relative to the repo root; symbols are in parentheses.
 
 ## Docs
 
-- `apps/site/src/app/docs/flows/accounts/page.mdx`
 - `apps/site/src/app/docs/architecture/worker/page.mdx` (Accounts)

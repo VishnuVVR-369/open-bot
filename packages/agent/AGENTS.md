@@ -29,4 +29,3 @@ Run orchestration, tools and instructions go in `apps/worker`, and the process i
 ## Docs
 
 - `apps/site/src/app/docs/architecture/agent-runtime/page.mdx`
-- `apps/site/src/app/docs/flows/chat-turn/page.mdx`

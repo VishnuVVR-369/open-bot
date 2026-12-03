@@ -10,7 +10,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mdxFromMarkdown } from "mdast-util-mdx";
@@ -24,7 +23,7 @@ import { mdxjs } from "micromark-extension-mdxjs";
 const ROOTS = ["apps/", "packages/", "e2e/", "scripts/", "images/", "tools/", ".railway/"];
 
 /** The syntax tree of a document: GFM always, MDX for .mdx files. Throws on invalid MDX. */
-export function parse(text, { mdx = false } = {}) {
+function parse(text, { mdx = false } = {}) {
   return fromMarkdown(text, {
     extensions: mdx ? [gfm(), mdxjs()] : [gfm()],
     mdastExtensions: mdx ? [gfmFromMarkdown(), mdxFromMarkdown()] : [gfmFromMarkdown()],
@@ -41,7 +40,7 @@ function walk(node, visit) {
  * or packages/, and the targets of links, images and link reference definitions. Code blocks are
  * not prose and are skipped.
  */
-export function referencedPaths(text, options) {
+function referencedPaths(text, options) {
   const found = [];
   walk(parse(text, options), (node) => {
     const line = node.position?.start.line;
@@ -57,7 +56,7 @@ export function referencedPaths(text, options) {
 }
 
 /** A code span is a path when the whole span is one, rooted at a folder in ROOTS. */
-export function codeSpanPath(span) {
+function codeSpanPath(span) {
   const text = span.replace(/\n/g, " ").trim();
   if (!ROOTS.some((root) => text.startsWith(root))) return null;
   if (/\s/.test(text)) return null; // A command or prose, like `apps/web dev`.
@@ -67,7 +66,7 @@ export function codeSpanPath(span) {
 }
 
 /** A relative Markdown link to a file in the repo; URLs, site routes and anchors are not files. */
-export function linkPath(target) {
+function linkPath(target) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("/") || target.startsWith("#")) {
     return null;
   }
@@ -81,7 +80,7 @@ export function linkPath(target) {
 }
 
 /** Turns `<placeholder>` segments into wildcards, and escapes `[` so Next.js route folders stay literal. */
-export function toGlob(reference) {
+function toGlob(reference) {
   return reference.replace(/<[^>]*>/g, "*").replace(/\[/g, "[[]");
 }
 
@@ -92,7 +91,7 @@ const GLOB = /[*?{]|<[^>]*>/;
  * inside ignored build output exists when the folder holding that output does, so a typo in the
  * workspace part still fails.
  */
-export function exists(root, reference, { ignored, literal = false }) {
+function exists(root, reference, { ignored, literal = false }) {
   if (existsSync(path.join(root, reference))) return true;
   if (!literal && GLOB.test(reference)) {
     return globSync(toGlob(reference), { cwd: root }).length > 0;
@@ -136,12 +135,12 @@ function documents(root) {
 }
 
 /** Where a parse error is: its own line, its range's start, or the `(3:1-3:7)` in its message. */
-export function errorLine(error) {
+function errorLine(error) {
   const fromReason = /\((\d+):\d+(?:-\d+:\d+)?\)/.exec(error.reason ?? "");
   return error.line ?? error.place?.start?.line ?? (fromReason ? Number(fromReason[1]) : 1);
 }
 
-export function check(root) {
+function check(root) {
   const ignored = gitIgnored(root);
   const problems = [];
   for (const file of documents(root)) {
@@ -169,12 +168,10 @@ export function check(root) {
   return problems;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  const problems = check(root);
-  if (problems.length > 0) {
-    process.stderr.write(`${problems.join("\n")}\n\n${problems.length} missing path(s) in docs.\n`);
-    process.exit(1);
-  }
-  process.stdout.write("Every path named in the docs exists.\n");
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+const problems = check(root);
+if (problems.length > 0) {
+  process.stderr.write(`${problems.join("\n")}\n\n${problems.length} missing path(s) in docs.\n`);
+  process.exit(1);
 }
+process.stdout.write("Every path named in the docs exists.\n");

@@ -11,12 +11,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const isBot = (word) => word === "bot" || word === "bots";
 
 /** Each rule matches the words of one identifier or phrase, already split and lowercased. */
-export const RULES = [
+const RULES = [
   {
     term: "bot",
     use: "teammate",
@@ -56,7 +55,7 @@ const NOT_VOCABULARY = [
 ];
 
 /** Files about Telegram, where "bot" always means Telegram's bot: not counted for "bot". */
-export const TELEGRAM_FILE = /(^|\/)telegram([-./]|$)/;
+const TELEGRAM_FILE = /(^|\/)telegram([-./]|$)/;
 
 /** An identifier, or a hyphenated word like `open-bot` or `desktop-takeover`; Unicode-aware. */
 const TOKEN = /[\p{L}_$][\p{L}\p{N}_$]*(?:-[\p{L}\p{N}_$]+)*/gu;
@@ -73,11 +72,11 @@ const EXCLUDE = [
   /^scripts\/check\/vocabulary(\.test)?\.mjs$/, // Names the terms on purpose.
 ];
 
-export const BASELINE = "scripts/check/vocabulary-baseline.json";
+const BASELINE = "scripts/check/vocabulary-baseline.json";
 
 /** Test doubles for outside services are stand-ins, in `e2e/stand-ins/`: never named `mock` or `fake`. */
-export const STAND_IN = { term: "mock (test double)", use: "stand-in" };
-export function standInName(file) {
+const STAND_IN = { term: "mock (test double)", use: "stand-in" };
+function standInName(file) {
   return /^e2e\//.test(file) && /(mock|fake)/i.test(path.basename(file));
 }
 
@@ -86,7 +85,7 @@ export function standInName(file) {
  * "client"]. The product's name stays one word: `openBotDesktop` -> ["open-bot", "desktop"], while
  * `reopenBot` -> ["reopen", "bot"].
  */
-export function words(token) {
+function words(token) {
   const split = token
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
     .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
@@ -108,7 +107,7 @@ export function words(token) {
  * its own, and so is each pair of words separated only by spaces, so prose such as "desktop
  * takeover" counts once without counting a single word twice.
  */
-export function findTerms(text) {
+function findTerms(text) {
   const found = [];
   text.split("\n").forEach((raw, index) => {
     if (/vocabulary: allow\b/.test(raw)) return;
@@ -140,7 +139,7 @@ export function findTerms(text) {
   return found;
 }
 
-export function countTerms(text) {
+function countTerms(text) {
   const counts = {};
   for (const { term } of findTerms(text)) counts[term] = (counts[term] ?? 0) + 1;
   return counts;
@@ -160,7 +159,7 @@ function files(root) {
 }
 
 /** `{ file: { term: count } }` for every tracked or untracked, not ignored, file that uses a banned term. */
-export function measure(root) {
+function measure(root) {
   const result = {};
   for (const file of files(root)) {
     const counts = countTerms(readFileSync(path.join(root, file), "utf8"));
@@ -181,7 +180,7 @@ function where(file, lines) {
 }
 
 /** Compares the code with the baseline; returns problems for the developer to fix. */
-export function compare(actual, baseline, readFile) {
+function compare(actual, baseline, readFile) {
   const problems = [];
   const use = (term) => [...RULES, STAND_IN].find((rule) => rule.term === term)?.use;
   for (const [file, counts] of Object.entries(actual)) {
@@ -218,7 +217,7 @@ function totals(result) {
 }
 
 /** Terms whose repository-wide total would rise if the baseline became `actual`. */
-export function growth(actual, baseline) {
+function growth(actual, baseline) {
   const before = totals(baseline);
   return Object.entries(totals(actual))
     .filter(([term, count]) => count > (before[term] ?? 0))
@@ -288,6 +287,4 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.argv.slice(2));
-}
+process.exitCode = main(process.argv.slice(2));

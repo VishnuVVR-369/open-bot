@@ -16,7 +16,7 @@ Shapes and rules the servers also use belong in `packages/domain`; the API's vie
 
 ## Invariants
 
-- No React Native, DOM, Next.js, Expo or Node imports, and no server-only packages; lint enforces it (`scripts/check/import-boundaries.test.mjs`).
+- No React Native, DOM, Next.js, Expo or Node imports, and no server-only packages; lint enforces it (`eslint.config.mjs`).
 - Return data, not elements or icons: an app maps a kind to its own icon and styles.
 - When web and mobile disagreed, one behavior was picked here; change it here, not in one app.
 - Only web and mobile use it; the worker and botd never import it.

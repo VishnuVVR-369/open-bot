@@ -36,7 +36,7 @@ botd bridges it byte for byte to the app-server, which only listens on localhost
 `CodexManager` then:
 
 - reconnects 3 seconds after a drop, and fails every run in flight with "Lost the connection to the computer";
-- signs in on every connection (see [Models and usage](/docs/flows/models-and-usage#signing-in-to-chatgpt));
+- signs in on every connection. With the `host` source it passes only your machine's access token and account id, never the refresh token: a refresh on the computer would rotate it and sign your own Codex out;
 - routes notifications and server requests to the session that owns the thread, by `threadId`;
 - tracks which threads are loaded in the app-server since the last reconnect;
 - declines approvals and tool calls for threads no session owns, so a stray request never hangs.
@@ -94,7 +94,7 @@ So the session checks each of those before using an existing thread:
 </Figure>
 
 - **A new tool set or new developer instructions** (a different `tools_revision`) start fresh threads, because a thread can't be given new tools.
-- **A new memory generation** starts a fresh thread too. A thread's history may contain facts you have since corrected or deleted, and forking it would carry them over. See [Memory](/docs/flows/memory#generations-and-stale-threads).
+- **A new memory generation** starts a fresh thread too. A thread's history may contain facts you have since corrected or deleted, and forking it would carry them over.
 - **A different provider, MCP set or `AGENTS.md`** forks the thread with `thread/fork`. The fork keeps the whole conversation and gets the new provider, servers or instructions. This is how a chat moves between your ChatGPT plan and your API key mid-conversation, and how an edited profile, a new Always allow rule or a new teammate reaches chats already going.
 - **A different model route** forks the thread the same way.
   A loaded thread keeps its provider's address, so turning the [model proxy](#the-model-proxy) on or off, or moving it, would otherwise leave chats talking to the old address.
@@ -144,7 +144,7 @@ The worker serves them at `/model-proxy/<token>/<route>/...` on its own port, ne
 - **Shutdown.** The HTTP server stops taking requests first, then the proxy waits up to 10 seconds for the requests still running to be logged, and only then does the writer save what is queued.
   Requests still running after that are recorded as a gap.
 - **Upstream failures.** When the upstream can't be reached the proxy answers 502, and when it breaks off mid-stream the proxy breaks Codex's stream too, so Codex retries as it would on a direct connection.
-- **Kill switch.** `MODEL_PROXY=off` sends plan threads straight to ChatGPT, and turns the API key fallback off, because the monthly cap counts the key's spend from the logs (see [Models and usage](/docs/flows/models-and-usage#the-kill-switch)).
+- **Kill switch.** `MODEL_PROXY=off` sends plan threads straight to ChatGPT, and turns the API key fallback off, because the monthly cap counts the key's spend from the logs.
   No API key thread is made then, so the key never leaves the worker.
   The route revision forks each such thread once to change course, with no computer redeploy.
 
@@ -248,7 +248,7 @@ Each run's text input is assembled by `RunExecutor.buildPrompt()`, in this order
 
 1. `[Now: Fri 31 Oct 2026, 09:14 (Europe/Lisbon)]`, in your time zone from Settings.
 2. In a group chat: who else is in the chat with their jobs, and what you and the other teammates said since this teammate last spoke (up to 10 of each, 1,500 characters per line).
-3. The memory packet: pinned and relevant memories, with their ids and revisions (see [Memory](/docs/flows/memory#what-a-run-sees)).
+3. The memory packet: pinned and relevant memories, with their ids and revisions.
 4. Your Always allow rules, so rules you add mid-conversation reach a thread that already read its `AGENTS.md`.
 5. For the conversation lane, a bounded note of other lanes' completed or failed, non-quiet results that it has not heard. Results are marked delivered only after Codex accepts the turn; later turns retain the approval requirement for account data already passed on.
 6. The request itself: your message, or the text the trigger produced.

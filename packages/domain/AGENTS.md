@@ -76,5 +76,4 @@ The field crosses every layer, from the database to web and mobile.
 ## Docs
 
 - `apps/site/src/app/docs/architecture/data/page.mdx`
-- `apps/site/src/app/docs/flows/accounts/page.mdx`
 - `apps/site/src/app/docs/development/page.mdx`

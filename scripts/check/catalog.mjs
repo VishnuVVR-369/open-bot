@@ -11,10 +11,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
+const FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
 
 /** The workspace globs and default catalog entry names from pnpm-workspace.yaml. */
-export function parseWorkspace(yaml) {
+function parseWorkspace(yaml) {
   const globs = [];
   const catalog = [];
   let section = null;
@@ -58,7 +58,7 @@ export function workspaceFolders(root, globs) {
  * Problems with the catalog, given each workspace's manifest by folder and the catalog's entry
  * names. Each problem is a line to print.
  */
-export function findProblems(manifests, catalog) {
+function findProblems(manifests, catalog) {
   const uses = new Map();
   for (const [folder, manifest] of manifests) {
     for (const field of FIELDS) {
@@ -89,7 +89,7 @@ export function findProblems(manifests, catalog) {
   return problems;
 }
 
-export function check(root) {
+function check(root) {
   const { globs, catalog } = parseWorkspace(
     readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8"),
   );

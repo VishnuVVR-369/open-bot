@@ -39,7 +39,6 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "^10",
-    "react-resizable-panels": "^4.14.5",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "catalog:",
     "server-only": "^0.0.1",
