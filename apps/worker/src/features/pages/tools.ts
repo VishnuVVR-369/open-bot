@@ -24,7 +24,7 @@ const pagePathField = z
   .min(1, "path is required")
   .max(1000)
   .describe(
-    "The page's .html file: a path in your workspace like pages/kafka/index.html, or a full path under /home/bot.",
+    "The page's .html file: a path in your workspace like pages/kafka/index.html, or a full path under /home/agent.",
   );
 
 const publishPageInput = z.object({

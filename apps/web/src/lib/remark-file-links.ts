@@ -37,7 +37,7 @@ function walk(node: Node) {
   if (!node.children || SKIP.has(node.type)) return;
   node.children = node.children.flatMap((child) => {
     if (child.type === "text" && child.value) return splitText(child.value) ?? [child];
-    // `/home/bot/shared/report.md` in code is a file too, when it's only the path.
+    // `/home/agent/shared/report.md` in code is a file too, when it's only the path.
     if (child.type === "inlineCode" && child.value && isWholePath(child.value))
       return [link(child.value.trim())];
     walk(child);
@@ -46,7 +46,7 @@ function walk(node: Node) {
 }
 
 /**
- * Turns paths to files on the computer, like /home/bot/shared/report.md, into links, so a
+ * Turns paths to files on the computer, like /home/agent/shared/report.md, into links, so a
  * teammate's reply can open the file right in the app.
  */
 export function remarkFileLinks() {

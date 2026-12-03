@@ -31,7 +31,7 @@ export const MarkdownText = memo(function MarkdownText({
         remarkPlugins={file ? PLUGINS_WITH_FILES : PLUGINS}
         components={{
           a: ({ href, children }) =>
-            file && href?.startsWith("/home/bot/") ? (
+            file && href?.startsWith("/home/agent/") ? (
               file(href)
             ) : (
               <a href={href} target="_blank" rel="noreferrer noopener">

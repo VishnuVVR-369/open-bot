@@ -76,9 +76,9 @@ export function apiHarness() {
     const listing =
       path === "/internal/files/list"
         ? {
-            path: "/home/bot",
+            path: "/home/agent",
             entries: [
-              { name: "shared", path: "/home/bot/shared", isDirectory: true, modifiedAt: null },
+              { name: "shared", path: "/home/agent/shared", isDirectory: true, modifiedAt: null },
             ],
           }
         : undefined;

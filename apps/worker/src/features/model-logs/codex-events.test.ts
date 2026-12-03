@@ -108,7 +108,7 @@ describe("CodexEventTap", () => {
     observe(
       request("to_codex", ids.start, "thread/start", {
         model: "gpt-6.1-sol",
-        cwd: "/home/bot/work/iris",
+        cwd: "/home/agent/work/iris",
         approvalPolicy: "on-request",
         sandbox: "danger-full-access",
       }),

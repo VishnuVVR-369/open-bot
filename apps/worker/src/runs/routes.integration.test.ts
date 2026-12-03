@@ -83,7 +83,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         message: "That chat no longer exists.",
       });
       const attachment = {
-        path: "/home/bot/uploads/never/notes.txt",
+        path: "/home/agent/uploads/never/notes.txt",
         name: "notes.txt",
         mime: "text/plain",
         size: 3,

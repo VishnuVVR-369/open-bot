@@ -251,7 +251,7 @@ test("an email's attachments reach the teammate as files open-bot keeps track of
     );
     expect(runs).toHaveLength(1);
     const uploaded = (file: string) =>
-      expect.stringMatching(new RegExp(`^/home/bot/shared/uploads/[0-9a-f-]{36}-${file}$`));
+      expect.stringMatching(new RegExp(`^/home/agent/shared/uploads/[0-9a-f-]{36}-${file}$`));
     expect(runs[0]!.attachments).toEqual([
       {
         name: "boarding pass.png",

@@ -559,7 +559,7 @@ describe("RunProgressService", () => {
         {
           id: "f1",
           kind: "file_change",
-          changes: [{ path: `/home/bot/${secret}.env`, change: "add", diff: secret }],
+          changes: [{ path: `/home/agent/${secret}.env`, change: "add", diff: secret }],
           status: "completed",
           startedAt: at,
         },
@@ -567,7 +567,7 @@ describe("RunProgressService", () => {
           id: "c1",
           kind: "command",
           command: `/bin/bash -lc 'API_TOKEN=${secret} sleep 25'`,
-          cwd: "/home/bot",
+          cwd: "/home/agent",
           output: secret,
           exitCode: null,
           durationMs: null,

@@ -11,7 +11,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     expect(
       await worker.pages.publish({
         teammateId: ID,
-        path: "/home/bot/shared/report.html",
+        path: "/home/agent/shared/report.html",
         title: "Report",
       }),
     ).toEqual({ pageId: ID, versionId: ID, version: 1, warnings: ["No <title>."] });

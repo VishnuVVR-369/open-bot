@@ -57,7 +57,7 @@ test.describe("@agent teammates at work", () => {
     await createTeammate(page, uniqueName("Ora"), "file clerk");
     await sendMessage(
       page,
-      `Create the file /home/bot/shared/${testSlug("delete-me")}.txt with the text 'bye', then delete it. Deleting needs my approval.`,
+      `Create the file /home/agent/shared/${testSlug("delete-me")}.txt with the text 'bye', then delete it. Deleting needs my approval.`,
     );
     await expect(page.getByTestId("approval-card")).toBeVisible({ timeout: 180_000 });
     await page.getByTestId("approve").click();

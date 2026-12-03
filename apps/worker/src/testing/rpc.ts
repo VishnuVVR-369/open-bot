@@ -52,10 +52,10 @@ export const rpcEnabled = Boolean(url);
 export function rpcHarness() {
   const database = testDatabase(url);
   const { pool, db } = database;
-  const files = new Map<string, string>([["/home/bot/shared/notes.md", "aGk="]]);
+  const files = new Map<string, string>([["/home/agent/shared/notes.md", "aGk="]]);
   // The folders botd makes when the computer starts, and any the worker creates.
   const folders = new Set<string>([
-    "/home/bot",
+    "/home/agent",
     COMPUTER_PATHS.teammatesRoot,
     COMPUTER_PATHS.shared,
     COMPUTER_PATHS.downloads,

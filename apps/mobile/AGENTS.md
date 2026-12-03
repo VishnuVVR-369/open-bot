@@ -63,7 +63,7 @@ Paths are relative to the repo root; symbols are in parentheses.
 - Secure screen (FLAG_SECURE on the window and through a rotation, under Robolectric on API 29 and 34): `./gradlew :secure-screen:testDebugUnitTest`, and its lint, `./gradlew :secure-screen:lintRelease`, in `apps/mobile/android` after a prebuild.
 - Downloads (saving into the media store's Downloads, under Robolectric on API 29 and 34): `./gradlew :downloads:testDebugUnitTest`, and its lint, `./gradlew :downloads:lintRelease`, in `apps/mobile/android` after a prebuild.
 - Device flows: `pnpm test:mobile-ui` and the Maestro flows in `apps/mobile/maestro`.
-- Pocket inbox: `pnpm test:pocket-inbox` and `pnpm test:integration` (`apps/worker/src/features/notifications/fcm.integration.test.ts`, `apps/worker/src/features/uploads/service.integration.test.ts`).
+- Pocket inbox: `e2e/pocket-inbox.spec.ts` (in `pnpm e2e`) and `pnpm test:integration` (`apps/worker/src/features/notifications/fcm.integration.test.ts`, `apps/worker/src/features/uploads/service.integration.test.ts`).
 - Files: the worker's side of `files.add` is in `apps/worker/src/features/files/routes.integration.test.ts`, and `apps/mobile/maestro/files.yaml` walks the screen on a device.
 - Built artifact: follow `apps/mobile/README.md` for local builds and release checks. CI coverage and skip rules are in [Android CI](../site/src/app/docs/development/page.mdx#android-ci).
 

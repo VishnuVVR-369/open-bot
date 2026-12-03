@@ -30,7 +30,7 @@ export const MAX_SLOTS = 32;
 export interface ScreenDeps {
   supervisor: Supervisor;
   cookies: CookieSync;
-  desktopUser: SystemUser;
+  screenUser: SystemUser;
   /** Whether Chromium's sandbox works here. Without it, every browser runs with `--no-sandbox`. */
   browserSandbox: boolean;
   /** Where every browser sends its traffic (botd's egress SOCKS proxy). */
@@ -94,12 +94,12 @@ export class Screen {
     private readonly deps: ScreenDeps,
     now: number,
   ) {
-    const { desktopUser } = deps;
+    const { screenUser } = deps;
     this.lastUsedAt = now;
     this.display = `:${FIRST_DISPLAY + slot}`;
     this.vncPorts = { view: FIRST_VNC_PORT + slot * 2, control: FIRST_VNC_PORT + slot * 2 + 1 };
-    this.xauthority = `${desktopUser.home}/.Xauthority-${slot}`;
-    this.dir = `${desktopUser.home}/screens/${id}`;
+    this.xauthority = `${screenUser.home}/.Xauthority-${slot}`;
+    this.dir = `${screenUser.home}/screens/${id}`;
     this.profile = `${this.dir}/chromium`;
     this.env = { DISPLAY: this.display, XAUTHORITY: this.xauthority };
     const short = id.slice(0, 8);
@@ -111,7 +111,7 @@ export class Screen {
       browser: `${short}/chromium`,
     };
     this.desktop = new Desktop({
-      user: desktopUser,
+      user: screenUser,
       display: this.display,
       xauthority: this.xauthority,
       openUrl: (url) => this.openUrl(url),
@@ -146,9 +146,9 @@ export class Screen {
   }
 
   private async prepare() {
-    const { desktopUser } = this.deps;
-    const owner = { uid: desktopUser.uid, gid: desktopUser.gid };
-    for (const path of [`${desktopUser.home}/screens`, this.dir]) {
+    const { screenUser } = this.deps;
+    const owner = { uid: screenUser.uid, gid: screenUser.gid };
+    for (const path of [`${screenUser.home}/screens`, this.dir]) {
       await mkdir(path, { recursive: true });
       await chown(path, owner.uid, owner.gid);
       await chmod(path, 0o700);
@@ -157,11 +157,11 @@ export class Screen {
     for (const lock of ["SingletonLock", "SingletonSocket", "SingletonCookie"])
       await rm(`${this.profile}/${lock}`, { force: true });
 
-    // A fresh X cookie each start. Only the desktop user can read it, so the bot user's shell can't reach the display.
+    // A fresh X cookie each start. Only the screen user can read it, so the agent user's shell can't reach the display.
     await writeFile(this.xauthority, "");
     await chown(this.xauthority, owner.uid, owner.gid);
     await chmod(this.xauthority, 0o600);
-    await runAs(desktopUser, "xauth", [
+    await runAs(screenUser, "xauth", [
       "-f",
       this.xauthority,
       "add",
@@ -172,7 +172,7 @@ export class Screen {
   }
 
   async start(): Promise<void> {
-    const { supervisor, desktopUser } = this.deps;
+    const { supervisor, screenUser } = this.deps;
     this.state = "starting";
     await this.prepare();
     await this.desktop.init();
@@ -192,7 +192,7 @@ export class Screen {
         "-dpi",
         "96",
       ],
-      user: desktopUser,
+      user: screenUser,
       restart: "always",
       ready: () => waitFor(() => this.desktop.isDisplayReady(), 15_000, "the X display"),
     });
@@ -201,7 +201,7 @@ export class Screen {
       name: this.names.desktop,
       command: "dbus-launch",
       args: ["--exit-with-session", "xfce4-session"],
-      user: desktopUser,
+      user: screenUser,
       env: {
         ...this.env,
         XDG_CURRENT_DESKTOP: "XFCE",
@@ -236,7 +236,7 @@ export class Screen {
         "arrow",
         ...(viewOnly ? ["-viewonly"] : []),
       ],
-      user: desktopUser,
+      user: screenUser,
       restart: "always",
       ready: () => waitFor(() => portOpen(port), 15_000, `${name} port`),
     });
@@ -268,14 +268,14 @@ export class Screen {
   }
 
   private async startBrowser(url?: string): Promise<void> {
-    const { supervisor, desktopUser, cookies } = this.deps;
+    const { supervisor, screenUser, cookies } = this.deps;
     await this.reclaimProfile();
     let cdp: CdpPipe | null = null;
     await supervisor.start({
       name: this.names.browser,
       command: "chromium",
       args: [...this.chromiumArgs, "--remote-debugging-pipe", ...(url ? [url] : [])],
-      user: desktopUser,
+      user: screenUser,
       env: this.env,
       // You can close the browser. It opens again the next time a teammate opens a page.
       restart: "never",

@@ -247,8 +247,8 @@ describe("botd contract", () => {
   it("checks pages and returns the checker's answer", async () => {
     const check = vi.fn(async () => CHECKED);
     const { botd } = await start({ pages: { check } });
-    expect(await botd.pages.check({ path: "/home/bot/shared/a.html" })).toEqual(CHECKED);
-    expect(check).toHaveBeenCalledWith("/home/bot/shared/a.html");
+    expect(await botd.pages.check({ path: "/home/agent/shared/a.html" })).toEqual(CHECKED);
+    expect(check).toHaveBeenCalledWith("/home/agent/shared/a.html");
   });
 
   it("answers a teammate's mistakes as results, and a malformed call as 400", async () => {
@@ -390,7 +390,7 @@ describe("botd activity", () => {
     await botd.lifecycle.lease({ owner: "worker", demand: 0 });
     expect(begin).not.toHaveBeenCalled();
 
-    const checking = botd.pages.check({ path: "/home/bot/shared/a.html" });
+    const checking = botd.pages.check({ path: "/home/agent/shared/a.html" });
     await vi.waitFor(() => expect(check).toHaveBeenCalled());
     expect(begin).toHaveBeenCalledTimes(1);
     expect(lifecycle.hasWork).toBe(true);
@@ -415,7 +415,7 @@ describe("botd activity", () => {
     });
     await botd.lifecycle.lease({ owner: "worker", demand: 0 });
     await botd.lifecycle.ensure({ owner: "worker" });
-    const error = await rejection(botd.pages.check({ path: "/home/bot/shared/a.html" }));
+    const error = await rejection(botd.pages.check({ path: "/home/agent/shared/a.html" }));
     expect(error.status).toBe(500);
     expect(error.detail).toBe("Chromium crashed");
     expect(lifecycle.hasWork).toBe(false);

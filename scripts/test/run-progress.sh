@@ -46,7 +46,7 @@ done
 pnpm --filter @open-bot/db migrate
 docker exec "$database" psql -U postgres -d openbot_progress_test -c "insert into settings (id,chatgpt_auth_source) values (1,'device');" >/dev/null
 # A disposable credential: the model is the stand-in, so no real account is used.
-docker exec "$computer" sh -c 'printf %s "{\"OPENAI_API_KEY\":\"sk-progress-test-only-not-a-real-key\"}" > /home/bot/.codex/auth.json && chown bot:bot /home/bot/.codex/auth.json && chmod 600 /home/bot/.codex/auth.json'
+docker exec "$computer" sh -c 'printf %s "{\"OPENAI_API_KEY\":\"sk-progress-test-only-not-a-real-key\"}" > /home/agent/.codex/auth.json && chown agent:agent /home/agent/.codex/auth.json && chmod 600 /home/agent/.codex/auth.json'
 export WORKER_PORT="${PROGRESS_TEST_WORKER_PORT:-14093}"
 export PROGRESS_TEST_FIXTURE_PORT="${PROGRESS_TEST_FIXTURE_PORT:-14798}"
 # The FCM stand-in's service account: a key made for this run, and the stand-in's token endpoint.

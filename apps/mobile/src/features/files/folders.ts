@@ -3,7 +3,7 @@ import type { Href } from "expo-router";
 import { callAnswer, errorMessage } from "../../lib/errors";
 
 /** The top of what Files shows: the computer's home folder. */
-export const ROOT = "/home/bot";
+export const ROOT = "/home/agent";
 
 /** A file or folder in a listing (`files.list`). */
 export interface FolderEntry {

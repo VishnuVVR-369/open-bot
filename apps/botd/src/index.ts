@@ -33,8 +33,8 @@ try {
 }
 const { token, lifecycleEnabled } = env;
 
-const desktopUser = lookupUser("desktop");
-const botUser = lookupUser("bot");
+const screenUser = lookupUser("screen");
+const agentUser = lookupUser("agent");
 const bootedAt = new Date().toISOString();
 
 async function ensureDir(path: string, owner: { uid: number; gid: number }, mode: number) {
@@ -57,17 +57,17 @@ hide_full_access_warning = true
 `;
 
 async function prepareFilesystem() {
-  const botGroup = { uid: botUser.uid, gid: botUser.gid };
-  // The shared folders are group-writable by both users (the `bots` group), and new files inherit the group.
-  const shared = { uid: botUser.uid, gid: env.sharedGid ?? botUser.gid };
-  await ensureDir(botUser.home, botGroup, 0o755);
-  await ensureDir(COMPUTER_PATHS.teammatesRoot, botGroup, 0o755);
+  const agentOwner = { uid: agentUser.uid, gid: agentUser.gid };
+  // The shared folders are group-writable by both users (the `shared` group), and new files inherit the group.
+  const shared = { uid: agentUser.uid, gid: env.sharedGid ?? agentUser.gid };
+  await ensureDir(agentUser.home, agentOwner, 0o755);
+  await ensureDir(COMPUTER_PATHS.teammatesRoot, agentOwner, 0o755);
   await ensureDir(COMPUTER_PATHS.shared, shared, 0o2775);
   await ensureDir(COMPUTER_PATHS.downloads, shared, 0o2775);
-  await ensureDir(COMPUTER_PATHS.codexHome, botGroup, 0o700);
+  await ensureDir(COMPUTER_PATHS.codexHome, agentOwner, 0o700);
   await writeFile(`${COMPUTER_PATHS.codexHome}/config.toml`, CODEX_CONFIG);
-  await chown(`${COMPUTER_PATHS.codexHome}/config.toml`, botUser.uid, botUser.gid);
-  await ensureDir(desktopUser.home, { uid: desktopUser.uid, gid: desktopUser.gid }, 0o750);
+  await chown(`${COMPUTER_PATHS.codexHome}/config.toml`, agentUser.uid, agentUser.gid);
+  await ensureDir(screenUser.home, { uid: screenUser.uid, gid: screenUser.gid }, 0o750);
   await ensureDir(STATE_DIR, { uid: 0, gid: 0 }, 0o700);
   await seedDock();
 }
@@ -77,17 +77,17 @@ async function prepareFilesystem() {
  * defaults, so copy them there. Pins you change in the dock stay.
  */
 async function seedDock() {
-  const pins = `${desktopUser.home}/.config/xfce4/panel/${DOCK_PINS}`;
+  const pins = `${screenUser.home}/.config/xfce4/panel/${DOCK_PINS}`;
   const seeded = await access(pins).then(
     () => true,
     () => false,
   );
   if (seeded) return;
   const defaults = `/etc/xdg/xfce4/panel/${DOCK_PINS}`;
-  await runAs(desktopUser, "install", ["-D", "-m", "644", defaults, pins]);
+  await runAs(screenUser, "install", ["-D", "-m", "644", defaults, pins]);
 }
 
-const browserSandbox = await browserSandboxAvailable(desktopUser);
+const browserSandbox = await browserSandboxAvailable(screenUser);
 if (!browserSandbox) {
   log(
     "WARNING: this host refuses the user namespaces Chromium's sandbox needs, so browsers run with --no-sandbox",
@@ -114,7 +114,7 @@ const screens: ScreenManager = new ScreenManager(
     workActive: () => lifecycleEnabled && lifecycle.hasWork,
     cookies,
     codeScreens,
-    desktopUser,
+    screenUser,
     browserSandbox,
     socksPort: PORTS.socks,
     applyGuardExtraDomains: env.applyGuardExtraDomains,
@@ -128,10 +128,10 @@ const screens: ScreenManager = new ScreenManager(
 
 /** Drafts of pages, as teammates (and their browsers) see them, and the checker that renders them. */
 const pagePreview = new PagePreviewServer(env.pageLibDir, log);
-const pageChecker = new PageChecker(pagePreview, desktopUser, browserSandbox, log);
+const pageChecker = new PageChecker(pagePreview, screenUser, browserSandbox, log);
 
-// Every live process of the bot user. Failure to inspect /proc blocks sleep.
-async function botProcesses(uid = botUser.uid): Promise<Set<string>> {
+// Every live process of the agent user. Failure to inspect /proc blocks sleep.
+async function userProcesses(uid = agentUser.uid): Promise<Set<string>> {
   const pids = new Set<string>();
   for (const pid of await readdir("/proc")) {
     if (!/^\d+$/.test(pid)) continue;
@@ -148,7 +148,7 @@ async function botProcesses(uid = botUser.uid): Promise<Set<string>> {
 }
 async function hasBackgroundProcesses(): Promise<boolean> {
   const views = await Promise.all(
-    [...(await botProcesses())].map(async (pid): Promise<ProcessView | null> => {
+    [...(await userProcesses())].map(async (pid): Promise<ProcessView | null> => {
       const [status, command] = await Promise.all([
         readFile(`/proc/${pid}/status`, "utf8").catch(() => ""),
         readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => ""),
@@ -164,7 +164,7 @@ async function hasBackgroundProcesses(): Promise<boolean> {
   );
   if (work) {
     const name = work.args[0]?.split("/").at(-1) || "unknown";
-    log(`[lifecycle] background process of the bot user ${work.pid}: ${name}`);
+    log(`[lifecycle] background process of the agent user ${work.pid}: ${name}`);
     return true;
   }
   const infrastructure = new Set([
@@ -184,7 +184,7 @@ async function hasBackgroundProcesses(): Promise<boolean> {
     "chromium",
     "chrome_crashpad_handler",
   ]);
-  for (const pid of await botProcesses(desktopUser.uid)) {
+  for (const pid of await userProcesses(screenUser.uid)) {
     // Containers commonly lack CAP_SYS_PTRACE, so /proc/<desktop-pid>/exe is unreadable
     // even by root. cmdline remains readable and is sufficient for conservative job detection.
     const command = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(
@@ -211,7 +211,7 @@ async function startCodex() {
     name: "codex",
     command: "codex",
     args: ["app-server", "--listen", `ws://127.0.0.1:${PORTS.codex}`],
-    user: botUser,
+    user: agentUser,
     env: { CODEX_HOME: COMPUTER_PATHS.codexHome, TERM: "xterm-256color" },
     cwd: COMPUTER_PATHS.teammatesRoot,
     restart: "always",
@@ -234,9 +234,9 @@ const lifecycle: ComputeLifecycle = new ComputeLifecycle(lifecycleEnabled, {
     // Stopping Codex's process group ends its code-mode host too, but the host has a group of
     // its own, so it can still be exiting when the group stop returns.
     await waitFor(
-      async () => (await botProcesses()).size === 0,
+      async () => (await userProcesses()).size === 0,
       5_000,
-      "the bot user's processes to exit",
+      "the agent user's processes to exit",
     );
     await cookies.persist();
   },
@@ -256,7 +256,7 @@ function health(): ComputerHealth {
 
 async function main() {
   log("botd starting");
-  // Files the teammates and the browser create stay writable by the whole `bots` group, so shared folders stay shared.
+  // Files the teammates and the browser create stay writable by the whole `shared` group, so shared folders stay shared.
   process.umask(0o002);
   await prepareFilesystem();
   const stale = await clearStaleDisplays();

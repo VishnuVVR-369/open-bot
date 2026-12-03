@@ -11,7 +11,7 @@ import {
 
 const attachment = {
   name: "receipt.jpg",
-  path: "/home/bot/shared/uploads/u-receipt.jpg",
+  path: "/home/agent/shared/uploads/u-receipt.jpg",
   mime: "image/jpeg",
   size: 12,
 };

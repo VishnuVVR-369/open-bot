@@ -85,7 +85,6 @@ CI runs every row marked "CI" on each pull request.
 | Android debug and release lint builds                 | Both app variants build, and the merged manifest passes its checks                                                           | JDK 17, Android SDK             | CI  |
 | `pnpm --filter @open-bot/site test:e2e`               | This site, built and served the way it is deployed                                                                           | Encoded media, Playwright       |     |
 | `pnpm test:memory -- --e2e`                           | Memory database, provider and browser tests                                                                                  | Docker, Playwright              |     |
-| `pnpm test:pocket-inbox`                              | The pocket inbox web and RPC spec on its own database                                                                        | Docker, Playwright              |     |
 | `pnpm test:owner-reset`                               | The owner password reset command                                                                                             | Docker                          |     |
 | `pnpm test:computer-sleep`                            | Computer sleep and wake with a real computer container and the built worker                                                  | Docker, the computer image      |     |
 | `pnpm test:run-progress`                              | A long run's progress pushes, from a real run on a real computer to a stand-in FCM                                           | Docker, the computer image      |     |
@@ -169,7 +168,6 @@ Every variable the tests read is listed in [Configuration](/docs/reference/confi
 
 These start their own throwaway containers and never touch your app database or your computer:
 
-- `pnpm test:pocket-inbox` runs the pocket inbox Playwright spec against its own database and web server, with no worker, model or device.
 - `pnpm test:owner-reset` runs the owner password reset command (`scripts/ops/owner-reset-password.mjs`) end to end.
 - `pnpm test:computer-sleep` runs a real computer container, Postgres and the built worker in their own containers, and checks that the computer goes idle, keeps its browser state across sleep, and wakes for work. It needs the computer image (`pnpm computer:build`).
 - `pnpm test:run-progress` runs a real run on a real computer container with the built worker, a stand-in model and a stand-in FCM, and checks every push it sends: progress at normal priority, updates collapsed per run and the end uncollapsed, no command text or chat title, nothing in the first 20 seconds, the wait next to the approval, and the end stamped after the run's last update.
@@ -281,4 +279,4 @@ Generated code (`packages/agent/src/protocol`, `apps/mobile/src/computer/viewer-
 ### The computer
 
 - **Rebuild the image after changing botd**, `packages/egress` or `images/computer`: `pnpm computer:build && docker compose up -d --wait computer`.
-- **Keep the user split.** Anything that touches a display runs as `desktop` through botd. Nothing in the `bot` user's reach may get display access.
+- **Keep the user split.** Anything that touches a display runs as `screen` through botd. Nothing in the `agent` user's reach may get display access.

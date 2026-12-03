@@ -63,7 +63,7 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
     expect(await api.settings.rateLimits()).toMatchObject({
       rateLimits: { primary: { usedPercent: 12 } },
     });
-    expect((await api.files.list({ path: "/home/bot" })).entries.map((e) => e.name)).toEqual([
+    expect((await api.files.list({ path: "/home/agent" })).entries.map((e) => e.name)).toEqual([
       "shared",
     ]);
     expect(workerPaths).toContain("/internal/files/list");

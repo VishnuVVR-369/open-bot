@@ -23,11 +23,13 @@ describe("approval titles", () => {
   });
 
   it("keeps the end of long paths, where they differ", () => {
-    expect(shortenPaths("Delete /home/bot/shared/old-notes.txt")).toBe(
-      "Delete /home/bot/shared/old-notes.txt",
+    expect(shortenPaths("Delete /home/agent/shared/old-notes.txt")).toBe(
+      "Delete /home/agent/shared/old-notes.txt",
     );
     expect(
-      shortenPaths("Delete /home/bot/shared/projects/2026/reports/quarterly/old-report-final.txt"),
+      shortenPaths(
+        "Delete /home/agent/shared/projects/2026/reports/quarterly/old-report-final.txt",
+      ),
     ).toBe("Delete /home/…/quarterly/old-report-final.txt");
     expect(
       shortenPaths("Run `rm -rf /tmp/openbot-approval-test/nested/deeper/folder/file.log`", 40),
@@ -38,8 +40,12 @@ describe("approval titles", () => {
 describe("command details", () => {
   it("reads the reason, the command and where it runs", () => {
     expect(
-      commandParts("Check the folder\n$ bash -lc 'ls -la /home/bot'\nin /home/bot/shared"),
-    ).toEqual({ reason: "Check the folder", command: "ls -la /home/bot", cwd: "/home/bot/shared" });
+      commandParts("Check the folder\n$ bash -lc 'ls -la /home/agent'\nin /home/agent/shared"),
+    ).toEqual({
+      reason: "Check the folder",
+      command: "ls -la /home/agent",
+      cwd: "/home/agent/shared",
+    });
     expect(commandParts("$ pwd")).toEqual({ reason: null, command: "pwd", cwd: null });
     expect(commandParts("Just words")).toEqual({ reason: "Just words", command: null, cwd: null });
   });
@@ -64,7 +70,7 @@ describe("approval risk", () => {
   });
 
   it("leaves everyday commands alone", () => {
-    for (const fine of ["pwd", "ls -la /home/bot", "npm run format", "git push origin main"])
+    for (const fine of ["pwd", "ls -la /home/agent", "npm run format", "git push origin main"])
       expect(approvalRisk(command(fine)), fine).toBeNull();
   });
 
@@ -114,7 +120,7 @@ describe("approval details", () => {
 
   it("leaves prose and commands alone", () => {
     expect(detailRows("Just a sentence. Note: not a table.")).toBeNull();
-    expect(detailRows("$ git push\nin /home/bot")).toBeNull();
+    expect(detailRows("$ git push\nin /home/agent")).toBeNull();
     expect(detailRows("Out: Mon\nThen something else entirely\nBack: Sat")).toBeNull();
   });
 

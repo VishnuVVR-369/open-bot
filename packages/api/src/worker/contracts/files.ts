@@ -3,7 +3,7 @@ import { z } from "zod";
 import { fileListingSchema } from "../views";
 
 export const filesContract = {
-  /** Only paths inside `/home/bot`, outside Codex's private folder. */
+  /** Only paths inside `/home/agent`, outside Codex's private folder. */
   list: computer
     .route({ method: "GET", path: "/internal/files/list" })
     .input(z.object({ path: z.string().optional() }))

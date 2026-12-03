@@ -24,7 +24,6 @@
     "test:artifacts": "bash scripts/test/artifacts.sh",
     "test:memory": "bash scripts/test/memory.sh",
     "test:owner-reset": "bash scripts/test/owner-reset.sh",
-    "test:pocket-inbox": "bash scripts/test/pocket-inbox.sh",
     "test:computer-sleep": "bash scripts/test/computer-sleep.sh",
     "test:run-progress": "bash scripts/test/run-progress.sh",
     "test:mobile-ui": "node scripts/test/mobile-ui.mjs",
@@ -32,7 +31,7 @@
     "check:file-size": "node scripts/check/file-size.mjs",
     "check:imports": "node scripts/check/imports.mjs",
     "check:catalog": "node scripts/check/catalog.mjs",
-    "test:scripts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/check/*.test.mjs scripts/ci/*.test.mjs scripts/dev/*.test.mjs",
+    "test:scripts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/check/*.test.mjs scripts/ci/*.test.mjs",
     "test:railway": "node --test .railway/watch-paths.test.ts",
     "verify": "pnpm check:fast && pnpm typecheck && pnpm test && pnpm test:scripts && pnpm test:railway && pnpm test:integration",
     "verify:affected": "pnpm check:fast && turbo run typecheck test --affected && tsc -p e2e && tsc -p .railway && pnpm test:scripts && pnpm test:railway && bash scripts/test/integration.sh --affected"

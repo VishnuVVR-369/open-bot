@@ -33,7 +33,7 @@ describe("mapThreadItem", () => {
       type: "commandExecution",
       id: "c1",
       command: "ls missing",
-      cwd: "/home/bot",
+      cwd: "/home/agent",
       status: "failed",
       aggregatedOutput: "No such file",
       exitCode: 2,

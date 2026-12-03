@@ -468,7 +468,7 @@
       "additionalProperties": false,
       "properties": {
         "path": {
-          "description": "The page's .html file: a path in your workspace like pages/kafka/index.html, or a full path under /home/bot.",
+          "description": "The page's .html file: a path in your workspace like pages/kafka/index.html, or a full path under /home/agent.",
           "maxLength": 1000,
           "minLength": 1,
           "type": "string"
@@ -1721,7 +1721,7 @@
           "type": "string"
         },
         "path": {
-          "description": "The page's .html file: a path in your workspace like pages/kafka/index.html, or a full path under /home/bot.",
+          "description": "The page's .html file: a path in your workspace like pages/kafka/index.html, or a full path under /home/agent.",
           "maxLength": 1000,
           "minLength": 1,
           "type": "string"

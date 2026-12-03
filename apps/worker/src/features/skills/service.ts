@@ -20,7 +20,7 @@ import { WorkerError } from "../../core/errors";
 import { errorMessage } from "../../logger";
 
 /** Skills every teammate can use. Codex reads this folder for every thread. */
-const SHARED_ROOT = "/home/bot/.agents/skills";
+const SHARED_ROOT = "/home/agent/.agents/skills";
 
 /** Skills only one teammate can use, in its workspace. */
 function teammateRoot(slug: string) {

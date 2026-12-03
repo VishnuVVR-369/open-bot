@@ -152,7 +152,7 @@ export function ConceptsDiagram() {
             w={170}
             h={56}
             title="Workspace"
-            sub={["/home/bot/teammates/", "<slug>"]}
+            sub={["/home/agent/teammates/", "<slug>"]}
             mono
           />
           <Box x={287} y={256} w={170} h={56} title="Memory" sub="shared and per teammate" />

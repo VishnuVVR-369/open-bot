@@ -38,19 +38,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN npm install -g @openai/codex@${CODEX_VERSION} && npm cache clean --force
 
-# Two users: `desktop` owns the screen, `bot` runs Codex and its shell without access to the display.
-# Both are in the `bots` group, which owns the shared folders.
+# Two users: `screen` owns the screens, `agent` runs Codex and its shell without access to the display.
+# Both are in the `shared` group, which owns the shared folders.
 RUN userdel -r node \
-    && groupadd --gid 1100 bots \
-    && useradd --create-home --uid 1000 --shell /bin/bash --groups bots bot \
-    && useradd --create-home --uid 1001 --shell /bin/bash --groups bots desktop
+    && groupadd --gid 1100 shared \
+    && useradd --create-home --uid 1000 --shell /bin/bash --groups shared agent \
+    && useradd --create-home --uid 1001 --shell /bin/bash --groups shared screen
 
 COPY images/computer/rootfs/ /
 COPY images/computer/make-wallpaper.py /tmp/make-wallpaper.py
 RUN mkdir -p /usr/share/backgrounds \
     && python3 /tmp/make-wallpaper.py /usr/share/backgrounds/open-bot.png \
     && rm /tmp/make-wallpaper.py \
-    # The bot's shell can't use the display, so remove the desktop entries that don't belong on a shared machine.
+    # The agent's shell can't use the display, so remove the desktop entries that don't belong on a shared machine.
     && rm -f /etc/xdg/autostart/xscreensaver.desktop /etc/xdg/autostart/light-locker.desktop \
        /etc/xdg/autostart/xfce4-power-manager.desktop /etc/xdg/autostart/xiccd.desktop \
     # The dock's file manager is "Files" with a folder icon. Same desktop id, so its windows group with the pin.
@@ -62,7 +62,7 @@ COPY --from=build /src/apps/botd/dist/botd.mjs /opt/botd/botd.mjs
 # What pages load from /lib, served by botd's page preview the same way the pages service does.
 COPY --from=build /src/packages/page-kit/dist/lib /opt/page-kit/lib
 
-ENV BOTS_GID=1100
+ENV SHARED_GID=1100
 EXPOSE 7000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=3 \
   CMD curl -fsS http://127.0.0.1:7000/healthz || exit 1

@@ -102,8 +102,8 @@ async function removeFile(path: string) {
 
 test("preview a table, a note and a missing file", async ({ page }) => {
   const id = Math.random().toString(36).slice(2, 7);
-  const table = `/home/bot/shared/e2e-${id}.csv`;
-  const note = `/home/bot/shared/e2e-${id}.md`;
+  const table = `/home/agent/shared/e2e-${id}.csv`;
+  const note = `/home/agent/shared/e2e-${id}.md`;
   await writeFile(table, 'fruit,count\napple,3\n"pear, green",5\n');
   await writeFile(note, "# Shopping\n\n- **milk**\n- eggs\n");
   try {
@@ -140,7 +140,7 @@ test("preview a table, a note and a missing file", async ({ page }) => {
 
 test("@agent a file in a reply opens a preview", async ({ page }) => {
   test.setTimeout(5 * 60_000);
-  const path = `/home/bot/shared/e2e-${Math.random().toString(36).slice(2, 7)}.csv`;
+  const path = `/home/agent/shared/e2e-${Math.random().toString(36).slice(2, 7)}.csv`;
   try {
     await createTeammate(page, uniqueName("Tess"));
     await sendMessage(
