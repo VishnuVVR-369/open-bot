@@ -87,9 +87,8 @@ test("a null argument is refused like any other wrong type", () => {
   expect(parseArgs(tool, { id })).toEqual({ id });
 });
 
-// An argument a tool doesn't take is refused, not dropped: a call that still names its target with
-// the old `bot_id` (from an old chat, saved instructions or a misspelling) would otherwise act on
-// the caller instead of that teammate.
+// An argument a tool doesn't take is refused, not dropped: a call that names its target with a
+// misspelled key (`teammateId`) would otherwise act on the caller instead of that teammate.
 test("an argument the tool doesn't take is refused, not dropped", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const targeted = TOOLS.filter((tool) => "teammate_id" in tool.input.shape);
@@ -108,9 +107,10 @@ test("an argument the tool doesn't take is refused, not dropped", () => {
     "watch_page",
   ]);
   const cancel = toolNamed("cancel_automation")!;
-  expect(() => parseArgs(cancel, { id, bot_id: id })).toThrow(/bot_id/); // vocabulary: allow
+  expect(() => parseArgs(cancel, { id, teammateId: id })).toThrow(/teammateId/);
   expect(parseArgs(cancel, { id, teammate_id: id })).toEqual({ id, teammate_id: id });
-  for (const tool of targeted) expect(() => parseArgs(tool, { bot_id: id }), tool.name).toThrow(); // vocabulary: allow
+  for (const tool of targeted)
+    expect(() => parseArgs(tool, { teammateId: id }), tool.name).toThrow();
   // A tool whose handler takes more than it lists still gets those arguments.
   const remember = toolNamed("remember_about_user")!;
   expect(parseArgs(remember, { fact: "Vegetarian.", kind: "preference" })).toEqual({
@@ -119,9 +119,8 @@ test("an argument the tool doesn't take is refused, not dropped", () => {
   });
 });
 
-// The case the rename must survive: a follow-up queued before it repeats an approved schedule for
-// another teammate with the old `bot_id`. The call must fail before the handler runs, not schedule
-// the work for the caller.
+// A call that names another teammate with a key the tool doesn't have must fail before the handler
+// runs, not schedule the work for the caller.
 test("a schedule naming its target with an unknown key never reaches the handler", async () => {
   const touched: string[] = [];
   const services = new Proxy({ ctx: { log: { error: vi.fn() } } } as Record<string, unknown>, {
@@ -134,14 +133,14 @@ test("a schedule naming its target with an unknown key never reaches the handler
     tool: "schedule_task",
     callId: "call-1",
     arguments: {
-      bot_id: "00000000-0000-4000-8000-000000000002", // vocabulary: allow
+      teammateId: "00000000-0000-4000-8000-000000000002",
       title: "Build check",
       prompt: "Check the build",
       at: "2026-12-01T09:00:00Z",
     },
   } as never);
   expect(response.success).toBe(false);
-  const refusal = /bot_id/; // vocabulary: allow
+  const refusal = /teammateId/;
   expect(response.contentItems[0]).toMatchObject({ text: expect.stringMatching(refusal) });
   expect(touched).toEqual([]);
 });

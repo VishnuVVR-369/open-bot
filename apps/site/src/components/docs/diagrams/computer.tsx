@@ -123,7 +123,15 @@ export function ComputerDiagram() {
             title="Shell and file tools"
             sub="no access to any display"
           />
-          <Box x={516} y={236} w={200} h={52} title="Workspaces" sub="/home/bot/bots/<slug>" mono />
+          <Box
+            x={516}
+            y={236}
+            w={200}
+            h={52}
+            title="Workspaces"
+            sub="/home/bot/teammates/<slug>"
+            mono
+          />
 
           <Box
             x={12}

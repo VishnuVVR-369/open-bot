@@ -68,7 +68,7 @@ describe("IssueLog", () => {
 describe("readPageFile", () => {
   it("refuses paths outside the page folders before touching the disk", async () => {
     await expect(readPageFile("/etc/passwd")).rejects.toThrow("isn't a page");
-    await expect(readPageFile("/home/bot/bots/a/../../../etc/x.html")).rejects.toThrow(
+    await expect(readPageFile("/home/bot/teammates/a/../../../etc/x.html")).rejects.toThrow(
       "isn't a page",
     );
     await expect(readPageFile("/home/bot/.codex/auth.html")).rejects.toThrow("isn't a page");

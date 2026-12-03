@@ -214,7 +214,7 @@ export const think = (text) => ({ kind: "reasoning", text, dur: 3500 });
 export const cmd = (
   command,
   output,
-  { exit = 0, ms = 1800, cwd = "/home/bot/bots/work" } = {},
+  { exit = 0, ms = 1800, cwd = "/home/bot/teammates/work" } = {},
 ) => ({
   kind: "command",
   command: `/bin/bash -lc ${shellQuote(command)}`,

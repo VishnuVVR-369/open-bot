@@ -67,7 +67,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     const created = await newTeammate("Hopper", "admiral");
     const [row] = await db.select().from(teammateRows).where(eq(teammateRows.id, created.id));
     expect(
-      await failure(worker.files.remove({ path: `/home/bot/bots/${row!.slug}` })),
+      await failure(worker.files.remove({ path: `/home/bot/teammates/${row!.slug}` })),
     ).toMatchObject({ status: 403 });
   });
 
@@ -116,7 +116,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   it("files: a teammate's workspace that isn't there yet is made for the first file added", async () => {
     const created = await newTeammate("Lovelace", "analyst");
     const [row] = await db.select().from(teammateRows).where(eq(teammateRows.id, created.id));
-    const workspace = `/home/bot/bots/${row!.slug}`;
+    const workspace = `/home/bot/teammates/${row!.slug}`;
     // A new teammate who hasn't run yet: their workspace lists as empty, and adding to it works.
     expect(await worker.files.list({ path: workspace })).toEqual({ path: workspace, entries: [] });
     const uploadId = await uploaded("brief.md", "the brief");
@@ -129,7 +129,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
     // A folder that isn't one the computer keeps isn't brought back by adding to it.
     expect(
       await failure(
-        worker.files.put({ dir: "/home/bot/bots/gone", name: "a.txt", dataBase64: "" }),
+        worker.files.put({ dir: "/home/bot/teammates/gone", name: "a.txt", dataBase64: "" }),
       ),
     ).toEqual({ status: 404, message: "That folder isn't there anymore." });
   });

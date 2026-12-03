@@ -208,7 +208,7 @@ describe.skipIf(!url)("uploads with Postgres", () => {
     expect(both).toEqual(["/home/bot/shared/lease-2.pdf", "/home/bot/shared/lease-2.pdf"]);
     expect(copy).toHaveBeenCalledTimes(2);
     // The id pins the folder: adding it somewhere else needs a fresh upload.
-    await expect(service.copyTo(upload.id, "/home/bot/bots", copy)).rejects.toMatchObject({
+    await expect(service.copyTo(upload.id, "/home/bot/teammates", copy)).rejects.toMatchObject({
       status: 409,
       message: "That upload went to another folder. Upload the file again.",
     });

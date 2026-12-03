@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { COMPUTER_PATHS } from "../computer/paths";
 
 /** The largest page a teammate can publish. Images go inside the file, as data URLs or SVG. */
 export const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -182,10 +183,14 @@ export type PageCheckResult = z.infer<typeof pageCheckResultSchema>;
 export const pageCheckErrorSchema = z.object({ ok: z.literal(false), message: z.string() });
 export type PageCheckError = z.infer<typeof pageCheckErrorSchema>;
 
-/** A page's path on the computer: an HTML file in a workspace or the shared folder. */
-export const PAGE_SOURCE_PATH =
-  /^\/home\/bot\/(?:bots|shared)\/(?:[^/.][^/]*\/)*[^/.][^/]*\.html?$/;
+/** The only folders a page is read from: the teammates' workspaces and the shared folder. */
+const PAGE_SOURCE_ROOTS = [COMPUTER_PATHS.teammatesRoot, COMPUTER_PATHS.shared] as const;
 
+/** Below one of those: folders and a file, none of them hidden, ending in `.html` or `.htm`. */
+const PAGE_FILE = /^(?:[^/.][^/]*\/)*[^/.][^/]*\.html?$/;
+
+/** Whether `path` is a page's path on the computer: an HTML file in a workspace or the shared folder. */
 export function isPageSourcePath(path: string): boolean {
-  return PAGE_SOURCE_PATH.test(path) && !path.split("/").includes("..");
+  const root = PAGE_SOURCE_ROOTS.find((folder) => path.startsWith(`${folder}/`));
+  return !!root && PAGE_FILE.test(path.slice(root.length + 1)) && !path.split("/").includes("..");
 }

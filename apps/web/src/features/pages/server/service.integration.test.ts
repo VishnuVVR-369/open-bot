@@ -52,7 +52,7 @@ describe.skipIf(!url)("pages, as the apps read them", () => {
     { updatedAt, pinned = false }: { updatedAt: Date; pinned?: boolean },
   ) {
     // Where the worker keeps a teammate's pages on the computer.
-    const sourcePath = `/home/bot/bots/iris/pages/${title.toLowerCase()}/index.html`;
+    const sourcePath = `/home/bot/teammates/iris/pages/${title.toLowerCase()}/index.html`;
     const [row] = await db
       .insert(schema.pages)
       .values({ title, summary: "", sourcePath, teammateId, pinned })

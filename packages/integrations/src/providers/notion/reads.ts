@@ -19,7 +19,7 @@ const NOTION_TYPES = new Set([
   "data-source",
   "user",
   "person",
-  "bot", // vocabulary: allow (a Notion result type)
+  "bot",
 ]);
 
 function cap(text: string): string {

@@ -50,7 +50,7 @@ describe.skipIf(!url)("pages with Postgres", () => {
   let files: ReturnType<typeof memoryFiles>;
   let service: PageService;
   let teammateId: string;
-  const path = "/home/bot/bots/iris/pages/caching/index.html";
+  const path = "/home/bot/teammates/iris/pages/caching/index.html";
 
   function source(extra: Partial<Parameters<PageService["checkAndPublish"]>[0]> = {}) {
     return {
@@ -178,7 +178,7 @@ describe.skipIf(!url)("pages with Postgres", () => {
     expect(message).toContain("has changes that aren't published, so it was left alone");
     expect(files.files.get(path)?.toString()).toBe("<h1>Edited, not published</h1>");
     expect(
-      files.files.get("/home/bot/bots/iris/pages/caching/index.published-v1.html")?.toString(),
+      files.files.get("/home/bot/teammates/iris/pages/caching/index.published-v1.html")?.toString(),
     ).toBe("<h1>Published</h1>");
   });
 
@@ -187,7 +187,7 @@ describe.skipIf(!url)("pages with Postgres", () => {
       input("<h1>Shared</h1>", { path: "/home/bot/shared/a.html" }),
     );
     expect(await service.restore(page.id, { slug: "rex" })).toContain(
-      "/home/bot/bots/rex/pages/how-caching-works/index.html",
+      "/home/bot/teammates/rex/pages/how-caching-works/index.html",
     );
   });
 

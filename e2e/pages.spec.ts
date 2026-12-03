@@ -67,7 +67,7 @@ async function newTeammate(page: Page) {
   await createTeammate(page, name, "page tester");
   const state = await apiFor(page).app.state();
   const teammate = state.teammates.find((candidate) => candidate.name === name)!;
-  return { ...teammate, folder: `/home/bot/bots/${teammate.slug}` };
+  return { ...teammate, folder: `/home/bot/teammates/${teammate.slug}` };
 }
 
 /** The frame showing the page, once it has loaded. */

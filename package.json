@@ -29,7 +29,6 @@
     "test:run-progress": "bash scripts/test/run-progress.sh",
     "test:mobile-ui": "node scripts/test/mobile-ui.mjs",
     "check:doc-paths": "node scripts/check/doc-paths.mjs",
-    "check:vocabulary": "node scripts/check/vocabulary.mjs",
     "check:file-size": "node scripts/check/file-size.mjs",
     "check:imports": "node scripts/check/imports.mjs",
     "check:catalog": "node scripts/check/catalog.mjs",

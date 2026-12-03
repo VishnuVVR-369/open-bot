@@ -391,7 +391,7 @@ describe.skipIf(!url)("Gmail and Calendar triggers with Postgres", () => {
       await allowRuns();
     }
     expect(await triggerRuns(row.id)).toHaveLength(0);
-    expect((await reload(row.id)).lastError).toMatch(/relation "bots" does not exist/); // vocabulary: allow
+    expect((await reload(row.id)).lastError).toMatch(/relation "teammates" does not exist/);
     expect(
       await db.select().from(triggerFirings).where(eq(triggerFirings.triggerId, row.id)),
     ).toHaveLength(0);
@@ -485,7 +485,7 @@ describe.skipIf(!url)("Gmail and Calendar triggers with Postgres", () => {
       await allowRuns();
     }
     expect(await triggerRuns(row.id)).toHaveLength(1);
-    expect((await reload(row.id)).lastError).toMatch(/relation "bots" does not exist/); // vocabulary: allow
+    expect((await reload(row.id)).lastError).toMatch(/relation "teammates" does not exist/);
     await due(row.id);
     await tick(service);
     found = await triggerRuns(row.id);

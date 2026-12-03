@@ -163,7 +163,7 @@ export function notion({ notionMcpUrl }: IntegrationEndpoints): ProviderAdapter 
       const workspaceId = field(tokens.extra, "workspace_id");
       const userId = field(tokens.extra, "user_id");
       const externalId =
-        workspaceId && userId ? `${workspaceId}:${userId}` : field(tokens.extra, "bot_id"); // vocabulary: allow (Notion's field)
+        workspaceId && userId ? `${workspaceId}:${userId}` : field(tokens.extra, "bot_id");
       if (!externalId) throw new OAuthError("Notion didn't say which workspace you connected.");
       return { externalId, display: field(tokens.extra, "workspace_name") ?? "Notion" };
     },

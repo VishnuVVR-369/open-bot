@@ -64,7 +64,7 @@ For background work or a signal from the web app, copy a small `feature.ts`, suc
     New tools in `apps/site/src/app/docs/reference/tools/page.mdx`, new internal routes in `apps/site/src/app/docs/reference/http-api/page.mdx`, and the behavior in its flow or architecture page ("Architecture docs" in the root `AGENTS.md`).
     A changed recipe is updated in the `AGENTS.md` that owns it.
 11. **Verify and ship.**
-    `pnpm check:fast` runs most of the guardrails a new feature trips: file size, import cycles, client imports, table owners and vocabulary.
+    `pnpm check:fast` runs most of the guardrails a new feature trips: file size, import cycles, client imports and table owners.
     The feature boundary tests run with each app's unit tests, so `pnpm verify:affected` catches those.
     "Code structure" in `apps/site/src/app/docs/development/page.mdx` says what fails each guardrail and how to fix it.
     Then use the openbot-ui-review skill for the screens, and the openbot-ship skill before the PR.

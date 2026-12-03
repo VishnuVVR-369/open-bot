@@ -31,8 +31,6 @@ import { asUser, type SystemUser } from "./users";
 
 export const PAGE_PREVIEW_PORT = 7080;
 const PREVIEW_ORIGIN = `http://127.0.0.1:${PAGE_PREVIEW_PORT}`;
-/** The only folders pages are read from. */
-const PAGE_ROOTS = [`${COMPUTER_PATHS.teammatesRoot}/`, `${COMPUTER_PATHS.shared}/`];
 const MAX_ISSUES = 20;
 const CHECK_TIMEOUT_MS = 40_000;
 const MAX_CONCURRENT_CHECKS = 1;
@@ -52,8 +50,7 @@ export async function readPageFile(path: string): Promise<Buffer> {
     throw new PageFileError(`There's no file at ${path}.`);
   }
   // A link can't lead out of the page folders (for example to the Codex sign-in).
-  if (!PAGE_ROOTS.some((root) => real.startsWith(root)) || !isPageSourcePath(real))
-    throw new PageFileError(`${path} points outside your workspace.`);
+  if (!isPageSourcePath(real)) throw new PageFileError(`${path} points outside your workspace.`);
   const info = await stat(real);
   if (!info.isFile()) throw new PageFileError(`${path} isn't a file.`);
   if (info.size > MAX_PAGE_BYTES)
