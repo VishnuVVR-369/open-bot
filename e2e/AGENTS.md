@@ -32,5 +32,5 @@ The full guide, with every command and variable, is "End-to-end tests" in `apps/
 - Fast suite on the local stack: `E2E_STACK=dev E2E_EMAIL=... E2E_PASSWORD=... pnpm e2e --grep-invert @agent`.
 - One spec: add its path, for example `pnpm e2e e2e/tasks.spec.ts`.
 - The local stack is the owner's own data.
-  Prefer the self-contained runners (`pnpm test:pocket-inbox`, `pnpm test:memory -- --e2e`, `pnpm test:computer-sleep`) or a throwaway stack.
+  Prefer the self-contained runners (`pnpm test:memory -- --e2e`, `pnpm test:computer-sleep`) or a throwaway stack.
 - Types: `pnpm typecheck` checks the specs (`e2e/tsconfig.json`).

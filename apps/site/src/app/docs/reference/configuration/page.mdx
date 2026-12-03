@@ -257,16 +257,6 @@ Run with `pnpm test:memory`, and add `--e2e` for the Playwright spec.
 | `MEMORY_TEST_DATABASE_URL` | `scripts/dev/memory-worker-smoke.mjs`, `e2e/memory.spec.ts`, `playwright.memory.config.ts` | The isolated database, named `openbot_memory_test`. `scripts/test/memory.sh` sets it from `TEST_DATABASE_URL`. |
 | `MEMORY_E2E_PORT`          | `playwright.memory.config.ts`                                                              | The port of the web dev server the memory spec starts. Default `3137`.                                         |
 
-### Pocket inbox
-
-Run with `pnpm test:pocket-inbox`.
-
-| Variable                   | Read by                                                   | Purpose                                                                                                                                  |
-| -------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `POCKET_TEST_DATABASE_URL` | `playwright.pocket.config.ts`, `e2e/pocket-inbox.spec.ts` | A local database named `openbot_pocket_test`. Anything else is refused. `scripts/test/pocket-inbox.sh` sets it from `TEST_DATABASE_URL`. |
-| `POCKET_TEST_PORT`         | `playwright.pocket.config.ts`                             | The port of the web dev server the spec starts. Default `3141`.                                                                          |
-| `POCKET_TEST_EVIDENCE_DIR` | `e2e/pocket-inbox.spec.ts`                                | Optional. A folder where the spec writes JSON evidence of what it saw.                                                                   |
-
 ### Computer sleep
 
 Run with `pnpm test:computer-sleep`.

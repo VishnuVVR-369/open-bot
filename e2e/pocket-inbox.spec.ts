@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import pg from "pg";
 import {
   createApiClient,
@@ -10,30 +8,22 @@ import {
   type ChatData,
 } from "@open-bot/api";
 import { expect, test } from "./fixtures";
+import { e2eStack, owner, testLabel, testSlug, uniqueName } from "./helpers";
 
-const databaseUrl = process.env.POCKET_TEST_DATABASE_URL;
-if (
-  databaseUrl &&
-  (!["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname) ||
-    new URL(databaseUrl).pathname !== "/openbot_pocket_test")
-) {
-  throw new Error("A disposable local openbot_pocket_test database is required.");
-}
-const db = new pg.Pool({ connectionString: databaseUrl ?? "postgres://unused" });
-const email = "pocket-e2e@example.test";
-const password = "Pocket-test-password-only-2026";
-const evidence = process.env.POCKET_TEST_EVIDENCE_DIR;
-async function record(name: string, data: unknown) {
-  if (!evidence) return;
-  await mkdir(evidence, { recursive: true });
-  await writeFile(path.join(evidence, name), JSON.stringify(data, null, 2));
-}
+// The phone's view of the inbox (search, history, replay, read state) and its version check. The
+// notification calls go through the worker, so this runs with the rest of the suite.
+const db = new pg.Pool({ connectionString: e2eStack().databaseUrl, max: 2 });
+
+/**
+ * A teammate named for this run, so teardown deletes it, with a direct chat read two days ago and
+ * `count` finished replies in it; the chat, its runs and notifications go with the teammate.
+ */
 async function seedChat(count: number) {
   const teammateId = randomUUID(),
     chatId = randomUUID();
   await db.query(
-    "insert into teammates(id,name,slug,role,color) values($1,'Pocket Reviewer',$2,'assistant','#7C5CFF')",
-    [teammateId, `pocket-${teammateId}`],
+    "insert into teammates(id,name,slug,role,color) values($1,$2,$3,'assistant','#7C5CFF')",
+    [teammateId, uniqueName("Pocket"), testSlug(`pocket-${teammateId.slice(0, 8)}`)],
   );
   await db.query(
     "insert into chats(id,kind,title,teammate_id,read_at) values($1,'direct','Pocket inbox verification',$2,now()-interval '2 days')",
@@ -69,28 +59,13 @@ async function seedChat(count: number) {
   return { teammateId, chatId, runs };
 }
 
-test.describe("isolated pocket inbox regression", () => {
-  test.skip(!databaseUrl, "Use pnpm test:pocket-inbox for a disposable local stack.");
-
-  test.beforeAll(async ({ request, baseURL }) => {
-    const existing = await db.query('select id from "user"');
-    if (!existing.rowCount) {
-      const response = await request.post("/api/auth/sign-up/email", {
-        headers: { origin: baseURL! },
-        data: { name: "Pocket Owner", email, password },
-      });
-      expect(response.ok()).toBeTruthy();
-    }
-  });
+test.describe("pocket inbox", () => {
   test.afterAll(async () => {
     await db.end();
   });
+  // The page's own requests below need its origin.
   test.beforeEach(async ({ page }) => {
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL("/");
+    await page.goto("/");
   });
 
   test("phone API finds an older reply, pages continuously to it, and replays its later events", async ({
@@ -109,8 +84,8 @@ test.describe("isolated pocket inbox regression", () => {
     const target = runs[0]!;
     const notification = (
       await db.query(
-        "insert into notifications(kind,title,body,teammate_id,chat_id,run_id) values('run_finished','Pocket older reply','Your first report is ready',$1,$2,$3) returning id",
-        [teammateId, chatId, target],
+        "insert into notifications(kind,title,body,teammate_id,chat_id,run_id) values('run_finished',$4,'Your first report is ready',$1,$2,$3) returning id",
+        [teammateId, chatId, target, testLabel("Pocket older reply")],
       )
     ).rows[0];
     const results = await api.search.messages({ query: "Pocket report 1:" });
@@ -172,20 +147,6 @@ test.describe("isolated pocket inbox regression", () => {
     expect(
       (await api.notifications.list()).find((item) => item.id === notification.id)?.readAt,
     ).not.toBeNull();
-    await record("pocket-api-history-and-replay.json", {
-      search: results,
-      notification: linked,
-      home,
-      history: pages.map((data) => ({
-        count: data.entries.length,
-        first: data.entries[0]?.at,
-        last: data.entries.at(-1)?.at,
-        hasMore: data.hasMore,
-        cursor: data.cursor,
-      })),
-      totalUniqueReplies: new Set(ids).size,
-      replay,
-    });
   });
 
   test("a bounded web refresh marks a newly completed reply read even when the page stays full", async ({
@@ -202,13 +163,6 @@ test.describe("isolated pocket inbox regression", () => {
         await db.query("select read_at from chats where id=$1", [chatId])
       ).rows[0].read_at.getTime() as number;
     await expect.poll(readAt).toBeGreaterThan(Date.now() - 60_000);
-    if (evidence) {
-      await mkdir(evidence, { recursive: true });
-      await page.screenshot({
-        path: path.join(evidence, "web-chat-before-bounded-refresh.png"),
-        fullPage: true,
-      });
-    }
     const previousRead = await readAt();
     const runId = randomUUID();
     const at = new Date(Math.max(Date.now(), previousRead + 1)).toISOString();
@@ -248,20 +202,6 @@ test.describe("isolated pocket inbox regression", () => {
     await expect
       .poll(async () => (await api.chats.list()).find((chat) => chat.id === chatId)?.unread)
       .toBe(false);
-    if (evidence)
-      await page.screenshot({
-        path: path.join(evidence, "web-chat-after-bounded-refresh.png"),
-        fullPage: true,
-      });
-    await record("web-bounded-refresh-read-state.json", {
-      before: { completedRepliesShown: 30, readAt: new Date(previousRead).toISOString() },
-      after: {
-        completedRepliesShown: await page.getByTestId("run").count(),
-        newReply: text,
-        readAt: new Date(await readAt()).toISOString(),
-        chat: (await api.chats.list()).find((chat) => chat.id === chatId),
-      },
-    });
   });
 
   test("refuses an Android build that wasn't made for this server, and leaves the browser alone", async ({
@@ -316,13 +256,13 @@ test.describe("isolated pocket inbox regression", () => {
     expect((await call("/api/rpc/chats/list", "POST", current)).status).toBe(401);
     expect((await call("/api/rpc/chats/list", "POST", { cookie, ...current })).status).toBe(200);
     const session = await call("/api/auth/get-session", "GET", { cookie, ...current });
-    expect(((await session.json()) as { user: { email: string } }).user.email).toBe(email);
+    expect(((await session.json()) as { user: { email: string } }).user.email).toBe(owner.email);
     const asked = await call("/api/mobile/version", "GET", current);
     expect(asked.status).toBe(200);
     expect(await asked.json()).toEqual({ version: MOBILE_API_VERSION });
 
     // The browser says no number and is left alone: its own page reads, writes and follows the
-    // stream as before (it signed in above the same way).
+    // stream as before.
     const fromPage = await page.evaluate(async () => {
       const write = await fetch("/api/rpc/chats/list", {
         method: "POST",
