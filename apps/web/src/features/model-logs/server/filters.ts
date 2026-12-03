@@ -47,7 +47,7 @@ export function searchHitsSql(terms: string): SQL {
 /**
  * What search reads of a blob (alias `alias`): its JSON string values decoded, without keys or
  * structural values, the first 100,000 characters of them (`model_blob_search_text`, created by
- * migration 0039). The search, the snippet and `model_blobs_search_idx` all read exactly this.
+ * the baseline migration). The search, the snippet and `model_blobs_search_idx` all read exactly this.
  */
 export function blobSearchTextSql(alias: string): SQL {
   return sql`model_blob_search_text(${sql.raw(alias)}.content)`;

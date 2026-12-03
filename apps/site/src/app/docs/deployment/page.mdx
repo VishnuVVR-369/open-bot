@@ -76,7 +76,7 @@ Every stored API key, vault item and connection secret depends on it.
 
 ## 2. Postgres
 
-The `0020` migration runs `CREATE EXTENSION IF NOT EXISTS vector`, so the database must have the pgvector extension available.
+The baseline migration runs `CREATE EXTENSION IF NOT EXISTS vector`, so the database must have the pgvector extension available.
 Use a Postgres image or template that includes it, such as `pgvector/pgvector:pg17`, which is what local development uses.
 
 ## 3. The computer
