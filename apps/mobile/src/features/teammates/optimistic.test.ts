@@ -1,8 +1,8 @@
 import type { TeammateSummary } from "@open-bot/api";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { queryKeys } from "../../lib/query";
-import { setAreaOptimistically, setLeadOptimistically } from "./optimistic";
+import { arrangeOptimistically, setAreaOptimistically, setLeadOptimistically } from "./optimistic";
 
 const teammate = (id: string, isLead: boolean): TeammateSummary => ({
   id,
@@ -119,5 +119,41 @@ describe("putting a teammate in an area", () => {
     expect(error).toBeInstanceOf(Error);
     expect(areaOf(client, "kit")).toBe("fun");
     expect(areaOf(client, "iris")).toBe("career");
+  });
+});
+
+describe("putting teammates in your order", () => {
+  const order = (client: QueryClient) =>
+    client.getQueryData<TeammateSummary[]>(queryKeys.teammates)?.map((entry) => entry.id);
+
+  it("moves them at once, while the write is on its way", async () => {
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.teammates, [...team(), teammate("mira", false)]);
+    let seen: string[] | undefined;
+    const error = await arrangeOptimistically(client, null, ["mira", "iris"], async () => {
+      seen = order(client);
+      return { error: null };
+    });
+    expect(error).toBeNull();
+    expect(seen).toEqual(["mira", "iris", "kit"]);
+  });
+
+  it("reads the team again when the write fails, which puts back the server's order", async () => {
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.teammates, team());
+    // The list is on screen: a refresh reads it again.
+    const screen = new QueryObserver(client, {
+      queryKey: queryKeys.teammates,
+      queryFn: async () => team(),
+      staleTime: Infinity,
+    });
+    const unsubscribe = screen.subscribe(() => {});
+    const error = await arrangeOptimistically(client, null, ["kit", "iris"], async () => {
+      expect(order(client)).toEqual(["kit", "iris"]);
+      return { error: new Error("No.") };
+    });
+    unsubscribe();
+    expect(error).toBeInstanceOf(Error);
+    expect(order(client)).toEqual(["iris", "kit"]);
   });
 });

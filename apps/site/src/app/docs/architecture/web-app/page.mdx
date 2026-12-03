@@ -152,7 +152,7 @@ Every list is in your order (`teammates.position`, which counts only inside its 
 Drag a teammate to a new place, in its list or another section, and it lands where the line shows (`teammates.arrange`, one call that sets the list's area and order); a row's menu moves it a place up or down, by keyboard or on a touch screen.
 Pick a teammate's area with the chips on its profile (`teammates.setArea`, last in that list); `/teammates/new?area=<id>` starts a new one in that area, also last.
 Group chats are in your order too (`chats.position`, null for every other chat): a new one goes on top, and you drag or move them the same way (`chats.reorderGroups`).
-The phone's Home lists teammates in the same order.
+The phone shows the same order, on Home and in the Chats tab's Groups filter, and reorders by holding and dragging a row ([the Android app](/docs/architecture/mobile#lists-in-your-own-order)).
 The pure rules of a move (`listOrder`, `dropBefore`, `moveBy`, `arrangeInArea`) are in `packages/domain/src/lists/order.ts` and `packages/domain/src/teammates/areas.ts`, so the worker, the web app and the phone agree.
 Areas and teammates' places are written by the worker (`AreaService`, `apps/worker/src/features/teammates/areas.ts`, and `TeammateService.arrange`) under one lock, so a teammate is never put in an area deleted at the same moment and two moves never read the same list.
 

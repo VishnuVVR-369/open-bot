@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
 import { queryClient, queryKeys } from "@/lib/query";
-import { setAreaOptimistically } from "./optimistic";
+import { arrangeOptimistically, setAreaOptimistically } from "./optimistic";
 
 /** Puts a teammate in an area, saying why if it couldn't. */
 export async function moveToArea(
@@ -21,6 +21,17 @@ export async function moveToArea(
   if (error) {
     haptics.error();
     Alert.alert(`Couldn't move ${teammate.name}`, errorMessage(error));
+  }
+}
+
+/** Puts teammates in an area (none with null) in this order, saying why if it couldn't. */
+export async function arrangeTeammates(areaId: string | null, teammateIds: string[]) {
+  const error = await arrangeOptimistically(queryClient, areaId, teammateIds, () =>
+    safe(api.teammates.arrange({ areaId, teammateIds })),
+  );
+  if (error) {
+    haptics.error();
+    Alert.alert("Couldn't move the teammate", errorMessage(error));
   }
 }
 

@@ -1,7 +1,7 @@
 import { greeting } from "@open-bot/chat-core";
 import { router } from "expo-router";
 import { Users } from "lucide-react-native";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Briefing } from "@/features/home/components/briefing";
 import { Elsewhere } from "@/features/home/components/elsewhere";
@@ -47,6 +47,8 @@ export default function HomeScreen() {
   const unsent = useUnsent();
   const refusedChats = [...unsent.values()].filter((summary) => summary.failed).length;
   const { awaySince } = usePresence();
+  // While a teammate is held up to move, Home holds still under your finger.
+  const [moving, setMoving] = useState(false);
   // Signed in with a passkey from "Forgot password?": straight on to setting a new one.
   useEffect(() => {
     if (takePasswordResetRequest()) router.push("/settings?password=new");
@@ -81,6 +83,7 @@ export default function HomeScreen() {
   return (
     <ScrollView
       contentContainerStyle={styles.content}
+      scrollEnabled={!moving}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -123,6 +126,7 @@ export default function HomeScreen() {
             areas={areas.data ?? []}
             chats={chats.data ?? []}
             computerOffline={computerOffline}
+            onLift={setMoving}
           />
           {tasks.data && <HomeTasks tasks={tasks.data} teammates={allTeammates} />}
           <ComingUp teammates={allTeammates} />
