@@ -29,6 +29,11 @@ export function createGroupChat({ title, teammateIds }: Inputs["createGroup"]) {
   return worker.chats.createGroup({ title, teammateIds });
 }
 
+/** Put your group chats in an order. */
+export function reorderGroupChats({ chatIds }: Inputs["reorderGroups"]) {
+  return worker.chats.reorderGroups({ chatIds });
+}
+
 export function renameChat({ chatId, title }: Inputs["rename"]) {
   return worker.chats.rename({ chatId, title });
 }

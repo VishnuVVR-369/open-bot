@@ -42,6 +42,7 @@ export async function listChats({ helpers = false, previews: withPreviews = true
         : chat.teammateId
           ? [chat.teammateId]
           : [],
+    position: chat.position,
     lastActivityAt: chat.lastActivityAt.toISOString(),
     active: activeSet.has(chat.id),
     unread: (lastReply.get(chat.id)?.getTime() ?? 0) > chat.readAt.getTime(),

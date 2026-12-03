@@ -43,10 +43,13 @@ export const LOCKS = {
    */
   taskBoard: "task_board",
   /**
-   * Your areas and who is in them: adding, renaming, ordering and deleting an area, and putting a
-   * teammate in one, so a teammate never lands in an area deleted a moment before.
+   * Your areas and who is in them, in what order: adding, renaming, ordering and deleting an
+   * area, and putting a teammate in one or moving it in its list, so a teammate never lands in an
+   * area deleted a moment before and two moves never read the same list.
    */
   areas: "areas",
+  /** The order of your group chats: adding one on top, and putting them in order. */
+  groupChats: "group_chats",
 } as const;
 
 export type LockKey = string | number;

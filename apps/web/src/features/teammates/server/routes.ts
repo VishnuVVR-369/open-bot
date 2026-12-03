@@ -1,7 +1,14 @@
 import "server-only";
 import { ApiError } from "@/lib/server/api/errors";
 import { os } from "@/lib/server/api/rpc";
-import { createArea, removeArea, reorderAreas, setTeammateArea, updateArea } from "./areas";
+import {
+  arrangeTeammates,
+  createArea,
+  removeArea,
+  reorderAreas,
+  setTeammateArea,
+  updateArea,
+} from "./areas";
 import { listAreas, listTeammates } from "./queries";
 import {
   acceptProposal,
@@ -43,6 +50,7 @@ export function teammateRoutes() {
       archive: os.teammates.archive.handler(({ input }) => archiveTeammate(input)),
       setBudget: os.teammates.setBudget.handler(({ input }) => setBudget(input)),
       setArea: os.teammates.setArea.handler(({ input }) => setTeammateArea(input)),
+      arrange: os.teammates.arrange.handler(({ input }) => arrangeTeammates(input)),
     },
     areas: {
       list: os.areas.list.handler(() => listAreas()),

@@ -2,3 +2,4 @@
 // outside this folder imports only from here, or from `server.ts` for the server side.
 export { ChatView } from "./components/chat-view";
 export { focusComposer } from "./composer-focus";
+export { useGroupChatOrder } from "./group-order";

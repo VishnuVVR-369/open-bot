@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   areaInputSchema,
   areaSuggestions,
+  arrangeInArea,
   areaSummary,
   groupByArea,
   sameAreaName,
@@ -29,12 +30,12 @@ describe("groupByArea", () => {
     expect(groups.loose).toEqual([]);
   });
 
-  it("puts teammates in no area above the areas, the lead first", () => {
+  it("puts teammates in no area above the areas, in their order, the lead with the rest", () => {
     const groups = groupByArea(
       [member("errand", null), member("scout", "career"), member("atlas", null, true)],
       [career],
     );
-    expect(ids(groups.loose)).toEqual(["atlas", "errand"]);
+    expect(ids(groups.loose)).toEqual(["errand", "atlas"]);
   });
 
   it("keeps a lead with an area in that area", () => {
@@ -49,7 +50,30 @@ describe("groupByArea", () => {
   });
 
   it("treats a missing area id, from a server before areas, as none", () => {
-    expect(ids(groupByArea([{ id: "a", isLead: false }], [career]).loose)).toEqual(["a"]);
+    const team: { id: string; areaId?: string | null }[] = [{ id: "a" }];
+    expect(ids(groupByArea(team, [career]).loose)).toEqual(["a"]);
+  });
+});
+
+describe("arrangeInArea", () => {
+  it("reorders an area's list and brings in a teammate from another list where it was dropped", () => {
+    const team = [
+      member("atlas", null, true),
+      member("scout", "career"),
+      member("errand", null),
+      member("quill", "career"),
+    ];
+    const arranged = arrangeInArea(team, "career", ["quill", "errand", "scout"]);
+    const groups = groupByArea(arranged, [career]);
+    expect(ids(groups.areas[0]!.teammates)).toEqual(["quill", "errand", "scout"]);
+    expect(ids(groups.loose)).toEqual(["atlas"]);
+  });
+
+  it("reorders the teammates in no area, the lead like any other", () => {
+    const team = [member("atlas", null, true), member("errand", null), member("scout", "career")];
+    const groups = groupByArea(arrangeInArea(team, null, ["errand", "atlas"]), [career]);
+    expect(ids(groups.loose)).toEqual(["errand", "atlas"]);
+    expect(ids(groups.areas[0]!.teammates)).toEqual(["scout"]);
   });
 });
 

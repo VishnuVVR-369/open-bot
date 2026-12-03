@@ -57,7 +57,7 @@ export const chatsContract = {
     .output(chatDataSchema),
   /** Start a new direct chat with a teammate. */
   newDirect: base.input(z.object({ teammateId: id })).output(z.object({ chatId: z.string() })),
-  /** Start a group chat with two or more teammates. */
+  /** Start a group chat with two or more teammates. It goes first among your group chats. */
   createGroup: base
     .input(
       z.object({
@@ -66,6 +66,11 @@ export const chatsContract = {
       }),
     )
     .output(z.object({ chatId: z.string() })),
+  /**
+   * Put your group chats in this order (`position` on each). Ones left out keep their order after
+   * the given ones, and ids that aren't open group chats are skipped.
+   */
+  reorderGroups: base.input(z.object({ chatIds: z.array(id).max(500) })).output(ok),
   rename: base.input(z.object({ chatId: id, title: chatTitleSchema })).output(ok),
   /** Hide a chat from your lists. Its history stays. */
   archive: base.input(z.object({ chatId: id })).output(ok),

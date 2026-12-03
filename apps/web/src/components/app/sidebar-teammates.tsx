@@ -1,6 +1,6 @@
 "use client";
 
-import { type Area, areaSummary, groupByArea } from "@open-bot/domain";
+import { type Area, areaSummary, dropBefore, groupByArea, moveBy } from "@open-bot/domain";
 import { ChevronDown, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,6 +11,15 @@ import { AreaDialog, AreaMenu, useAreaActions, useFoldedAreas } from "@/features
 import { teammateStatus } from "@/lib/status";
 import type { ChatSummary, TeammateSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import {
+  DropLine,
+  type DropTarget,
+  overRow,
+  ROOM_FOR_MENU,
+  RowMenu,
+  sameOrder,
+  sameTarget,
+} from "./sidebar-reorder";
 
 /** What a dragged teammate row carries: its id, under a type only these lists accept. */
 const DRAG_TYPE = "application/x-open-bot-teammate";
@@ -22,10 +31,24 @@ interface Where {
   onNavigate?: () => void;
 }
 
+/** A list of teammates: an area's, or (null) the one of teammates in no area. */
+type List = string | null;
+
+/** How a row reaches the list's drag and its menu. */
+interface Arranging {
+  dragging: string | null;
+  line: DropTarget<List>["line"];
+  onDrag: (teammate: TeammateSummary, start: boolean) => void;
+  onOver: (event: React.DragEvent<HTMLElement>, teammate: TeammateSummary) => void;
+  onMove: (teammate: TeammateSummary, by: -1 | 1) => void;
+  /** Where the teammate is in its list, and how long that list is, for its menu. */
+  place: (teammate: TeammateSummary) => { index: number; count: number };
+}
+
 /**
- * Your teammates in the sidebar: those in no area on top (the lead first), then each area as a
+ * Your teammates in the sidebar, in your order: those in no area on top, then each area as a
  * section you can fold. A folded area still shows who is in it and whether one needs you. Drag a
- * teammate onto another section to move it there.
+ * teammate to a new place, in its list or another one, or move it up or down from its menu.
  */
 export function SidebarTeammates({
   teammates,
@@ -36,50 +59,92 @@ export function SidebarTeammates({
   const [folded, toggle] = useFoldedAreas(areas);
   const [adding, setAdding] = useState(false);
   const actions = useAreaActions();
-  // While a teammate is being dragged: where it came from, so dropping it back changes nothing.
-  const [dragging, setDragging] = useState<{ id: string; from: string | null } | null>(null);
-  const drop = (areaId: string | null) => {
-    if (!dragging || dragging.from === areaId) return;
-    void actions.setArea(dragging.id, areaId);
+  const lists = new Map<List, string[]>([
+    [null, groups.loose.map((teammate) => teammate.id)],
+    ...groups.areas.map(
+      ({ area, teammates: members }) =>
+        [area.id, members.map((member) => member.id)] as [List, string[]],
+    ),
+  ]);
+  const listOf = (teammate: TeammateSummary): List =>
+    teammate.areaId && lists.has(teammate.areaId) ? teammate.areaId : null;
+  // While a teammate is being dragged: which one, from which list, and where it would land.
+  const [dragging, setDragging] = useState<{ id: string; from: List } | null>(null);
+  const [target, setTarget] = useState<DropTarget<List> | null>(null);
+  const orderAfter = (next: DropTarget<List>, id: string) =>
+    dropBefore(lists.get(next.list) ?? [], id, next.before);
+  const aim = (next: DropTarget<List>) => {
+    if (!dragging) return;
+    // A place in its own list that leaves the order as it is shows nothing.
+    const still =
+      dragging.from === next.list &&
+      sameOrder(orderAfter(next, dragging.id), lists.get(next.list) ?? []);
+    const shown = still ? null : next;
+    setTarget((current) => (sameTarget(current, shown) ? current : shown));
   };
+  const drop = () => {
+    if (dragging && target) void actions.arrange(target.list, orderAfter(target, dragging.id));
+    setDragging(null);
+    setTarget(null);
+  };
+  const arranging: Arranging = {
+    dragging: dragging?.id ?? null,
+    line: target?.line ?? null,
+    onDrag: (teammate, start) => {
+      setDragging(start ? { id: teammate.id, from: listOf(teammate) } : null);
+      if (!start) setTarget(null);
+    },
+    onOver: (event, teammate) => {
+      const list = listOf(teammate);
+      aim(overRow(event, list, lists.get(list) ?? [], teammate.id));
+    },
+    onMove: (teammate, by) => {
+      const list = listOf(teammate);
+      void actions.arrange(list, moveBy(lists.get(list) ?? [], teammate.id, by));
+    },
+    place: (teammate) => {
+      const ids = lists.get(listOf(teammate)) ?? [];
+      return { index: ids.indexOf(teammate.id), count: ids.length };
+    },
+  };
+  const zone = (list: List, open: boolean) => ({
+    list,
+    dragging: dragging !== null,
+    // The whole list lights up when the line can't say where: a folded or empty area.
+    lit: target !== null && target.list === list && target.line === null,
+    onOver: () => {
+      const ids = lists.get(list) ?? [];
+      const last = ids.at(-1);
+      aim({
+        list,
+        before: null,
+        line: open && last ? { id: last, edge: "bottom" } : null,
+      });
+    },
+    onLeave: () => setTarget((current) => (current?.list === list ? null : current)),
+    onDrop: drop,
+  });
   const row = (teammate: TeammateSummary) => (
-    <TeammateRow
-      key={teammate.id}
-      teammate={teammate}
-      onDrag={(start) =>
-        setDragging(start ? { id: teammate.id, from: teammate.areaId ?? null } : null)
-      }
-      {...where}
-    />
+    <TeammateRow key={teammate.id} teammate={teammate} arranging={arranging} {...where} />
   );
   return (
     <>
-      {areas.length > 0 ? (
-        <DropZone areaId={null} dragging={dragging} onDrop={drop}>
-          {groups.loose.map(row)}
-          {groups.loose.length === 0 && dragging?.from && (
-            // Nobody is outside an area: a place to drop one taken out of its area.
-            <p className="flex h-9 items-center rounded-lg border border-dashed border-sidebar-border px-2.5 text-[12.5px] text-muted-foreground">
-              Drop here for no area
-            </p>
-          )}
-        </DropZone>
-      ) : (
-        groups.loose.map(row)
-      )}
+      <DropZone {...zone(null, true)}>
+        {groups.loose.map(row)}
+        {groups.loose.length === 0 && dragging?.from && (
+          // Nobody is outside an area: a place to drop one taken out of its area.
+          <p className="flex h-9 items-center rounded-lg border border-dashed border-sidebar-border px-2.5 text-[12.5px] text-muted-foreground">
+            Drop here for no area
+          </p>
+        )}
+      </DropZone>
       {groups.areas.map(({ area, teammates: members }) => {
         const open = !folded.has(area.id);
         // Folded, it still shows the teammate you're on, so the sidebar always says where you are.
         const shown = open ? members : members.filter((member) => isCurrent(member, where));
         const summary = areaSummary(members, where.computerOnline);
         return (
-          <DropZone
-            key={area.id}
-            areaId={area.id}
-            dragging={dragging}
-            onDrop={drop}
-            className="mt-1.5"
-          >
+          <DropZone key={area.id} {...zone(area.id, open && members.length > 0)} className="mt-1.5">
             <section aria-label={area.name} data-testid={`sidebar-area-${area.name}`}>
               <div className="group/area flex h-8 items-center gap-0.5 rounded-lg pr-1 text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground">
                 <button
@@ -201,41 +266,45 @@ function FoldedFaces({ members, needsYou }: { members: TeammateSummary[]; needsY
   );
 }
 
-/** A list a dragged teammate can be dropped on: an area, or none (`areaId` null). */
+/** A list a dragged teammate can be dropped on: an area, or none (`list` null). */
 function DropZone({
-  areaId,
   dragging,
+  lit,
+  onOver,
+  onLeave,
   onDrop,
   className,
   children,
 }: {
-  areaId: string | null;
-  dragging: { from: string | null } | null;
-  onDrop: (areaId: string | null) => void;
+  list: List;
+  dragging: boolean;
+  lit: boolean;
+  /** Over the list but no row: the teammate would go last. */
+  onOver: () => void;
+  onLeave: () => void;
+  onDrop: () => void;
   className?: string;
   children: React.ReactNode;
 }) {
-  const [over, setOver] = useState(false);
-  const accepts = dragging !== null && dragging.from !== areaId;
   return (
     <div
       onDragOver={(event) => {
-        if (!accepts || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (!dragging || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
-        setOver(true);
+        onOver();
       }}
       onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onLeave();
       }}
       onDrop={(event) => {
+        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
-        setOver(false);
-        onDrop(areaId);
+        onDrop();
       }}
       className={cn(
         "flex flex-col gap-0.5 rounded-lg transition-[background-color,box-shadow]",
-        accepts && over && "bg-sidebar-accent/60 ring-1 ring-sidebar-border",
+        lit && "bg-sidebar-accent/60 ring-1 ring-sidebar-border",
         className,
       )}
     >
@@ -257,57 +326,87 @@ function isCurrent(
 
 function TeammateRow({
   teammate,
-  onDrag,
+  arranging,
   pathname,
   currentChat,
   computerOnline,
   onNavigate,
-}: { teammate: TeammateSummary; onDrag: (start: boolean) => void } & Where) {
+}: { teammate: TeammateSummary; arranging: Arranging } & Where) {
   const href = teammate.directChatId
     ? `/chats/${teammate.directChatId}`
     : `/teammates/${teammate.id}`;
   const active = isCurrent(teammate, { pathname, currentChat });
   const status = teammateStatus(teammate, computerOnline);
+  const { index, count } = arranging.place(teammate);
   return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      aria-current={active ? "page" : undefined}
-      // The line under the name is status only; their job shows on hover.
-      title={`${teammate.name}, ${teammate.role}`}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(DRAG_TYPE, teammate.id);
-        event.dataTransfer.effectAllowed = "move";
-        onDrag(true);
+    <div
+      className={cn("group/row relative", arranging.dragging === teammate.id && "opacity-50")}
+      onDragOver={(event) => {
+        if (!arranging.dragging || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        // The row says where; the list around it only accepts the drop.
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        arranging.onOver(event, teammate);
       }}
-      onDragEnd={() => onDrag(false)}
-      className={cn(
-        "flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-[background-color,box-shadow] hover:bg-sidebar-accent/70",
-        active &&
-          "bg-surface shadow-raised [--avatar-ring:var(--surface)] hover:bg-surface dark:bg-sidebar-accent dark:[--avatar-ring:var(--sidebar-accent)]",
-      )}
-      data-testid={`sidebar-teammate-${teammate.slug}`}
     >
-      <TeammateAvatar
-        name={teammate.name}
-        color={teammate.color}
-        emoji={teammate.emoji}
-        size="sm"
-        activity={status.activity}
-      />
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[13.5px] leading-tight font-medium">{teammate.name}</span>
-        <span
-          className={cn(
-            "truncate text-[12px] leading-tight text-muted-foreground",
-            status.needsYou && "text-attention-ink",
-          )}
-          data-testid="teammate-status"
-        >
-          {status.label}
+      {arranging.line?.id === teammate.id && <DropLine edge={arranging.line.edge} />}
+      <Link
+        href={href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        // The line under the name is status only; their job shows on hover.
+        title={`${teammate.name}, ${teammate.role}`}
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.setData(DRAG_TYPE, teammate.id);
+          event.dataTransfer.effectAllowed = "move";
+          arranging.onDrag(teammate, true);
+        }}
+        onDragEnd={() => arranging.onDrag(teammate, false)}
+        className={cn(
+          "flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-[background-color,box-shadow] hover:bg-sidebar-accent/70",
+          ROOM_FOR_MENU,
+          active &&
+            "bg-surface shadow-raised [--avatar-ring:var(--surface)] hover:bg-surface dark:bg-sidebar-accent dark:[--avatar-ring:var(--sidebar-accent)]",
+        )}
+        data-testid={`sidebar-teammate-${teammate.slug}`}
+      >
+        <TeammateAvatar
+          name={teammate.name}
+          color={teammate.color}
+          emoji={teammate.emoji}
+          size="sm"
+          activity={status.activity}
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[13.5px] leading-tight font-medium">
+              {teammate.name}
+            </span>
+            {teammate.isLead && (
+              <span className="shrink-0 rounded-full bg-sidebar-accent px-1.5 text-[10.5px] leading-[16px] font-medium text-muted-foreground">
+                Lead
+              </span>
+            )}
+          </span>
+          <span
+            className={cn(
+              "truncate text-[12px] leading-tight text-muted-foreground",
+              status.needsYou && "text-attention-ink",
+            )}
+            data-testid="teammate-status"
+          >
+            {status.label}
+          </span>
         </span>
-      </span>
-    </Link>
+      </Link>
+      <RowMenu
+        name={teammate.name}
+        index={index}
+        count={count}
+        onMove={(by) => arranging.onMove(teammate, by)}
+      />
+    </div>
   );
 }

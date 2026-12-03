@@ -23,6 +23,7 @@ import {
   nextTeammateColor,
   NOTIFY_CHANNELS,
   TEAMMATE_TEMPLATES,
+  listOrder,
   type TeammateBundle,
   toCents,
 } from "@open-bot/domain";
@@ -44,7 +45,7 @@ import {
 import { addTeammateSkills, type SkillService } from "../skills";
 import { type MemoryService } from "@open-bot/memory";
 import { areaExists, requireArea } from "./areas";
-import { COPY_ID_TAKEN, type CopyRecord, madeCopy } from "./team";
+import { COPY_ID_TAKEN, type CopyRecord, endOfList, madeCopy } from "./team";
 import { assignConnection, connectionSummaries, type ConnectionSummary } from "./connections";
 import { TeammateError } from "./errors";
 import { teammateParts, type TeammateParts } from "./parts";
@@ -230,7 +231,7 @@ export class TeammateService {
       const { slug, first } = newTeammateSlot(team, profile.name);
       const [teammate] = await tx
         .insert(teammates)
-        .values({ ...profile, slug, isLead: first, areaId })
+        .values({ ...profile, slug, isLead: first, areaId, position: await endOfList(tx, areaId) })
         .returning();
       const chatId = await addChat(tx, {
         kind: "direct",
@@ -373,6 +374,7 @@ export class TeammateService {
           slug,
           isLead: first,
           areaId,
+          position: await endOfList(tx, areaId),
         })
         .returning();
       const id = teammate!.id;
@@ -497,8 +499,8 @@ export class TeammateService {
   }
 
   /**
-   * Puts a teammate in an area, or in none with null. It only groups the teammate in your lists,
-   * so it isn't part of the profile's revision and needs none.
+   * Puts a teammate in an area, or in none with null, last in that list. It only groups the
+   * teammate in your lists, so it isn't part of the profile's revision and needs none.
    */
   async setArea(id: string, areaId: string | null): Promise<void> {
     await this.ctx.db.transaction(async (tx) => {
@@ -511,7 +513,40 @@ export class TeammateService {
       if (!teammate) throw new TeammateError(404, "That teammate no longer exists.");
       if (areaId) await requireArea(tx, areaId);
       if (teammate.areaId !== areaId)
-        await tx.update(teammates).set({ areaId }).where(eq(teammates.id, id));
+        await tx
+          .update(teammates)
+          .set({ areaId, position: await endOfList(tx, areaId) })
+          .where(eq(teammates.id, id));
+    });
+    await publishApp(this.ctx, { type: "teammates" });
+  }
+
+  /**
+   * Puts these teammates in this area (none with null), in this order: one from another list
+   * lands where you dropped it. The area's teammates left out (one added on another device
+   * meanwhile) keep their order after the given ones, and ids of teammates no longer on the team
+   * are skipped. Like `setArea`, it isn't part of any profile's revision.
+   */
+  async arrange(areaId: string | null, teammateIds: readonly string[]): Promise<void> {
+    await this.ctx.db.transaction(async (tx) => {
+      await lockUntilCommit(tx, LOCKS.areas);
+      if (areaId) await requireArea(tx, areaId);
+      const team = await tx
+        .select({ id: teammates.id, areaId: teammates.areaId, position: teammates.position })
+        .from(teammates)
+        .where(isNull(teammates.archivedAt))
+        .orderBy(asc(teammates.position), asc(teammates.createdAt));
+      const rows = new Map(team.map((row) => [row.id, row]));
+      const order = listOrder(
+        team.filter((row) => row.areaId === areaId).map((row) => row.id),
+        teammateIds.filter((id) => rows.has(id)),
+      );
+      // Only the rows that move, so an order that changes nothing writes nothing.
+      for (const [position, id] of order.entries()) {
+        const row = rows.get(id)!;
+        if (row.position !== position || row.areaId !== areaId)
+          await tx.update(teammates).set({ areaId, position }).where(eq(teammates.id, id));
+      }
     });
     await publishApp(this.ctx, { type: "teammates" });
   }

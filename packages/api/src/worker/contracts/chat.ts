@@ -20,6 +20,11 @@ export const chatsContract = {
     .route({ method: "POST", path: "/internal/chats/group" })
     .input(z.object({ title: chatTitleSchema, teammateIds: groupTeammatesSchema }))
     .output(z.object({ chatId: z.string() })),
+  /** Your group chats in this order; ones left out keep their order after these. */
+  reorderGroups: base
+    .route({ method: "POST", path: "/internal/chats/group-order" })
+    .input(z.object({ chatIds: z.array(id).max(500) }))
+    .output(ok),
   rename: base
     .route({ method: "POST", path: "/internal/chats/{chatId}/rename" })
     .input(z.object({ chatId: id, title: chatTitleSchema }))

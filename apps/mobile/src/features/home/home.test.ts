@@ -1,13 +1,6 @@
-import type { ActivityItem, TeammateSummary, BriefingItem, ChatSummary, Home } from "@open-bot/api";
+import type { ActivityItem, TeammateSummary, BriefingItem, Home } from "@open-bot/api";
 import { describe, expect, it } from "vitest";
-import {
-  activityPlace,
-  briefingGroups,
-  elsewhere,
-  rankTeammates,
-  statusLine,
-  teammateSections,
-} from "./home";
+import { activityPlace, briefingGroups, elsewhere, statusLine, teammateSections } from "./home";
 
 type Run = NonNullable<TeammateSummary["activeRun"]>;
 const teammate = (id: string, run?: Partial<Run>) =>
@@ -39,8 +32,6 @@ const item = (runId: string, fields: Partial<BriefingItem> = {}) =>
     automationTitle: null,
     ...fields,
   }) as BriefingItem;
-const chat = (teammateId: string, lastActivityAt: string) =>
-  ({ id: `${teammateId}-chat`, kind: "direct", teammateId, lastActivityAt }) as ChatSummary;
 
 describe("statusLine", () => {
   it("counts what needs you, approvals and takeovers together", () => {
@@ -88,17 +79,6 @@ describe("briefingGroups", () => {
   });
 });
 
-describe("rankTeammates", () => {
-  it("puts who needs you first, then who's working, then the latest conversation", () => {
-    const chats = [chat("cy", "2026-11-13T08:00:00Z"), chat("di", "2026-11-13T09:00:00Z")];
-    const ranked = rankTeammates(
-      [teammate("cy"), teammate("ben", {}), teammate("di"), teammate("ana", { status: "waiting" })],
-      chats,
-    );
-    expect(ranked.map((entry) => entry.id)).toEqual(["ana", "ben", "di", "cy"]);
-  });
-});
-
 describe("elsewhere", () => {
   it("keeps automations and email in a teammate's main chat", () => {
     expect(
@@ -140,26 +120,25 @@ describe("teammateSections", () => {
     areaId,
   });
 
-  it("ranks each area's teammates like the roster, and leaves empty areas off", () => {
+  it("keeps each list in your order, the lead too, and leaves empty areas off", () => {
     const sections = teammateSections(
       [
-        inArea("atlas", null),
         inArea("scout", "career"),
-        inArea("quill", "career", { status: "waiting", waitingFor: "approval" }),
         inArea("errand", null, { status: "running" }),
+        inArea("quill", "career", { status: "waiting", waitingFor: "approval" }),
+        inArea("atlas", null),
       ],
       [career, health],
-      [],
     );
     expect(sections.loose.map((t) => t.id)).toEqual(["errand", "atlas"]);
     expect(
       sections.areas.map((group) => [group.area.id, group.teammates.map((t) => t.id)]),
-    ).toEqual([["career", ["quill", "scout"]]]);
+    ).toEqual([["career", ["scout", "quill"]]]);
   });
 
   it("lists everyone as before when there are no areas, or the server has none", () => {
     const team = [teammate("ana"), teammate("bo")];
-    expect(teammateSections(team, [], []).loose).toHaveLength(2);
-    expect(teammateSections(team, [], []).areas).toEqual([]);
+    expect(teammateSections(team, []).loose).toHaveLength(2);
+    expect(teammateSections(team, []).areas).toEqual([]);
   });
 });

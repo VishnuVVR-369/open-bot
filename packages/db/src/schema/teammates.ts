@@ -37,6 +37,12 @@ export const teammates = pgTable(
     isLead: boolean("is_lead").notNull().default(false),
     /** The area it's grouped under; none when null, or once the area is deleted. */
     areaId: uuid("area_id").references(() => areas.id, { onDelete: "set null" }),
+    /**
+     * Where it sits in its list (its area's, or the one of teammates in no area), lowest first.
+     * Only the order inside a list counts, so positions may have gaps and repeat across lists.
+     * A new teammate goes last in its list (`endOfList` in the worker).
+     */
+    position: integer("position").notNull().default(0),
     /** What it may spend from the vault's cards each month, in cents. Null: it can't pay. */
     monthlyBudgetCents: integer("monthly_budget_cents"),
     /** Purchases up to this go ahead without asking you; larger ones ask. */

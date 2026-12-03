@@ -145,7 +145,10 @@ describe.skipIf(!url)("message dispatch with Postgres", () => {
 
   it("gives each mentioned teammate in a group one run", async () => {
     const [ada, bo] = [await addTeammate("Ada"), await addTeammate("Bo")];
-    const [group] = await db.insert(chats).values({ kind: "group", title: "Team" }).returning();
+    const [group] = await db
+      .insert(chats)
+      .values({ kind: "group", title: "Team", position: 0 })
+      .returning();
     await db.insert(chatMembers).values([
       { chatId: group!.id, teammateId: ada.id },
       { chatId: group!.id, teammateId: bo.id },

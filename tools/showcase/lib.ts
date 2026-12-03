@@ -300,6 +300,8 @@ export class Seeder {
   /** Teammates whose main chat is seeded: their first direct chat. */
   readonly withMainChat: Set<string>;
   runCount: number;
+  /** Group chats seeded so far: each next one goes under them. */
+  groups = 0;
 
   constructor(db: Db, context: { shots: Map<string, Buffer>; encryptionKey: string }) {
     this.db = db;
@@ -345,6 +347,7 @@ export class Seeder {
       titled,
       main,
       teammateId: teammateId ?? null,
+      position: kind === "group" ? this.groups++ : null,
       createdAt,
       lastActivityAt: createdAt,
       readAt: createdAt,

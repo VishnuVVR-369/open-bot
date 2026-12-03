@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inOrder } from "../lists/order";
 import { lastGlyph } from "./profile";
 import { type ActiveRunFacts, teammateStatus } from "./status";
 
@@ -58,7 +59,6 @@ export function areaSuggestions(areas: readonly Pick<Area, "name">[]): AreaInput
 
 interface Groupable {
   areaId?: string | null;
-  isLead: boolean;
 }
 
 export interface AreaGroup<T> {
@@ -67,7 +67,7 @@ export interface AreaGroup<T> {
 }
 
 export interface TeammateGroups<T> {
-  /** Teammates in no area, the lead first: they show above the areas, as one list did before. */
+  /** Teammates in no area: they show above the areas, as one list did before. */
   loose: T[];
   /** Every area in order, the empty ones too, so you can still see them and add to them. */
   areas: AreaGroup<T>[];
@@ -84,12 +84,28 @@ export function groupByArea<T extends Groupable>(
   const known = new Set(areas.map((area) => area.id));
   const loose = teammates.filter((teammate) => !teammate.areaId || !known.has(teammate.areaId));
   return {
-    loose: [...loose.filter((teammate) => teammate.isLead), ...loose.filter((t) => !t.isLead)],
+    loose,
     areas: areas.map((area) => ({
       area,
       teammates: teammates.filter((teammate) => teammate.areaId === area.id),
     })),
   };
+}
+
+/**
+ * Your teammates once these are put in this area (none with null) in this order, as the server
+ * does it (`teammates.arrange`): grouped again, that area's list reads in the new order.
+ */
+export function arrangeInArea<T extends { id: string; areaId?: string | null }>(
+  teammates: readonly T[],
+  areaId: string | null,
+  teammateIds: readonly string[],
+): T[] {
+  const moving = new Set(teammateIds);
+  const moved = teammates.map((teammate) =>
+    moving.has(teammate.id) ? { ...teammate, areaId } : teammate,
+  );
+  return inOrder(moved, teammateIds, (teammate) => (teammate.areaId ?? null) === areaId);
 }
 
 export interface AreaSummary {

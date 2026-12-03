@@ -28,3 +28,8 @@ export function removeArea(input: Inputs["remove"]): Promise<{ ok: true }> {
 export function setTeammateArea(input: ApiInputs["teammates"]["setArea"]): Promise<{ ok: true }> {
   return worker.teammates.setArea(input);
 }
+
+/** Put teammates in an area, or in none, in an order: one list, as you dragged it. */
+export function arrangeTeammates(input: ApiInputs["teammates"]["arrange"]): Promise<{ ok: true }> {
+  return worker.teammates.arrange(input);
+}

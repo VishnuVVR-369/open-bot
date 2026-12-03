@@ -74,6 +74,14 @@ export const teammatesContract = {
     .route({ method: "POST", path: "/internal/teammates/{teammateId}/area" })
     .input(z.object({ teammateId: id, areaId: id.nullable() }))
     .output(ok),
+  /**
+   * These teammates in this area (none with null), in this order; the area's others follow. A
+   * deleted area is refused with 404.
+   */
+  arrange: base
+    .route({ method: "POST", path: "/internal/teammates/order" })
+    .input(z.object({ areaId: id.nullable(), teammateIds: z.array(id).max(500) }))
+    .output(ok),
   /** Make this teammate the lead. */
   setLead: base
     .route({ method: "POST", path: "/internal/teammates/{teammateId}/lead" })

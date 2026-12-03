@@ -14,6 +14,7 @@ function chat(overrides: Partial<ChatSummary>): ChatSummary {
     teammateId: "rex",
     main: true,
     memberIds: ["rex"],
+    position: null,
     lastActivityAt: "2026-11-02T00:00:00.000Z",
     active: false,
     unread: false,

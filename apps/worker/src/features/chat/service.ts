@@ -12,7 +12,8 @@ import {
   type Queryable,
   type Tx,
 } from "@open-bot/db";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { listOrder } from "@open-bot/domain";
+import { and, asc, desc, eq, inArray, isNull, min, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import { errorMessage } from "../../logger";
 import { WorkerError } from "../../core/errors";
@@ -27,7 +28,10 @@ import { WorkerError } from "../../core/errors";
 export class ChatError extends WorkerError {}
 
 type Message = typeof messages.$inferSelect;
-type NewChat = Pick<typeof chats.$inferInsert, "kind" | "title" | "titled" | "main"> & {
+type NewChat = Pick<
+  typeof chats.$inferInsert,
+  "kind" | "title" | "titled" | "main" | "position"
+> & {
   /** The teammate of a direct, scheduled, inbox or helper chat. */
   teammateId?: string;
 };
@@ -249,12 +253,44 @@ export class ChatService {
     if (found.length !== unique.length)
       throw new ChatError(404, "One of those teammates no longer exists.");
     const chatId = await this.ctx.db.transaction(async (tx) => {
-      const id = await addChat(tx, { kind: "group", title, titled: true });
+      await lockUntilCommit(tx, LOCKS.groupChats);
+      // On top of your group chats, archived ones too, so it never shares a place.
+      const [top] = await tx
+        .select({ first: min(chats.position) })
+        .from(chats)
+        .where(eq(chats.kind, "group"));
+      const position = (top?.first ?? 0) - 1;
+      const id = await addChat(tx, { kind: "group", title, titled: true, position });
       await tx.insert(chatMembers).values(unique.map((teammateId) => ({ chatId: id, teammateId })));
       return id;
     });
     await publishApp(this.ctx, { type: "chats" });
     return { chatId };
+  }
+
+  /**
+   * Put your open group chats in this order. Ones left out (one added on another device
+   * meanwhile) keep their order after the given ones, and other ids are skipped.
+   */
+  async reorderGroups(chatIds: readonly string[]): Promise<void> {
+    await this.ctx.db.transaction(async (tx) => {
+      await lockUntilCommit(tx, LOCKS.groupChats);
+      const current = await tx
+        .select({ id: chats.id, position: chats.position })
+        .from(chats)
+        .where(and(eq(chats.kind, "group"), isNull(chats.archivedAt)))
+        .orderBy(asc(chats.position), desc(chats.createdAt));
+      const rows = new Map(current.map((row) => [row.id, row.position]));
+      const order = listOrder(
+        current.map((row) => row.id),
+        chatIds.filter((id) => rows.has(id)),
+      );
+      // Only the rows that move, so an order that changes nothing writes nothing.
+      for (const [position, id] of order.entries())
+        if (rows.get(id) !== position)
+          await tx.update(chats).set({ position }).where(eq(chats.id, id));
+    });
+    await publishApp(this.ctx, { type: "chats" });
   }
 
   private async change(chatId: string, values: Partial<typeof chats.$inferInsert>) {

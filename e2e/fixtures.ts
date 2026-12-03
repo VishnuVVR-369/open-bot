@@ -24,4 +24,4 @@ export const test = base.extend<{ hydrationGuard: void }>({
 });
 
 export { expect };
-export type { Page } from "@playwright/test";
+export type { Locator, Page } from "@playwright/test";

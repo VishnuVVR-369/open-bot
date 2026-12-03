@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { areas, teammates } from "@open-bot/db";
 import { MAX_AREAS } from "@open-bot/domain";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { teammateRouteHarness } from "./testing-routes";
 import { AreaService } from "./areas";
@@ -22,6 +22,20 @@ describe.skipIf(!rpcEnabled)("areas of life, end to end", () => {
     return row!.areaId;
   };
   const fresh = () => db.delete(areas);
+  /** The teammates on the team in an area's list (none with null), in order. */
+  const listOf = async (areaId: string | null) =>
+    (
+      await db
+        .select({ id: teammates.id })
+        .from(teammates)
+        .where(
+          and(
+            isNull(teammates.archivedAt),
+            areaId ? eq(teammates.areaId, areaId) : isNull(teammates.areaId),
+          ),
+        )
+        .orderBy(asc(teammates.position), asc(teammates.createdAt))
+    ).map((row) => row.id);
 
   it("adds areas in order, refusing a name you already have however it's written", async () => {
     await fresh();
@@ -148,5 +162,71 @@ describe.skipIf(!rpcEnabled)("areas of life, end to end", () => {
       await failure(worker.teammates.create({ name: "Lost", role: "Nobody", area_id: ID })),
     ).toEqual({ status: 404, message: "That area no longer exists." });
     expect(await db.select({ id: teammates.id }).from(teammates)).toHaveLength(before);
+  });
+
+  it("puts a new teammate, and one moved into an area, last in its list", async () => {
+    await fresh();
+    const { areaId } = await worker.areas.create({ name: "Home", emoji: "" });
+    const first = await worker.teammates.create({ name: "Chef", role: "Cook", area_id: areaId });
+    const second = await worker.teammates.create({
+      name: "Gardener",
+      role: "Garden",
+      area_id: areaId,
+    });
+    const loose = await imported("Errand");
+    expect((await listOf(null)).at(-1)).toBe(loose.teammateId);
+    await worker.teammates.setArea({ teammateId: loose.teammateId, areaId });
+    expect(await listOf(areaId)).toEqual([first.teammateId, second.teammateId, loose.teammateId]);
+  });
+
+  it("orders a list, and brings a teammate in from another list where it was dropped", async () => {
+    await fresh();
+    const { areaId } = await worker.areas.create({ name: "Work", emoji: "" });
+    const made: string[] = [];
+    for (const name of ["Ada", "Bea", "Cy"])
+      made.push(
+        (await worker.teammates.create({ name, role: "Helper", area_id: areaId })).teammateId,
+      );
+    expect(await listOf(areaId)).toEqual(made);
+    const [x, y, z] = made as [string, string, string];
+
+    // Reorder inside the area; an id that's gone is skipped and one left out follows.
+    await worker.teammates.arrange({ areaId, teammateIds: [z, ID, x] });
+    expect(await listOf(areaId)).toEqual([z, x, y]);
+
+    // Drop a teammate from no area between the first two.
+    const outsider = (await imported("Scout")).teammateId;
+    await worker.teammates.arrange({ areaId, teammateIds: [z, outsider, x, y] });
+    expect(await listOf(areaId)).toEqual([z, outsider, x, y]);
+    expect(await listOf(null)).not.toContain(outsider);
+
+    // And back out to the top of the teammates in no area, the lead moving like any other.
+    const loose = await listOf(null);
+    await worker.teammates.arrange({ areaId: null, teammateIds: [outsider, ...loose] });
+    expect((await listOf(null))[0]).toBe(outsider);
+    expect(await listOf(areaId)).toEqual([z, x, y]);
+  });
+
+  it("refuses to order into an area that's gone, and moves nobody", async () => {
+    await fresh();
+    const scout = await imported("Scout");
+    const before = await listOf(null);
+    expect(
+      await failure(worker.teammates.arrange({ areaId: ID, teammateIds: [scout.teammateId] })),
+    ).toEqual({ status: 404, message: "That area no longer exists." });
+    expect(await listOf(null)).toEqual(before);
+  });
+
+  it("skips an archived teammate in the order", async () => {
+    await fresh();
+    const { areaId } = await worker.areas.create({ name: "Past", emoji: "" });
+    const gone = await imported("Quill");
+    await worker.teammates.archive({ teammateId: gone.teammateId });
+    await worker.teammates.arrange({ areaId, teammateIds: [gone.teammateId] });
+    const [row] = await db
+      .select({ areaId: teammates.areaId })
+      .from(teammates)
+      .where(eq(teammates.id, gone.teammateId));
+    expect(row!.areaId).toBeNull();
   });
 });

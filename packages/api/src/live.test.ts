@@ -75,6 +75,7 @@ const snapshot: ChatData = {
     teammateId: "b",
     main: true,
     memberIds: ["b"],
+    position: null,
     lastActivityAt: "2026-11-02T00:00:00.000Z",
     active: true,
     unread: false,

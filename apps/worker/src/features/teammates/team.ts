@@ -1,5 +1,5 @@
 import { chatMembers, chats, type Queryable, teammateCopies, teammates } from "@open-bot/db";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, max } from "drizzle-orm";
 import type { Teammate } from "../../core/db-types";
 import { TeammateError } from "./errors";
 
@@ -23,6 +23,15 @@ export async function activeTeammates(
     .innerJoin(teammates, eq(teammates.id, chatMembers.teammateId))
     .where(and(eq(chatMembers.chatId, inChat), isNull(teammates.archivedAt)))
     .orderBy(asc(teammates.createdAt));
+}
+
+/** The position after every teammate in this area's list (none with null): a teammate put there goes last. */
+export async function endOfList(db: Queryable, areaId: string | null): Promise<number> {
+  const [row] = await db
+    .select({ last: max(teammates.position) })
+    .from(teammates)
+    .where(areaId ? eq(teammates.areaId, areaId) : isNull(teammates.areaId));
+  return (row?.last ?? -1) + 1;
 }
 
 /** A copy of a teammate: which one it was made from, and whether its memory came along. */

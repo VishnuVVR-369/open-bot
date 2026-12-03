@@ -123,7 +123,7 @@ export function Teammates({
     if (chatId) router.push(`/chats/${chatId}`);
     else newChat.mutate(teammate.id);
   };
-  const sections = teammateSections(teammates, areas, chats);
+  const sections = teammateSections(teammates, areas);
   const rows = (list: TeammateSummary[]) =>
     list.map((teammate, index) => (
       <TeammateRow

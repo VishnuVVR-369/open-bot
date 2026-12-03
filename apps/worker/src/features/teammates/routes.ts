@@ -34,6 +34,10 @@ export function teammateRoutes(
         await teammates.setArea(input.teammateId, input.areaId);
         return ok;
       }),
+      arrange: os.teammates.arrange.handler(async ({ input }) => {
+        await teammates.arrange(input.areaId, input.teammateIds);
+        return ok;
+      }),
       setLead: os.teammates.setLead.handler(async ({ input }) => {
         await teammates.setLead(input.teammateId);
         return ok;

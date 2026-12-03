@@ -38,7 +38,10 @@ describe.skipIf(!toolsEnabled)(toolSuiteName, () => {
   it("hands a request to a member of the group chat", async () => {
     const { session } = await fixture();
     const ada = await service.create({ name: "Ada", role: "researcher" });
-    const [group] = await db.insert(chats).values({ kind: "group", title: "Launch" }).returning();
+    const [group] = await db
+      .insert(chats)
+      .values({ kind: "group", title: "Launch", position: 0 })
+      .returning();
     await db.insert(chatMembers).values([
       { chatId: group!.id, teammateId: session.teammate.id },
       { chatId: group!.id, teammateId: ada.teammateId },

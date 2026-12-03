@@ -10,6 +10,10 @@ export function chatRoutes(chats: ChatService) {
     createGroup: os.chats.createGroup.handler(({ input }) =>
       chats.createGroup(input.title, input.teammateIds),
     ),
+    reorderGroups: os.chats.reorderGroups.handler(async ({ input }) => {
+      await chats.reorderGroups(input.chatIds);
+      return ok;
+    }),
     rename: os.chats.rename.handler(async ({ input }) => {
       await chats.rename(input.chatId, input.title);
       return ok;
