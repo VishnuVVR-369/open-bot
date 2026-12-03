@@ -83,7 +83,7 @@ test("@agent rate a reply, teach a lesson, and see it used in a new chat", async
   await expect(page.getByText(`Give ${name} something to do`)).toBeVisible();
   await sendMessage(page, "What is 2 + 2? Answer in one short sentence.");
   await waitForLastRun(page, ["completed"]);
-  const agents = await worker.files.read({ path: `/home/bot/teammates/${slug}/AGENTS.md` });
+  const agents = await worker.files.read({ path: `/home/agent/teammates/${slug}/AGENTS.md` });
   expect(Buffer.from(agents.dataBase64, "base64").toString()).not.toContain(LESSON);
   await expect(page.getByTestId("run").last()).toContainText("PINEAPPLE");
 

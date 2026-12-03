@@ -4,13 +4,13 @@ import { Box, Edge, Group, Svg } from "../svg";
 export function ComputerDiagram() {
   const columns = [
     { x: 12, label: "runs as root" },
-    { x: 256, label: "user desktop, per screen" },
-    { x: 500, label: "user bot" },
+    { x: 256, label: "user screen, per screen" },
+    { x: 500, label: "user agent" },
   ];
   return (
     <Svg
       height={404}
-      label="Inside the computer: botd as root, screens as the desktop user, Codex as the bot user"
+      label="Inside the computer: botd as root, screens as the screen user, Codex as the agent user"
     >
       {(m) => (
         <>
@@ -129,7 +129,7 @@ export function ComputerDiagram() {
             w={200}
             h={52}
             title="Workspaces"
-            sub="/home/bot/teammates/<slug>"
+            sub="/home/agent/teammates/<slug>"
             mono
           />
 

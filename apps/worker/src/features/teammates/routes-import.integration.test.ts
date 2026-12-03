@@ -70,7 +70,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
 
     it("keeps every rule and lesson a file carries whole, and exports what memory holds", async () => {
       // Cut short, this rule would allow every `git -C <dir>` command, not only `status`.
-      const pattern = `git -C /home/bot/${"d".repeat(280)} status`;
+      const pattern = `git -C /home/agent/${"d".repeat(280)} status`;
       expect(pattern.length).toBeGreaterThan(300);
       const kit = await imported("Kit", {
         allowed: [{ kind: "command", pattern }],

@@ -11,18 +11,18 @@ export class FileError extends WorkerError {}
 /**
  * Only files inside the computer's home folders can be read or listed. The path is made canonical
  * first ("//" and a trailing "/" go), and "." or ".." refused, so a spelling like
- * `/home/bot//.codex` or `/home/bot/shared/.` can't get past the checks here or the protected
+ * `/home/agent//.codex` or `/home/agent/shared/.` can't get past the checks here or the protected
  * folders, which compare exact paths.
  */
 export function safePath(path: string): string {
   if (!path.startsWith("/") || path.includes("\0"))
-    throw new FileError(400, "Path must be inside /home/bot");
+    throw new FileError(400, "Path must be inside /home/agent");
   const segments = path.split("/").filter((segment) => segment !== "");
   if (segments.some((segment) => segment === "." || segment === ".."))
     throw new FileError(400, "Invalid path");
   const normalized = `/${segments.join("/")}`;
-  if (normalized !== "/home/bot" && !normalized.startsWith("/home/bot/"))
-    throw new FileError(400, "Path must be inside /home/bot");
+  if (normalized !== "/home/agent" && !normalized.startsWith("/home/agent/"))
+    throw new FileError(400, "Path must be inside /home/agent");
   const codex = COMPUTER_PATHS.codexHome;
   if (normalized === codex || normalized.startsWith(`${codex}/`))
     throw new FileError(403, "That folder is private to Codex");

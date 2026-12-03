@@ -143,7 +143,7 @@ try {
     call("/computer/action", { run, action: { action: "open_url", url } }, true);
   await call("/internal/egress/mode", { mode: "off" });
   assert.equal((await status()).computer.lifecycle.phase, "idle");
-  const file = "/home/bot/shared/sleep-persistence.txt";
+  const file = "/home/agent/shared/sleep-persistence.txt";
   const dataBase64 = Buffer.from("persistent file across sleep and wake").toString("base64");
   await Promise.all([call("/internal/files/list"), call("/internal/files/list")]);
   await call("/internal/files/write", { path: file, dataBase64 });
@@ -216,7 +216,7 @@ try {
     };
     assert.equal(health.screens.filter((s) => s.state === "running").length, 2);
     assert(!health.screens.some((s) => s.id === third.teammateId));
-    const path = "/home/bot/shared/sleep-check.html";
+    const path = "/home/agent/shared/sleep-check.html";
     await call("/internal/files/write", {
       path,
       dataBase64: Buffer.from(

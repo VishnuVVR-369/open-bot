@@ -79,7 +79,7 @@ function sendHtml(response: http.ServerResponse, html: string) {
 }
 
 /**
- * Serves drafts on the computer only: http://127.0.0.1:7080/preview?path=/home/bot/…/index.html.
+ * Serves drafts on the computer only: http://127.0.0.1:7080/preview?path=/home/agent/…/index.html.
  * Only requests addressed to that exact host are answered, so a website can't reach it by
  * pointing its own name at 127.0.0.1.
  */
@@ -294,7 +294,7 @@ function describeUrl(url: string): string {
 }
 
 /**
- * Checks pages in a fresh headless Chromium each time. It runs as the desktop user, can reach
+ * Checks pages in a fresh headless Chromium each time. It runs as the screen user, can reach
  * nothing but the preview server (every other address goes to a proxy that isn't there), and is
  * closed as soon as the check ends.
  */

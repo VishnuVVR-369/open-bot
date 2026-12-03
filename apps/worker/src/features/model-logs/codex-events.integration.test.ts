@@ -182,7 +182,7 @@ describe.skipIf(!url)("Codex event tap", WAITS_FOR_ROWS, () => {
     });
     await inRunScope(runId, async () => {
       const started = await client.request("thread/start", {
-        cwd: "/home/bot/work/iris",
+        cwd: "/home/agent/work/iris",
         config: {
           mcp_servers: {
             github: {

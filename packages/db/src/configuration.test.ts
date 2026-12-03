@@ -5,14 +5,14 @@ describe("sameJson", () => {
   // What Postgres gives back for {"name","path","mime","size"}: keys by length, then bytes.
   const sent = {
     name: "notes.txt",
-    path: "/home/bot/shared/uploads/1-notes.txt",
+    path: "/home/agent/shared/uploads/1-notes.txt",
     mime: "text/plain",
     size: 3,
   };
   const stored = {
     mime: "text/plain",
     name: "notes.txt",
-    path: "/home/bot/shared/uploads/1-notes.txt",
+    path: "/home/agent/shared/uploads/1-notes.txt",
     size: 3,
   };
 

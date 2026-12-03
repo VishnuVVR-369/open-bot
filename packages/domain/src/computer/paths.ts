@@ -1,18 +1,18 @@
 /** The folder that holds every teammate's workspace, one folder per teammate, named by its slug. */
-const TEAMMATES_ROOT = "/home/bot/teammates";
+const TEAMMATES_ROOT = "/home/agent/teammates";
 
 /** Paths inside the shared computer. */
 export const COMPUTER_PATHS = {
   teammatesRoot: TEAMMATES_ROOT,
-  shared: "/home/bot/shared",
-  downloads: "/home/bot/shared/downloads",
-  codexHome: "/home/bot/.codex",
+  shared: "/home/agent/shared",
+  downloads: "/home/agent/shared/downloads",
+  codexHome: "/home/agent/.codex",
   workspace: (slug: string) => `${TEAMMATES_ROOT}/${slug}`,
 } as const;
 
 /** The folders that keep the computer working, which always belong there. */
 const SYSTEM_FOLDERS: readonly string[] = [
-  "/home/bot",
+  "/home/agent",
   COMPUTER_PATHS.teammatesRoot,
   COMPUTER_PATHS.shared,
   COMPUTER_PATHS.downloads,
@@ -42,7 +42,7 @@ export function undeletablePath(
   path: string,
   activeTeammateSlugs: Iterable<string>,
 ): string | null {
-  if (SYSTEM_FOLDERS.includes(path) || within(path, "/home/bot/.agents"))
+  if (SYSTEM_FOLDERS.includes(path) || within(path, "/home/agent/.agents"))
     return "That folder is part of how the computer works.";
   if (activeWorkspace(path, activeTeammateSlugs))
     return "That's a teammate's workspace. Archive them first.";

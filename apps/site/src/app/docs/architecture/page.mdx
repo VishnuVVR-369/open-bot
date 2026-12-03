@@ -93,8 +93,8 @@ That is acceptable for a single-user app where every teammate works for the same
 ### botd is the only way into the desktop
 
 The computer has three Linux users.
-botd runs as `root`, the desktop and every browser run as `desktop`, and Codex and its shell run as `bot`.
-The `bot` user has no access to any X display, because each display's auth cookie is readable only by `desktop`.
+botd runs as `root`, the desktop and every browser run as `screen`, and Codex and its shell run as `agent`.
+The `agent` user has no access to any X display, because each display's auth cookie is readable only by `screen`.
 
 So a teammate can't run `xdotool` from its shell to click around.
 Every desktop action goes through a dynamic tool, to the worker, to botd, which checks the screen's lease first.

@@ -50,7 +50,7 @@ describe.skipIf(!url)("pages with Postgres", () => {
   let files: ReturnType<typeof memoryFiles>;
   let service: PageService;
   let teammateId: string;
-  const path = "/home/bot/teammates/iris/pages/caching/index.html";
+  const path = "/home/agent/teammates/iris/pages/caching/index.html";
 
   function source(extra: Partial<Parameters<PageService["checkAndPublish"]>[0]> = {}) {
     return {
@@ -128,14 +128,14 @@ describe.skipIf(!url)("pages with Postgres", () => {
 
   it("publishes to the page named, from any file, and makes a new page otherwise", async () => {
     const first = await service.publish(input("<h1>One</h1>"));
-    const other = "/home/bot/shared/caching-v2.html";
+    const other = "/home/agent/shared/caching-v2.html";
     const named = await service.publish(
       input("<h1>Moved</h1>", { path: other, pageId: first.page.id }),
     );
     expect(named.page.id).toBe(first.page.id);
     expect(named.page.sourcePath).toBe(other);
     const fresh = await service.publish(
-      input("<h1>Else</h1>", { path: "/home/bot/shared/x.html" }),
+      input("<h1>Else</h1>", { path: "/home/agent/shared/x.html" }),
     );
     expect(fresh.page.id).not.toBe(first.page.id);
     await expect(
@@ -178,16 +178,18 @@ describe.skipIf(!url)("pages with Postgres", () => {
     expect(message).toContain("has changes that aren't published, so it was left alone");
     expect(files.files.get(path)?.toString()).toBe("<h1>Edited, not published</h1>");
     expect(
-      files.files.get("/home/bot/teammates/iris/pages/caching/index.published-v1.html")?.toString(),
+      files.files
+        .get("/home/agent/teammates/iris/pages/caching/index.published-v1.html")
+        ?.toString(),
     ).toBe("<h1>Published</h1>");
   });
 
   it("restores a page from another workspace into the teammate's own", async () => {
     const { page } = await service.publish(
-      input("<h1>Shared</h1>", { path: "/home/bot/shared/a.html" }),
+      input("<h1>Shared</h1>", { path: "/home/agent/shared/a.html" }),
     );
     expect(await service.restore(page.id, { slug: "rex" })).toContain(
-      "/home/bot/teammates/rex/pages/how-caching-works/index.html",
+      "/home/agent/teammates/rex/pages/how-caching-works/index.html",
     );
   });
 
@@ -205,7 +207,7 @@ describe.skipIf(!url)("pages with Postgres", () => {
     // The web app reads pages (apps/web/src/features/pages/server/service.integration.test.ts).
     const a = await service.publish(input("<p>Least recently updated</p>"));
     const b = await service.publish(
-      input("<p>Eviction policies</p>", { path: "/home/bot/shared/b.html", title: "Eviction" }),
+      input("<p>Eviction policies</p>", { path: "/home/agent/shared/b.html", title: "Eviction" }),
     );
     await service.pin(b.page.id, true);
     const pinned = await db.select({ id: pages.id, pinned: pages.pinned }).from(pages);

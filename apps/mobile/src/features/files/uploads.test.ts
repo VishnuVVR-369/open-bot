@@ -56,7 +56,7 @@ describe("native attachment uploads", () => {
           status: "complete",
           attachment: {
             name: "picked.txt",
-            path: "/home/bot/uploads/x/picked.txt",
+            path: "/home/agent/uploads/x/picked.txt",
             mime: "text/plain",
             size: 4,
           },

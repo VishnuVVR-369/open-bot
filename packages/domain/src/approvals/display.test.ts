@@ -85,9 +85,9 @@ describe("detailFields", () => {
 describe("commandSummary", () => {
   it.each([
     ["git push -u origin fix/dst-recurrence", "Push the fix/dst-recurrence branch"],
-    ["rm -rf /home/bot/shared/downloads/*", "Delete downloads"],
+    ["rm -rf /home/agent/shared/downloads/*", "Delete downloads"],
     [
-      "pg_dump --schema-only kestrel_staging > /home/bot/schema.sql",
+      "pg_dump --schema-only kestrel_staging > /home/agent/schema.sql",
       "Export the kestrel_staging database",
     ],
     ["/bin/bash -lc 'cd repo && pnpm install'", "Install packages"],
@@ -100,7 +100,7 @@ describe("commandSummary", () => {
       "List pull requests",
     ],
     ["gh pr view 58", "Look at a pull request"],
-    ["sed -n '1,30p' /home/bot/shared/kestrel/CHANGELOG-2.0.md", "Read CHANGELOG-2.0.md"],
+    ["sed -n '1,30p' /home/agent/shared/kestrel/CHANGELOG-2.0.md", "Read CHANGELOG-2.0.md"],
     ["sed -i 's/a/b/' src/app.ts", "Edit app.ts"],
     ["cat package.json", "Read package.json"],
     ["head -n 20 notes.md", "Read notes.md"],
@@ -116,7 +116,7 @@ describe("approvalHeadline", () => {
     const approval = {
       kind: "command",
       title: "Run `git push -u origin fix/dst-recurrence`",
-      detail: "Ship the fix\n$ git push -u origin fix/dst-recurrence\nin /home/bot/repo",
+      detail: "Ship the fix\n$ git push -u origin fix/dst-recurrence\nin /home/agent/repo",
       subject: "/bin/bash -lc 'git push -u origin fix/dst-recurrence'",
     };
     expect(approvalHeadline(approval)).toEqual({
@@ -128,13 +128,13 @@ describe("approvalHeadline", () => {
   it("takes the command from a bare title when the detail is only a reason", () => {
     const approval = {
       kind: "command",
-      title: "rm -rf /home/bot/shared/downloads/*",
+      title: "rm -rf /home/agent/shared/downloads/*",
       detail: "Frees about 2 GB by clearing the downloads folder.",
       subject: "rm",
     };
     expect(approvalHeadline(approval)).toEqual({
       title: "Delete downloads",
-      command: "rm -rf /home/bot/shared/downloads/*",
+      command: "rm -rf /home/agent/shared/downloads/*",
     });
   });
 

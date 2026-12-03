@@ -209,7 +209,7 @@ test.describe("the phone's API", () => {
       status: "complete",
       attachment: {
         name: fileName,
-        path: `/home/bot/shared/uploads/${id}-${fileName}`,
+        path: `/home/agent/shared/uploads/${id}-${fileName}`,
         mime: "text/plain",
         size: data.length,
       },
@@ -246,7 +246,7 @@ test.describe("the phone's API", () => {
         clientId: crypto.randomUUID(),
         chatId: teammate.directChatId!,
         text: "And this",
-        attachments: [{ ...view.attachment, path: "/home/bot/shared/uploads/never.txt" }],
+        attachments: [{ ...view.attachment, path: "/home/agent/shared/uploads/never.txt" }],
         mentions: [],
       }),
     );
@@ -258,12 +258,12 @@ test.describe("the phone's API", () => {
     const fileName = testSlug(`${crypto.randomUUID().slice(0, 5)}.txt`);
     const id = crypto.randomUUID();
     expect((await upload(id, data, fileName)).status).toBe(200);
-    const added = await api.files.add({ uploadId: id, dir: "/home/bot/shared" });
-    expect(added).toEqual({ path: `/home/bot/shared/${fileName}` });
+    const added = await api.files.add({ uploadId: id, dir: "/home/agent/shared" });
+    expect(added).toEqual({ path: `/home/agent/shared/${fileName}` });
     try {
       // The answer was lost and the phone adds it again: the same file, not a second copy.
-      expect(await api.files.add({ uploadId: id, dir: "/home/bot/shared" })).toEqual(added);
-      const listing = await api.files.list({ path: "/home/bot/shared" });
+      expect(await api.files.add({ uploadId: id, dir: "/home/agent/shared" })).toEqual(added);
+      const listing = await api.files.list({ path: "/home/agent/shared" });
       const named = listing.entries.filter((entry) => entry.name.startsWith(fileName.slice(0, -4)));
       expect(named.map((entry) => entry.path)).toEqual([added.path]);
       const download = await fetch(
@@ -273,7 +273,7 @@ test.describe("the phone's API", () => {
       expect(Buffer.from(await download.arrayBuffer())).toEqual(data);
 
       const missing = await safe(
-        api.files.add({ uploadId: crypto.randomUUID(), dir: "/home/bot/shared" }),
+        api.files.add({ uploadId: crypto.randomUUID(), dir: "/home/agent/shared" }),
       );
       // Only a fresh upload can be added: the phone sends the file again under a new id.
       expect(missing.error).toMatchObject({
@@ -284,12 +284,12 @@ test.describe("the phone's API", () => {
       const name = uniqueName("Tess");
       await createTeammate(page, name);
       const { slug } = (await api.teammates.list()).find((candidate) => candidate.name === name)!;
-      const workspace = await safe(api.files.remove({ path: `/home/bot/teammates/${slug}` }));
+      const workspace = await safe(api.files.remove({ path: `/home/agent/teammates/${slug}` }));
       expect(workspace.error).toMatchObject({
         code: "FORBIDDEN",
         message: "That's a teammate's workspace. Archive them first.",
       });
-      const shared = await safe(api.files.remove({ path: "/home/bot/shared" }));
+      const shared = await safe(api.files.remove({ path: "/home/agent/shared" }));
       expect(shared.error).toMatchObject({
         code: "FORBIDDEN",
         message: "That folder is part of how the computer works.",
@@ -297,7 +297,7 @@ test.describe("the phone's API", () => {
     } finally {
       await api.files.remove({ path: added.path });
     }
-    const after = await api.files.list({ path: "/home/bot/shared" });
+    const after = await api.files.list({ path: "/home/agent/shared" });
     expect(after.entries.some((entry) => entry.path === added.path)).toBe(false);
   });
 

@@ -242,7 +242,7 @@ test.describe("pocket inbox", () => {
     // The stream, a file, sign-in, the session and the route a refused build asks again.
     await expectRefused(await call("/api/stream", "GET", { cookie, ...older }));
     await expectRefused(
-      await call("/api/files/download?path=%2Fhome%2Fbot", "GET", { cookie, ...older }),
+      await call("/api/files/download?path=%2Fhome%2Fagent", "GET", { cookie, ...older }),
     );
     await expectRefused(await call("/api/auth/get-session", "GET", { cookie, ...older }));
     await expectRefused(

@@ -55,7 +55,7 @@ describe("worker internal API transport", () => {
     },
     egress: { status: OFFLINE_EGRESS_STATUS },
     files: {
-      list: vi.fn(async (path = "/home/bot/shared") => ({ path, entries: [] })),
+      list: vi.fn(async (path = "/home/agent/shared") => ({ path, entries: [] })),
       write: vi.fn(async () => {}),
     },
     tasks: { update: vi.fn(async () => ({})) },
@@ -78,7 +78,7 @@ describe("worker internal API transport", () => {
       put: vi.fn(async (input: { id: string; name: string; data: Buffer }) => ({
         id: input.id,
         status: "complete" as const,
-        attachment: { name: input.name, path: "/home/bot/shared/uploads/x", mime: "", size: 0 },
+        attachment: { name: input.name, path: "/home/agent/shared/uploads/x", mime: "", size: 0 },
       })),
     },
     schedules: {
@@ -186,7 +186,7 @@ describe("worker internal API transport", () => {
       await new Promise(() => {});
     });
     const call = client().files.write(
-      { path: "/home/bot/shared/a.txt", dataBase64: "" },
+      { path: "/home/agent/shared/a.txt", dataBase64: "" },
       { context: { timeoutMs: 60_000 }, signal: AbortSignal.timeout(200) },
     );
     await expect(call).rejects.toThrow();
@@ -229,7 +229,7 @@ describe("worker internal API transport", () => {
     });
     // Input that doesn't fit the contract says what's wrong, in the schema's words.
     expect(
-      await failure(client().files.put({ dir: "/home/bot", name: "", dataBase64: "" })),
+      await failure(client().files.put({ dir: "/home/agent", name: "", dataBase64: "" })),
     ).toMatchObject({ status: 400, code: "BAD_REQUEST" });
     // Anything unexpected is a 500, logged with the path.
     expect(await failure(client().schedules.runNow({ scheduleId: ID }))).toMatchObject({
@@ -285,8 +285,8 @@ describe("worker internal API transport", () => {
     expect(update.status).toBe(200);
     expect(services.tasks.update).toHaveBeenLastCalledWith(ID, { status: "done" });
     // GET input comes from the query string.
-    const list = await raw(`/internal/files/list?path=${encodeURIComponent("/home/bot/shared")}`);
-    expect(await list.json()).toEqual({ path: "/home/bot/shared", entries: [] });
+    const list = await raw(`/internal/files/list?path=${encodeURIComponent("/home/agent/shared")}`);
+    expect(await list.json()).toEqual({ path: "/home/agent/shared", entries: [] });
     // Errors carry `error`, the message to show.
     const conflict = await raw(`/internal/triggers/${ID}/enabled`, {
       method: "POST",

@@ -90,8 +90,8 @@ export function TrustDiagram() {
             tone="ink"
           />
           <Box x={566} y={180} w={162} h={56} title="botd" sub="root, the only way in" tone="ink" />
-          <Box x={566} y={258} w={162} h={56} title="Codex, shell" sub="user bot, no display" />
-          <Box x={566} y={44} w={162} h={56} title="Screens" sub="user desktop" />
+          <Box x={566} y={258} w={162} h={56} title="Codex, shell" sub="user agent, no display" />
+          <Box x={566} y={44} w={162} h={56} title="Screens" sub="user screen" />
           <Box
             x={226}
             y={394}

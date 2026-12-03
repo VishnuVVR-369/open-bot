@@ -41,7 +41,7 @@ done
 pnpm --filter @open-bot/db migrate
 docker exec "$database" psql -U postgres -d openbot_sleep_test -c "insert into settings (id,chatgpt_auth_source) values (1,'device');" >/dev/null
 # Disposable fake credential permits filesystem RPCs; no real account or model generation.
-docker exec "$computer" sh -c 'printf %s "{\"OPENAI_API_KEY\":\"sk-lifecycle-test-only-not-a-real-key\"}" > /home/bot/.codex/auth.json && chown bot:bot /home/bot/.codex/auth.json && chmod 600 /home/bot/.codex/auth.json'
+docker exec "$computer" sh -c 'printf %s "{\"OPENAI_API_KEY\":\"sk-lifecycle-test-only-not-a-real-key\"}" > /home/agent/.codex/auth.json && chown agent:agent /home/agent/.codex/auth.json && chmod 600 /home/agent/.codex/auth.json'
 export WORKER_PORT="${SLEEP_TEST_WORKER_PORT:-14092}"
 export SLEEP_TEST_FIXTURE_PORT="${SLEEP_TEST_FIXTURE_PORT:-14799}"
 COMPUTER_LIFECYCLE_ENABLED=true COMPUTER_IDLE_MINUTES=0.03 OPEN_BOT_PLAN_BASE_URL="http://127.0.0.1:$SLEEP_TEST_FIXTURE_PORT/model" \

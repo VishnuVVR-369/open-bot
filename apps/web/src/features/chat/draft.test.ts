@@ -16,7 +16,7 @@ function deferred<T>() {
 function attachmentFor(file: File): Attachment {
   return {
     name: file.name,
-    path: `/home/bot/shared/uploads/${file.name}`,
+    path: `/home/agent/shared/uploads/${file.name}`,
     mime: file.type,
     size: file.size,
   };

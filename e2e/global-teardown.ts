@@ -69,9 +69,11 @@ export default async function globalTeardown() {
     );
     for (const { id, slug } of rows) {
       await forgetScreen(id);
-      await worker.files.remove({ path: `/home/bot/teammates/${slug}` }).catch(() => {});
+      await worker.files.remove({ path: `/home/agent/teammates/${slug}` }).catch(() => {});
     }
-    const uploads = await worker.files.list({ path: "/home/bot/shared/uploads" }).catch(() => null);
+    const uploads = await worker.files
+      .list({ path: "/home/agent/shared/uploads" })
+      .catch(() => null);
     for (const entry of uploads?.entries ?? []) {
       if (testUploads(tag).test(entry.name))
         await worker.files.remove({ path: entry.path }).catch(() => {});

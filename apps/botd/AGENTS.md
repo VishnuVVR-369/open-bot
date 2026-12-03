@@ -27,7 +27,7 @@ Tunnel framing and IP policy live in `packages/egress`.
 - Every HTTP route is a procedure in `botdContract`. One that works on the computer is built with `work` (`wakesComputer`), so the worker wakes the computer for it and botd counts it as activity; a new route without it can run while the computer quiesces.
 - The worker and the computer deploy from one commit: change a route's path, input or answer on both sides in the same change, and keep nothing for an older worker.
 - Watching a screen never starts it; `ScreenManager.ensure()` does, and a screen a run or the owner holds is never stopped.
-- Anything that touches a display runs as the `desktop` user, and nothing in the `bot` user's reach may get display access.
+- Anything that touches a display runs as the `screen` user, and nothing in the `agent` user's reach may get display access.
 - Teammates must never submit a job application; the `*apply*` request pause in the browser setup must stay.
 - Async changes are tested against the checklist in the openbot-computer skill.
 

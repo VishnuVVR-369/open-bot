@@ -482,7 +482,7 @@ export class ConnectionService {
     };
     try {
       const thread = await client.request("thread/start", {
-        cwd: "/home/bot",
+        cwd: "/home/agent",
         ephemeral: true,
         serviceName: "open-bot",
         config: codexConfig([probe]),

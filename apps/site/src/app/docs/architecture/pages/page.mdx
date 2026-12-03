@@ -139,7 +139,7 @@ botd serves drafts on the computer at `http://127.0.0.1:7080`, the same way the 
 
 It answers only requests addressed to `127.0.0.1:7080` or `localhost:7080` (others get `421`), so a website can't reach it by pointing its own name at `127.0.0.1`.
 
-`readPageFile()` reads only `.html` and `.htm` files under `/home/bot/teammates/` or `/home/bot/shared/`, with no hidden folders and no `..`.
+`readPageFile()` reads only `.html` and `.htm` files under `/home/agent/teammates/` or `/home/agent/shared/`, with no hidden folders and no `..`.
 It resolves symlinks and checks the real path again, so a link can't lead out to, say, the Codex sign-in.
 Files must be UTF-8, not empty, and at most 5 MB.
 
@@ -147,7 +147,7 @@ Files must be UTF-8, not empty, and at most 5 MB.
 
 `PageChecker` checks a page in a fresh headless Chromium each time:
 
-- It runs as the `desktop` user, with a temporary profile under `/tmp/botd-page-check-*` that is deleted afterwards.
+- It runs as the `screen` user, with a temporary profile under `/tmp/botd-page-check-*` that is deleted afterwards.
 - It has no network. Every address but the preview server resolves to nothing (`--host-resolver-rules`), and the rest goes to a proxy that isn't there (`--proxy-server=socks5://127.0.0.1:9`).
 - botd drives it over `--remote-debugging-pipe`, so no DevTools port opens.
 - At most two checks run at once, and each has 40 seconds.

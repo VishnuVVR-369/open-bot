@@ -48,7 +48,7 @@ import { FilePreview } from "./file-preview";
 import { fileKind, fileUrl } from "@/lib/files";
 import { cn } from "@/lib/utils";
 
-const ROOT = "/home/bot";
+const ROOT = "/home/agent";
 /** The folder of teammates' workspaces, under `ROOT`. */
 const TEAMMATES_FOLDER = COMPUTER_PATHS.teammatesRoot.slice(ROOT.length + 1);
 

@@ -14,7 +14,7 @@ describe("shellQuote", () => {
   it("keeps every argument whole through a shell, without splitting or globbing", () => {
     const args = [
       "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
-      "--user-data-dir=/home/desktop/screens/a b/chromium",
+      "--user-data-dir=/home/screen/screens/a b/chromium",
       "--no-sandbox",
       'it\'s $HOME `id` "quoted"',
       "",

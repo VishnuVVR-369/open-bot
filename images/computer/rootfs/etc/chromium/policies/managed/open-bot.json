@@ -1,5 +1,5 @@
 {
-  "DownloadDirectory": "/home/bot/shared/downloads",
+  "DownloadDirectory": "/home/agent/shared/downloads",
   "PromptForDownloadLocation": false,
   "DefaultBrowserSettingEnabled": false,
   "MetricsReportingEnabled": false,

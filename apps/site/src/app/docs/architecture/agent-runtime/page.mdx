@@ -53,7 +53,7 @@ botd bridges it byte for byte to the app-server, which only listens on localhost
 | `skills/list`, `mcpServerStatus/list`                                                                  | Checking skills and testing MCP connections                                      |
 
 The worker never runs shell commands on the computer itself.
-File access for the UI goes through Codex's `fs/*` methods, which run as the `bot` user.
+File access for the UI goes through Codex's `fs/*` methods, which run as the `agent` user.
 
 ## Threads
 
@@ -213,7 +213,7 @@ A teammate's instructions come from three places, from most general to most spec
    So the session hashes the file into the thread's `configuration_key`, and a change forks the thread.
 3. **The prompt** of each run, built fresh (below).
 
-```md title="/home/bot/teammates/milo/AGENTS.md (abridged)"
+```md title="/home/agent/teammates/milo/AGENTS.md (abridged)"
 # Milo
 
 You are Milo, the user's travel planner.

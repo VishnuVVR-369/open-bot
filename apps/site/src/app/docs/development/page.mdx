@@ -279,4 +279,4 @@ Generated code (`packages/agent/src/protocol`, `apps/mobile/src/computer/viewer-
 ### The computer
 
 - **Rebuild the image after changing botd**, `packages/egress` or `images/computer`: `pnpm computer:build && docker compose up -d --wait computer`.
-- **Keep the user split.** Anything that touches a display runs as `desktop` through botd. Nothing in the `bot` user's reach may get display access.
+- **Keep the user split.** Anything that touches a display runs as `screen` through botd. Nothing in the `agent` user's reach may get display access.

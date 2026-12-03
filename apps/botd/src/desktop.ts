@@ -76,7 +76,7 @@ export interface DesktopOptions {
   openUrl: (url: string) => Promise<void>;
 }
 
-/** Drives the X desktop with xdotool and scrot, as the desktop user. */
+/** Drives the X desktop with xdotool and scrot, as the screen user. */
 export class Desktop {
   private readonly running = new Set<ChildProcess>();
   private generation = 0;
@@ -91,7 +91,7 @@ export class Desktop {
     this.running.clear();
   }
 
-  /** Runs a command as the desktop user. `input` goes to its stdin, where other users can't see it. */
+  /** Runs a command as the screen user. `input` goes to its stdin, where other users can't see it. */
   private exec(
     command: string,
     args: string[],
@@ -251,7 +251,7 @@ export class Desktop {
     }
   }
 
-  /** Create the screenshot folder, owned by the desktop user who writes into it. */
+  /** Create the screenshot folder, owned by the screen user who writes into it. */
   async init(): Promise<void> {
     await mkdir(this.shotsDir, { recursive: true, mode: 0o700 });
     await chown(this.shotsDir, this.options.user.uid, this.options.user.gid);

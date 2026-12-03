@@ -58,11 +58,11 @@ export function fileKind(name: string): FileKind {
 }
 
 /**
- * Paths to files on the computer in a teammate's reply, like `/home/bot/shared/report.md`.
+ * Paths to files on the computer in a teammate's reply, like `/home/agent/shared/report.md`.
  * A file needs an extension, so folders stay plain text; trailing punctuation isn't part of it.
  */
 export const COMPUTER_FILE_PATH =
-  /\/home\/bot\/[^\s`'"()<>[\]{},;]*[^\s`'"()<>[\]{},;.:!?]\.[A-Za-z0-9]{1,8}\b/g;
+  /\/home\/agent\/[^\s`'"()<>[\]{},;]*[^\s`'"()<>[\]{},;.:!?]\.[A-Za-z0-9]{1,8}\b/g;
 
 /** Text split into plain parts and paths to files on the computer, in order. */
 export function splitComputerPaths(text: string): { text: string; path: boolean }[] {

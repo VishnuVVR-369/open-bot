@@ -123,17 +123,17 @@ describe("pageViewQuery", () => {
 
 describe("isPageSourcePath", () => {
   it("allows HTML in workspaces and the shared folder", () => {
-    expect(isPageSourcePath("/home/bot/teammates/iris/pages/kafka/index.html")).toBe(true);
-    expect(isPageSourcePath("/home/bot/shared/report.htm")).toBe(true);
+    expect(isPageSourcePath("/home/agent/teammates/iris/pages/kafka/index.html")).toBe(true);
+    expect(isPageSourcePath("/home/agent/shared/report.htm")).toBe(true);
   });
 
   it("refuses everything else", () => {
     for (const path of [
-      "/home/bot/teammates/iris/../../.codex/auth.html",
-      "/home/bot/teammates/iris/.secret/page.html",
-      "/home/bot/teammates/iris/notes.md",
+      "/home/agent/teammates/iris/../../.codex/auth.html",
+      "/home/agent/teammates/iris/.secret/page.html",
+      "/home/agent/teammates/iris/notes.md",
       "/etc/passwd.html",
-      "/home/bot/teammates/.html",
+      "/home/agent/teammates/.html",
       "home/bot/shared/a.html",
     ])
       expect(isPageSourcePath(path)).toBe(false);

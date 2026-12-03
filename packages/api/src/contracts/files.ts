@@ -4,7 +4,7 @@ import { fileListingSchema } from "../worker/views";
 
 export const filesContract = {
   /**
-   * A folder on the computer, inside `/home/bot`. Wakes the computer if it sleeps; fails with
+   * A folder on the computer, inside `/home/agent`. Wakes the computer if it sleeps; fails with
    * `SERVICE_UNAVAILABLE` while it can't be reached.
    */
   list: base.input(z.object({ path: z.string().max(4096) })).output(fileListingSchema),

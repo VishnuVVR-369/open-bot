@@ -187,7 +187,7 @@ describe("redactCodexPayload", () => {
     for (const method of ["thread/start", "thread/fork", "thread/resume"]) {
       const stored = redactCodexPayload(method, {
         threadId: "thr",
-        cwd: "/home/bot/work",
+        cwd: "/home/agent/work",
         config,
       }) as { config: typeof config };
       const github = stored.config.mcp_servers.github;
@@ -339,7 +339,7 @@ describe("redactCodexPayload", () => {
         type: "commandExecution",
         id: "call_1",
         command: "/bin/bash -lc 'cat ~/.codex/auth.json'",
-        commandActions: [{ type: "read", name: "auth.json", path: "/home/bot/.codex/auth.json" }],
+        commandActions: [{ type: "read", name: "auth.json", path: "/home/agent/.codex/auth.json" }],
         aggregatedOutput: "opaque-session-material-without-a-key",
         exitCode: 0,
         status: "completed",
@@ -352,10 +352,10 @@ describe("redactCodexPayload", () => {
       status: "completed",
     });
     for (const [path, content] of [
-      ["/home/bot/.netrc", "machine api.example login ava password opaque1"],
-      ["/home/bot/.aws/credentials", "aws_secret = opaque2"],
-      ["/home/bot/project/.env", "STRIPE=opaque3"],
-      ["/home/bot/.ssh/id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----opaque4"],
+      ["/home/agent/.netrc", "machine api.example login ava password opaque1"],
+      ["/home/agent/.aws/credentials", "aws_secret = opaque2"],
+      ["/home/agent/project/.env", "STRIPE=opaque3"],
+      ["/home/agent/.ssh/id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----opaque4"],
     ]) {
       const change = redactCodexPayload("item/completed", {
         item: {

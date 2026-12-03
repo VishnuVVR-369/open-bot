@@ -128,7 +128,7 @@ botd parses them in `apps/botd/src/env.ts` and refuses to start when one is inva
 | `MAX_SCREENS`                | `4`, or `2` with the lifecycle on  | Screens running at once                                                                                   |
 | `SCREEN_IDLE_MINUTES`        | `20`, or `3` with the lifecycle on | A screen nobody used for this long stops                                                                  |
 | `APPLY_GUARD_EXTRA_DOMAINS`  | empty                              | Comma-separated extra domains for the apply guard. Compose sets `host.docker.internal` for the tests.     |
-| `BOTS_GID`                   | `1100`                             | The shared `bots` group, set in the image                                                                 |
+| `SHARED_GID`                 | `1100`                             | The `shared` group, set in the image                                                                      |
 | `PAGE_LIB_DIR`               | `/opt/page-kit/lib`                | Where the page preview server serves `/lib` from. The image copies the page kit there.                    |
 
 botd's own ports are fixed: 7000 for its API, 4500 for Codex (localhost), 1080 for SOCKS (localhost) and 7080 for the page preview server (localhost).

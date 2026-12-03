@@ -16,7 +16,7 @@ function setup(overrides: Partial<FolderUploadDeps> = {}) {
       onProgress(0.5);
       return {
         kind: "complete",
-        attachment: { name: "x", path: "/home/bot/shared/uploads/x", mime: "x", size: 1 },
+        attachment: { name: "x", path: "/home/agent/shared/uploads/x", mime: "x", size: 1 },
       };
     }),
     add: vi.fn<FolderUploadDeps["add"]>(async (uploadId, dir) => ({ path: `${dir}/${uploadId}` })),
@@ -39,18 +39,18 @@ function setup(overrides: Partial<FolderUploadDeps> = {}) {
 describe("uploading into a folder", () => {
   it("sends each file, then adds it to its folder by its upload id", async () => {
     const { deps, uploads, settled } = setup();
-    uploads.start("/home/bot/shared", [photo, notes]);
+    uploads.start("/home/agent/shared", [photo, notes]);
     await settled();
     expect(uploads.snapshot().map(({ phase, path }) => ({ phase, path }))).toEqual([
-      { phase: "done", path: "/home/bot/shared/id-2" },
-      { phase: "done", path: "/home/bot/shared/id-4" },
+      { phase: "done", path: "/home/agent/shared/id-2" },
+      { phase: "done", path: "/home/agent/shared/id-4" },
     ]);
     expect(deps.upload).toHaveBeenCalledWith(photo, expect.objectContaining({ uploadId: "id-2" }));
     expect(deps.add.mock.calls).toEqual([
-      ["id-2", "/home/bot/shared"],
-      ["id-4", "/home/bot/shared"],
+      ["id-2", "/home/agent/shared"],
+      ["id-4", "/home/agent/shared"],
     ]);
-    expect(deps.onAdded).toHaveBeenCalledWith("/home/bot/shared");
+    expect(deps.onAdded).toHaveBeenCalledWith("/home/agent/shared");
   });
 
   it("sends one file at a time", async () => {
@@ -64,7 +64,7 @@ describe("uploading into a folder", () => {
         };
       }),
     });
-    uploads.start("/home/bot/shared", [photo, notes]);
+    uploads.start("/home/agent/shared", [photo, notes]);
     await vi.waitFor(() => expect(deps.upload).toHaveBeenCalledTimes(1));
     expect(uploads.snapshot().map((item) => item.phase)).toEqual(["uploading", "queued"]);
     finish();
@@ -75,7 +75,7 @@ describe("uploading into a folder", () => {
 
   it("fails a file too big to upload at once, and never sends it", async () => {
     const { deps, uploads, settled } = setup();
-    uploads.start("/home/bot/shared", [{ ...photo, size: MAX_UPLOAD_BYTES + 1 }]);
+    uploads.start("/home/agent/shared", [{ ...photo, size: MAX_UPLOAD_BYTES + 1 }]);
     await settled();
     expect(uploads.snapshot()[0]).toMatchObject({ phase: "failed" });
     expect(uploads.snapshot()[0]!.error).toMatch(/^Files can be up to/);
@@ -87,18 +87,18 @@ describe("uploading into a folder", () => {
     const add = vi
       .fn<FolderUploadDeps["add"]>()
       .mockRejectedValueOnce(new TypeError("Network request failed"))
-      .mockResolvedValueOnce({ path: "/home/bot/shared/photo.jpg" });
+      .mockResolvedValueOnce({ path: "/home/agent/shared/photo.jpg" });
     const { deps, uploads, settled } = setup({ add });
-    uploads.start("/home/bot/shared", [photo]);
+    uploads.start("/home/agent/shared", [photo]);
     await settled();
     expect(add.mock.calls).toEqual([
-      ["id-2", "/home/bot/shared"],
-      ["id-2", "/home/bot/shared"],
+      ["id-2", "/home/agent/shared"],
+      ["id-2", "/home/agent/shared"],
     ]);
     expect(deps.sleep).toHaveBeenCalledWith(ADD_DELAYS_MS[0]);
     expect(uploads.snapshot()[0]).toMatchObject({
       phase: "done",
-      path: "/home/bot/shared/photo.jpg",
+      path: "/home/agent/shared/photo.jpg",
     });
   });
 
@@ -106,9 +106,9 @@ describe("uploading into a folder", () => {
     const add = vi
       .fn<FolderUploadDeps["add"]>()
       .mockRejectedValueOnce(callError(404, "NOT_FOUND", "That folder isn't there anymore.", true))
-      .mockResolvedValueOnce({ path: "/home/bot/shared/photo.jpg" });
+      .mockResolvedValueOnce({ path: "/home/agent/shared/photo.jpg" });
     const { deps, uploads, settled } = setup({ add });
-    uploads.start("/home/bot/shared", [photo]);
+    uploads.start("/home/agent/shared", [photo]);
     await settled();
     const [failed] = uploads.snapshot();
     expect(failed).toMatchObject({
@@ -129,9 +129,9 @@ describe("uploading into a folder", () => {
     const add = vi
       .fn<FolderUploadDeps["add"]>()
       .mockRejectedValueOnce(callError(409, "STATE_CONFLICT", gone))
-      .mockResolvedValueOnce({ path: "/home/bot/shared/photo.jpg" });
+      .mockResolvedValueOnce({ path: "/home/agent/shared/photo.jpg" });
     const { deps, uploads, settled } = setup({ add });
-    uploads.start("/home/bot/shared", [photo]);
+    uploads.start("/home/agent/shared", [photo]);
     await settled();
     const [failed] = uploads.snapshot();
     expect(failed).toMatchObject({ phase: "failed", uploaded: false, error: gone });
@@ -148,7 +148,7 @@ describe("uploading into a folder", () => {
       throw callError(503, "SERVICE_UNAVAILABLE", "The operation did not respond in time.");
     });
     const { uploads, settled } = setup({ add });
-    uploads.start("/home/bot/shared", [photo]);
+    uploads.start("/home/agent/shared", [photo]);
     await settled();
     expect(add).toHaveBeenCalledTimes(ADD_DELAYS_MS.length + 1);
     expect(uploads.snapshot()[0]!.error).toBe(
@@ -166,7 +166,7 @@ describe("uploading into a folder", () => {
         attachment: { name: "x", path: "/x", mime: "x", size: 1 },
       });
     const { uploads, settled } = setup({ upload });
-    uploads.start("/home/bot/shared", [photo]);
+    uploads.start("/home/agent/shared", [photo]);
     await settled();
     expect(uploads.snapshot()[0]!.error).toBe("Files can be up to 40 MB.");
     uploads.retry(uploads.snapshot()[0]!.key);
@@ -193,7 +193,7 @@ describe("uploading into a folder", () => {
             };
       }),
     });
-    uploads.start("/home/bot/shared", [photo, notes]);
+    uploads.start("/home/agent/shared", [photo, notes]);
     await vi.waitFor(() => expect(uploads.snapshot()[0]!.phase).toBe("uploading"));
     uploads.dismiss(uploads.snapshot()[0]!.key);
     await settled();
@@ -203,13 +203,13 @@ describe("uploading into a folder", () => {
 
   it("forgets the ones that arrived once the folder lists them, and nothing else", async () => {
     const { uploads, settled } = setup();
-    uploads.start("/home/bot/shared", [photo, notes]);
-    uploads.start("/home/bot/shared/downloads", [photo]);
+    uploads.start("/home/agent/shared", [photo, notes]);
+    uploads.start("/home/agent/shared/downloads", [photo]);
     await settled();
-    uploads.settle("/home/bot/shared", new Set(["/home/bot/shared/id-2"]));
+    uploads.settle("/home/agent/shared", new Set(["/home/agent/shared/id-2"]));
     expect(uploads.snapshot().map((item) => item.path)).toEqual([
-      "/home/bot/shared/id-4",
-      "/home/bot/shared/downloads/id-6",
+      "/home/agent/shared/id-4",
+      "/home/agent/shared/downloads/id-6",
     ]);
   });
 
@@ -221,7 +221,7 @@ describe("uploading into a folder", () => {
         return new Promise<never>(() => {});
       }),
     });
-    uploads.start("/home/bot/shared", [photo, notes]);
+    uploads.start("/home/agent/shared", [photo, notes]);
     await vi.waitFor(() => expect(signals).toHaveLength(1));
     uploads.clear();
     expect(signals[0]!.aborted).toBe(true);
