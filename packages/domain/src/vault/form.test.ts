@@ -166,7 +166,7 @@ describe("vaultCreateAfter", () => {
   it("keeps the item as sent while no answer said what became of it", () => {
     expect(vaultCreateAfter(null, sent, {})).toBe(sent);
     expect(vaultCreateAfter(null, sent, { status: 502, code: "INTERNAL_SERVER_ERROR" })).toBe(sent);
-    // A deploy's minute, while the worker is from before create.
+    // The worker isn't answering, as for the minute a deploy takes.
     expect(vaultCreateAfter(null, sent, { status: 503, code: "SERVICE_UNAVAILABLE" })).toBe(sent);
   });
 

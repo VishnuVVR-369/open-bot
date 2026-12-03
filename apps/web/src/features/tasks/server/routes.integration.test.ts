@@ -1,15 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { ApiClient } from "@open-bot/api";
 import { tasks } from "@open-bot/db";
-import { ORPCError } from "@orpc/client";
+import type { ORPCError } from "@orpc/client";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { apiHarness, apiTestUrl } from "@/test/api/harness";
 
-/**
- * The board's writes, as the browser and the phone send them, against a stand-in worker: the web
- * app and the worker deploy on their own, so each side has to work with the other's older version
- * while a deploy finishes.
- */
+/** The board's writes, as the browser and the phone send them, against a stand-in worker. */
 describe.skipIf(!apiTestUrl)("the task board's writes, through the web app", () => {
   const harness = apiHarness();
   const { database, workerBodies, answers } = harness;
@@ -35,8 +31,6 @@ describe.skipIf(!apiTestUrl)("the task board's writes, through the web app", () 
   /** What the web app sent the worker for the tasks, in order. */
   const sent = () => workerBodies.filter((entry) => entry.path.startsWith("/internal/tasks"));
   const ok = { status: 200, body: { ok: true } };
-  /** A worker's answer to a path it doesn't have. */
-  const noRoute = { status: 404, body: { error: "not found", code: "NOT_FOUND" } };
 
   it("sends a move to the worker's move", async () => {
     const id = await seed([["A", 1]]);
@@ -50,24 +44,7 @@ describe.skipIf(!apiTestUrl)("the task board's writes, through the web app", () 
     ]);
   });
 
-  it("refuses a move with nothing changed while the worker is from before move", async () => {
-    const id = await seed([
-      ["A", 1],
-      ["B", 2],
-    ]);
-    answers.set(`/internal/tasks/${id.B}/move`, noRoute);
-    const error = await api.tasks
-      .move({ taskId: id.B!, status: "todo", placement: { kind: "before", taskId: id.A! } })
-      .catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(ORPCError);
-    expect((error as ORPCError<string, unknown>).message).toBe(
-      "open-bot is finishing an update, so nothing moved. Try again in a minute.",
-    );
-    // Only the move was asked for: no update placed it with positions read outside the lock.
-    expect(sent()).toHaveLength(1);
-  });
-
-  it("passes on the worker's own refusals of a move, even a 404 with its own words", async () => {
+  it("passes on the worker's own refusal of a move, in its words", async () => {
     const id = await seed([["A", 1]]);
     answers.set(`/internal/tasks/${id.A}/move`, {
       status: 404,

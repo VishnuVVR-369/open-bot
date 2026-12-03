@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { MemoryError } from "@open-bot/memory";
 import { memoryMarkdown } from "@open-bot/domain";
 import { z } from "zod";
-import { memoryExportTeammateId } from "@/lib/renamed-routes";
 import { authed } from "@/lib/server/route";
 import { listMemories, MEMORY_EXPORT_LIMIT } from "@/features/memory/server";
 
@@ -14,7 +13,7 @@ const teammateIdSchema = z.string().uuid().nullable();
  */
 export const GET = authed(async (request: Request) => {
   const teammateId = teammateIdSchema.safeParse(
-    memoryExportTeammateId(new URL(request.url).searchParams),
+    new URL(request.url).searchParams.get("teammateId") || null,
   );
   if (!teammateId.success)
     return NextResponse.json({ error: "Invalid memory request." }, { status: 400 });

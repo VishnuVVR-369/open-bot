@@ -21,6 +21,7 @@ import {
   pages,
   purchases,
   schedules,
+  session,
   settings,
   skills,
   tasks,
@@ -1641,10 +1642,22 @@ export async function seedUsageAndSettings(ctx: SeedContext) {
     encrypted: seal("sk-showcase-not-a-real-key-cafe", encryptionKey),
     hint: "sk-…cafe",
   });
+  // The phone's own sign-in, which its notifications are for.
+  const phoneSession = randomBytes(16).toString("hex");
+  await db.insert(session, {
+    id: phoneSession,
+    token: randomBytes(16).toString("hex"),
+    userId: ctx.userId,
+    expiresAt: fromNow({ d: 30 }),
+    createdAt: ago({ d: 9 }),
+    updatedAt: ago({ h: 1 }),
+  });
   await db.insert(nativePushDevices, {
     token: "showcase-fcm-token-pixel",
     platform: "android",
     device: "Pixel 9",
+    registration: randomUUID(),
+    sessionId: phoneSession,
     lastSentAt: ago({ h: 1 }),
   });
   const mailDomain: Partial<InferInsertModel<typeof emailSettings>> = {

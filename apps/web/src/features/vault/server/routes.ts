@@ -2,7 +2,7 @@ import "server-only";
 import { os } from "@/lib/server/api/rpc";
 import { worker } from "@/lib/server/worker";
 import { listVaultItems } from "./queries";
-import { createVaultItem, patchVaultItem } from "./service";
+import { createVaultItem } from "./service";
 
 /**
  * Logins and cards, as the browser and the phone ask (`contract.vault`). The worker owns the
@@ -12,7 +12,7 @@ export function vaultRoutes() {
   return {
     list: os.vault.list.handler(() => listVaultItems()),
     create: os.vault.create.handler(({ input }) => createVaultItem(input)),
-    patch: os.vault.patch.handler(({ input }) => patchVaultItem(input)),
+    patch: os.vault.patch.handler(({ input }) => worker.vault.patch(input)),
     remove: os.vault.remove.handler(({ input }) => worker.vault.remove({ itemId: input.itemId })),
   };
 }

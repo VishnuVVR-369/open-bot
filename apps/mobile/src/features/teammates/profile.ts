@@ -117,7 +117,7 @@ function changes(draft: Pick<ProfileDraft, "start" | "form">): Partial<ProfileFo
 
 /**
  * Why the form can't be saved, in the shared profile rules' words, or null when it can. Only what
- * you changed is checked: a field left as it was saved (a color from before today's palette, say)
+ * you changed is checked: a field left as it was saved (a color a teammate set, outside the palette, say)
  * is neither sent nor judged, so it never blocks a save.
  */
 export function profileProblem(draft: Pick<ProfileDraft, "start" | "form">): string | null {

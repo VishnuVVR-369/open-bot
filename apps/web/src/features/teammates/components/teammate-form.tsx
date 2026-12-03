@@ -50,7 +50,7 @@ function sameValues(a: TeammateFormValues, b: TeammateFormValues) {
 
 /**
  * The fields changed since `baseline`, which is all a save sends: one left as it was is neither
- * sent nor checked, so a value saved before today's rules (an older color) doesn't block a save.
+ * sent nor checked, so a value the form wouldn't take (a color a teammate set, outside the palette) doesn't block a save.
  */
 function changedValues(values: TeammateFormValues, baseline: TeammateFormValues) {
   return Object.fromEntries(

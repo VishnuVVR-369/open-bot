@@ -33,7 +33,7 @@ describe("egress relay", () => {
       if (stage !== "wake") return;
       const raw = env.rawAgent({ kind: "phone", id: PHONE_ID, name: "Phone", generation: 1 });
       raw.socket.once("open", () => {
-        raw.socket.send(JSON.stringify({ type: "unavailable", reason: "wifi-only" }));
+        raw.socket.send(JSON.stringify({ type: "unavailable", reason: "wifi-only", seq: 1 }));
         raw.socket.close();
       });
     });

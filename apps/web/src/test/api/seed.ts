@@ -4,7 +4,7 @@ type ApiIds = Record<
   "teammate" | "chat" | "run" | "schedule" | "trigger" | "page" | "version" | "memory",
   string
 >;
-/** A row's teammate, under the column's legacy name. */
+/** A row's teammate. */
 export const owned = <T extends string | null>(teammateId: T) => ({ teammateId });
 export async function seedApi(database: TestDatabase, ids: ApiIds) {
   const s = await import("@open-bot/db");

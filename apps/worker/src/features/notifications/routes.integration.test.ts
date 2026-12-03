@@ -15,17 +15,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         }),
       ),
     ).toEqual({ status: 400, message: "Push services use https." });
-    expect(await worker.push.registerNative({ token: "fcm-token", platform: "android" })).toEqual({
-      ok: true,
-      registration: null,
-    });
-    expect(services.fcm.register).toHaveBeenLastCalledWith({
-      token: "fcm-token",
-      platform: "android",
-      device: "",
-    });
-    // The phone's sign-in and the session it registered with reach the service, and the
-    // registration stored comes back for the phone to check.
+    // The phone's sign-in and the session it registered with reach the service.
     expect(
       await worker.push.registerNative({
         token: "fcm-token",
@@ -34,7 +24,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         registration: "reg-1",
         sessionId: "session-1",
       }),
-    ).toEqual({ ok: true, registration: "reg-1" });
+    ).toEqual({ ok: true });
     expect(services.fcm.register).toHaveBeenLastCalledWith({
       token: "fcm-token",
       platform: "android",
@@ -42,6 +32,14 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       registration: "reg-1",
       sessionId: "session-1",
     });
+    // A phone that doesn't say which sign-in it is for is refused.
+    expect(
+      (
+        await failure(
+          worker.push.registerNative({ token: "fcm-token", platform: "android" } as never),
+        )
+      ).status,
+    ).toBe(400);
     expect((await worker.push.status()).devices).toEqual([]);
   });
   describe("vault, page and notification writes", () => {

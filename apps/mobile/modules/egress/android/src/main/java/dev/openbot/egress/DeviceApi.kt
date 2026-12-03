@@ -122,7 +122,7 @@ object DeviceWork {
 
   internal fun reasonOf(data: Data) = UnavailableReason.fromWire(data.getString(REASON))
 
-  internal fun seqOf(data: Data): Long? = data.getLong(SEQ, -1).takeIf { it >= 0 }
+  internal fun seqOf(data: Data): Long = data.getLong(SEQ, 0)
 
   internal fun generationOf(data: Data) = data.getInt(GENERATION, -1)
 }
@@ -146,9 +146,8 @@ class UnavailableWorker(context: Context, params: WorkerParameters) : Worker(con
     if (pairing.credential.generation != DeviceWork.generationOf(inputData)) return Result.success()
     val seq = DeviceWork.seqOf(inputData)
     // The phone has connected since (and said so), for example while this waited for a retry.
-    if (seq != null && ReportSeq.acknowledged(applicationContext, seq)) return Result.success()
-    val body = JSONObject().put("reason", reason.wire)
-    seq?.let { body.put("seq", it) }
+    if (ReportSeq.acknowledged(applicationContext, seq)) return Result.success()
+    val body = JSONObject().put("reason", reason.wire).put("seq", seq)
     val outcome = DeviceApi.post(pairing, "/api/egress/device/unavailable", body)
     return applicationContext.finish(outcome, pairing)
   }

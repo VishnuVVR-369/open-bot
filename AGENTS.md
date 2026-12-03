@@ -69,14 +69,14 @@ The header of `scripts/check/vocabulary.mjs` explains `--show <file>`, `--allow-
 | integration     | Umbrella for anything a teammate uses outside the computer: connections and accounts | -                                                                                       |
 | connection      | An MCP server integration                                                            | -                                                                                       |
 | account         | An OAuth integration (Google, Notion)                                                | `accounts` for its table, now `account_connections`; Better Auth's `account` is sign-in |
-| automation      | Umbrella for schedules, page watches, webhooks and account triggers                  | schedule or trigger as the umbrella (`/schedules` only redirects)                       |
+| automation      | Umbrella for schedules, page watches, webhooks and account triggers                  | schedule or trigger as the umbrella                                                     |
 | page            | An HTML page a teammate publishes, served by `apps/pages`                            | -                                                                                       |
 | run / turn      | One queued unit of teammate work / one Codex turn inside it                          | -                                                                                       |
 | stand-in        | A test double for an outside service                                                 | mock, fake, fixture                                                                     |
 
 The guard checks code files for bot, primary (meaning the lead), desktop takeover, and `e2e/` files named mock or fake; the other terms are kept by review.
 The renames are done, the database included (migration `0043_rename_vocabulary`): `bots` and `bot_id` became `teammates` and `teammate_id`, `is_primary` became `is_lead`, `desktop_takeovers` became `screen_takeovers`, and the integrations `accounts` table became `account_connections`.
-Renamed web routes keep redirects for bookmarks and phone deep links.
+Renamed web routes keep no redirects: change whatever still makes an old address instead.
 The teammates' folders on the computer stay at `/home/bot/bots/<slug>`: their absolute paths are written into Codex threads, memory, messages, published pages, and files teammates made (scripts, virtual environments, git worktrees), so moving them would break those.
 A later rename of anything stored uses `ALTER TABLE ... RENAME` and rewrites stored values in the same migration.
 

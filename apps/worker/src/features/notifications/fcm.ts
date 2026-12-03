@@ -1,7 +1,7 @@
 import { createSign } from "node:crypto";
 import { nativePushDevices, session } from "@open-bot/db";
 import type { CarryingPhoneMode, EgressPushStage, NativePushData } from "@open-bot/domain";
-import { eq, gt, isNull, or, sql } from "drizzle-orm";
+import { eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Context, NotificationEvent } from "../../context";
 import { errorMessage } from "../../logger";
@@ -150,10 +150,13 @@ export function readFcmError(body: unknown): { codes: string[]; summary: string 
   return { codes, summary: message ?? status };
 }
 
-/** A phone to send to, and its sign-in's registration when it has one (`nativePushDevices`). */
+/**
+ * A phone to send to, with its sign-in's registration (`nativePushDevices`); a paired phone's wake
+ * token has none.
+ */
 interface Target {
   token: string;
-  registration?: string | null;
+  registration?: string;
 }
 
 /**
@@ -207,27 +210,25 @@ export class FcmService {
 
   /**
    * Keeps the phone's token, with the sign-in its pushes are for (`registration`) and the session
-   * it registered with. Returns the registration stored, which the phone checks against its own.
+   * it registered with.
    */
   async register(input: {
     token: string;
     platform: "android";
     device: string;
-    registration?: string;
-    sessionId?: string;
-  }): Promise<string | null> {
+    registration: string;
+    sessionId: string;
+  }): Promise<void> {
     const row = {
       platform: input.platform,
       device: input.device.slice(0, 80),
-      registration: input.registration ?? null,
-      sessionId: input.sessionId ?? null,
+      registration: input.registration,
+      sessionId: input.sessionId,
     };
-    const [stored] = await this.ctx.db
+    await this.ctx.db
       .insert(nativePushDevices)
       .values({ token: input.token, ...row })
-      .onConflictDoUpdate({ target: nativePushDevices.token, set: row })
-      .returning({ registration: nativePushDevices.registration });
-    return stored?.registration ?? null;
+      .onConflictDoUpdate({ target: nativePushDevices.token, set: row });
   }
 
   async unregister(token: string): Promise<void> {
@@ -251,8 +252,8 @@ export class FcmService {
     const rows = await this.ctx.db
       .select({ token: nativePushDevices.token, registration: nativePushDevices.registration })
       .from(nativePushDevices)
-      .leftJoin(session, eq(session.id, nativePushDevices.sessionId))
-      .where(or(isNull(nativePushDevices.sessionId), gt(session.expiresAt, sql`now()`)));
+      .innerJoin(session, eq(session.id, nativePushDevices.sessionId))
+      .where(gt(session.expiresAt, sql`now()`));
     const results = [...(await this.sendTo(rows, push)).values()];
     return {
       sent: results.filter((result) => result === "sent").length,

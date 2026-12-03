@@ -23,7 +23,7 @@ export const egressContract = {
         deviceId: id,
         reason: unavailableReasonSchema,
         generation: z.number().int().positive(),
-        seq: z.number().int().nonnegative().optional(),
+        seq: z.number().int().nonnegative(),
       }),
     )
     .output(ok),

@@ -53,22 +53,6 @@ describe.skipIf(!apiTestUrl)("the vault's writes, end to end", () => {
     }
   });
 
-  it("changes nothing when the worker is from before patch, never saving the whole item", async () => {
-    const itemId = randomUUID();
-    const path = `/internal/vault/${itemId}/patch`;
-    answers.set(path, { status: 404, body: { error: "not found", code: "NOT_FOUND" } });
-    try {
-      const before = workerBodies.length;
-      await expect(api.vault.patch({ itemId, name: "Renamed" })).rejects.toMatchObject({
-        code: "BAD_REQUEST",
-        message: "open-bot is finishing an update, so nothing changed. Try again in a minute.",
-      });
-      expect(workerBodies.slice(before).map((b) => b.path)).toEqual([path]);
-    } finally {
-      answers.clear();
-    }
-  });
-
   const login = {
     kind: "login" as const,
     name: " GitHub ",
@@ -96,23 +80,6 @@ describe.skipIf(!apiTestUrl)("the vault's writes, end to end", () => {
         code: "CONFLICT",
         message: "That vault id was already used for something else.",
       });
-    } finally {
-      answers.clear();
-    }
-  });
-
-  it("adds nothing when the worker is from before create, never saving it without its id", async () => {
-    const path = "/internal/vault/create";
-    answers.set(path, { status: 404, body: { error: "not found", code: "NOT_FOUND" } });
-    try {
-      const before = workerBodies.length;
-      // A 503, so a client keeps the item's id for its next try.
-      await expect(api.vault.create({ ...login, id: randomUUID() })).rejects.toMatchObject({
-        code: "SERVICE_UNAVAILABLE",
-        status: 503,
-        message: "open-bot is finishing an update, so nothing changed. Try again in a minute.",
-      });
-      expect(workerBodies.slice(before).map((b) => b.path)).toEqual([path]);
     } finally {
       answers.clear();
     }

@@ -153,12 +153,8 @@ export function resultRunId(data: PushData): string | null {
 
 export type ActionId = "approve" | "deny" | "review" | "reply" | "take-over" | "type-code";
 
-/**
- * Replies and results you can answer from the notification, with Reply. `bot_message` is what a
- * server from before the database rename (migration 0035) calls `teammate_message`: this build is
- * installed before that deploy. A later build can drop it.
- */
-const REPLYABLE_KINDS = new Set(["run_finished", "run_failed", "teammate_message", "bot_message"]); // vocabulary: allow (an older server's kind)
+/** Replies and results you can answer from the notification, with Reply. */
+const REPLYABLE_KINDS = new Set(["run_finished", "run_failed", "teammate_message"]);
 
 export interface NotificationPlan {
   /** Replaces any notification with the same id. */

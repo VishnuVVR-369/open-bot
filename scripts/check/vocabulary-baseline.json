@@ -1,10 +1,4 @@
 {
-  "apps/mobile/src/features/chat/handoff.ts": {
-    "bot": 1
-  },
-  "apps/mobile/src/push/payload.ts": {
-    "bot": 1
-  },
   "apps/worker/src/core/tool.ts": {
     "bot": 1
   },

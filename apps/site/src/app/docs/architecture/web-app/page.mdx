@@ -151,7 +151,4 @@ Which areas you folded is kept in the browser only.
 Drag a teammate onto another section to move it (`teammates.setArea`), or pick its area with the chips on its profile; `/teammates/new?area=<id>` starts a new one in that area.
 Areas are written by the worker (`AreaService`, `apps/worker/src/features/teammates/areas.ts`) under one lock, so a teammate is never put in an area deleted at the same moment.
 
-Renamed routes keep their old addresses: `next.config.ts` redirects them permanently (308) with the id, any sub-path and the query string, from the list in `apps/web/src/lib/renamed-routes.ts`.
-So a bookmark of `/bots/<id>?tab=memory` from before teammates had that name opens `/teammates/<id>?tab=memory`.
-
 The app is installable: `manifest.ts` provides the web manifest, and `public/sw.js` is the service worker for push notifications.

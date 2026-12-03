@@ -1,4 +1,3 @@
-import { runColumns } from "@/lib/server/run-columns";
 import "server-only";
 import {
   chats,
@@ -52,7 +51,7 @@ export async function getChatData(chatId: string, before?: string): Promise<Chat
       .orderBy(desc(messages.createdAt))
       .limit(PAGE),
     db
-      .select({ run: runColumns, scheduleTitle: schedules.title, triggerTitle: triggers.title })
+      .select({ run: runs, scheduleTitle: schedules.title, triggerTitle: triggers.title })
       .from(runs)
       .leftJoin(schedules, eq(schedules.id, runs.scheduleId))
       .leftJoin(triggers, eq(triggers.id, runs.triggerId))

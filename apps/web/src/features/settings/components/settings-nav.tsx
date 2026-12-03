@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export type GroupId =
   "account" | "memory" | "appearance" | "notifications" | "connections" | "security";
 
-/** Settings in groups, one group at a time. Old links to a section (#email) open its group. */
+/** Settings in groups, one group at a time. A link to a section (#email) opens its group. */
 export const GROUPS: { id: GroupId; label: string; icon: typeof UserRound; sections: string[] }[] =
   [
     {

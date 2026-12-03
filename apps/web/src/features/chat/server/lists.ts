@@ -1,4 +1,3 @@
-import { reportedRun } from "@/lib/server/run-columns";
 import "server-only";
 import { chatMembers, chats, messages, runs } from "@open-bot/db";
 import { ACTIVE_RUN_STATUSES } from "@open-bot/domain";
@@ -27,7 +26,7 @@ export async function listChats({ helpers = false, previews: withPreviews = true
   const replies = await db
     .select({ chatId: runs.chatId, at: max(runs.completedAt) })
     .from(runs)
-    .where(and(inArray(runs.status, ["completed", "failed"]), reportedRun))
+    .where(and(inArray(runs.status, ["completed", "failed"]), eq(runs.quiet, false)))
     .groupBy(runs.chatId);
   const lastReply = new Map(replies.map((row) => [row.chatId, row.at]));
   const previews = withPreviews ? await chatPreviews() : new Map();
@@ -75,7 +74,7 @@ async function chatPreviews(): Promise<Map<string, NonNullable<ChatSummary["prev
         completedAt: runs.completedAt,
       })
       .from(runs)
-      .where(and(isNotNull(runs.finalText), reportedRun))
+      .where(and(isNotNull(runs.finalText), eq(runs.quiet, false)))
       .orderBy(runs.chatId, desc(sql`coalesce(${runs.completedAt}, ${runs.createdAt})`)),
   ]);
   const previews = new Map<string, { text: string; teammateId: string | null; at: Date }>();

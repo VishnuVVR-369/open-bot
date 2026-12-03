@@ -110,7 +110,7 @@ describe("native notification rendering and decisions", () => {
     expect(display).toHaveBeenCalledWith(
       expect.objectContaining({
         // Kept as it is: notifications shown before an app update carry it and still reply with it.
-        data: expect.objectContaining({ replyChatId: "chat", replyBotId: "rex" }), // vocabulary: allow
+        data: expect.objectContaining({ replyChatId: "chat", replyTeammateId: "rex" }),
         android: expect.objectContaining({
           category: "msg",
           style: expect.objectContaining({
@@ -267,7 +267,12 @@ describe("replying from a notification", () => {
         notification: {
           id: "run-1",
           title: "Rex replied",
-          data: { url: "/chats/c1?run=run-1", chatId: "c1", replyChatId: "c1", replyBotId: "b1" }, // vocabulary: allow
+          data: {
+            url: "/chats/c1?run=run-1",
+            chatId: "c1",
+            replyChatId: "c1",
+            replyTeammateId: "b1",
+          },
         },
       },
     }) as unknown as Event;
@@ -374,7 +379,7 @@ describe("replying from a notification", () => {
   it("sends nothing when the notification doesn't say who it's from", async () => {
     // Without a mention a group's lead would answer instead of the teammate who wrote.
     const event = reply("Book it");
-    delete (event.detail.notification!.data as Record<string, unknown>).replyBotId; // vocabulary: allow
+    delete (event.detail.notification!.data as Record<string, unknown>).replyTeammateId;
     await handleNotificationEvent(event);
     expect(send).not.toHaveBeenCalled();
     expect(display.mock.calls[0]![0]).toMatchObject(unsent("Book it"));

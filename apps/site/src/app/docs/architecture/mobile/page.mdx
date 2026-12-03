@@ -194,7 +194,7 @@ JavaScript never draws it: these messages are normal priority, and Android may r
   The module drops a `run-progress` push whose `registration` isn't the one it keeps; pushes the app hands it itself (development builds' test pushes) need only that you're signed in.
   The id is taken before the token is registered, so no push can carry it before the phone has it.
 - `PushRegistrar` (`src/push/registrar.ts`) keeps the token on the server.
-  The server answers with the registration it stored, and the phone counts it as stored only when that is its own, so a failed request, or a web app or worker too old to store it, counts as failed.
+  The server stores the registration with the token, or the request fails.
   A failed registration is tried again after 5 seconds, 30 seconds and 2 minutes, and with a fresh set of tries when the app comes back to the screen, comes back online or gets a new token; signing out stops it, a retry that was waiting included.
   The FCM service's own `onNewToken` only updates the phone connection when JavaScript isn't running; the next start or resume registers the new token.
 - Signing out (`signOut()` in `src/lib/session.ts`) first calls `RunProgress.reset()`, before anything waits, which removes every run's notification and clears the ledger, the registration with it, in one write in its lock.

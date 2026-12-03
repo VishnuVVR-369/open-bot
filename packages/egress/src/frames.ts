@@ -117,7 +117,7 @@ export type ControlMessage =
    * numbers the phone's reports (here and through the device route), so one that arrives late
    * can be told apart from a new one.
    */
-  | { type: "unavailable"; reason: UnavailableReason; seq?: number }
+  | { type: "unavailable"; reason: UnavailableReason; seq: number }
   /** Phone to worker, once connected: it carries traffic again, so its reports up to `seq` are over. */
   | { type: "available"; seq: number };
 
@@ -175,13 +175,9 @@ export function parseControlMessage(text: string): ControlMessage | null {
           }
         : null;
     case "unavailable":
-      if (!isOneOf(UNAVAILABLE_REASONS, value.reason)) return null;
-      if (value.seq !== undefined && !isCount(value.seq)) return null;
-      return {
-        type: "unavailable",
-        reason: value.reason,
-        ...(value.seq === undefined ? {} : { seq: value.seq }),
-      };
+      return isOneOf(UNAVAILABLE_REASONS, value.reason) && isCount(value.seq)
+        ? { type: "unavailable", reason: value.reason, seq: value.seq }
+        : null;
     case "available":
       return isCount(value.seq) ? { type: "available", seq: value.seq } : null;
     default:

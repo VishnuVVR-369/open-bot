@@ -42,15 +42,14 @@ async function openInitialNotification() {
   }
 }
 
-/** Registers the token with this sign-in's registration; returns the registration the server stored. */
-async function register(token: string, registration: string): Promise<string | undefined> {
-  const stored = await api.push.registerDevice({
+/** Registers the token with this sign-in's registration. */
+async function register(token: string, registration: string): Promise<void> {
+  await api.push.registerDevice({
     token,
     platform: "android",
     device: Device.modelName ?? "Android phone",
     registration,
   });
-  return stored.registration;
 }
 
 /**

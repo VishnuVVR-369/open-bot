@@ -160,6 +160,8 @@ export type RowWithDefaults<T extends PgTable, Filled extends keyof InferInsertM
 /** What every seeding step shares. Typed, so each step's inserts are checked against the schema. */
 export type SeedContext = {
   db: Db;
+  /** The owner's id (Better Auth's `user`). */
+  userId: string;
   s: Seeder;
   encryptionKey: string;
   shots: Map<string, Buffer>;

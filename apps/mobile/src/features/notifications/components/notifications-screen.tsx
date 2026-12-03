@@ -56,7 +56,6 @@ const ICONS: Record<string, LucideIcon> = {
   egress_unanswered: Smartphone,
   telegram_skipped: AlertTriangle,
   teammate_message: MessageSquare,
-  bot_message: MessageSquare, // vocabulary: allow (an older server's kind, see REPLYABLE_KINDS)
   run_finished: MessageSquare,
 };
 
