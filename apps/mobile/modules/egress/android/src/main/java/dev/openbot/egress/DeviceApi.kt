@@ -122,6 +122,8 @@ object DeviceWork {
 
   internal fun reasonOf(data: Data) = UnavailableReason.fromWire(data.getString(REASON))
 
+  // `reportUnavailable` always sets it. 0 reads as already acknowledged, so a report without one
+  // would be dropped, never sent unnumbered.
   internal fun seqOf(data: Data): Long = data.getLong(SEQ, 0)
 
   internal fun generationOf(data: Data) = data.getInt(GENERATION, -1)

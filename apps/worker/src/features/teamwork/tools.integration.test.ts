@@ -74,8 +74,14 @@ describe.skipIf(!toolsEnabled)(toolSuiteName, () => {
   it("refuses a parameter the tool doesn't have instead of guessing", async () => {
     const { session } = await fixture();
     await service.create({ name: "Ada", role: "researcher" });
-    const unknown = await call(session, "ask_teammate", { name: "Ada", question: "Hi?" });
+    // Everything the tool needs, plus a key it doesn't have: only that key can be why it fails.
+    const unknown = await call(session, "ask_teammate", {
+      teammate: "Ada",
+      name: "Ada",
+      question: "Hi?",
+    });
     expect(unknown.response.success).toBe(false);
+    expect(unknown.text).toMatch(/name/);
     expect(await db.select().from(runs).where(eq(runs.trigger, "question"))).toEqual([]);
   });
 });
