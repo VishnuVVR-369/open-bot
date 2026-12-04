@@ -133,7 +133,7 @@ An environment variable has no single owner, so its recipe is here:
 Read the matching page before changing a subsystem, and update it when behavior changes.
 
 - System overview: `apps/site/src/app/docs/architecture/page.mdx`
-- Web app, worker, computer, agent runtime, data, pages, desktop and egress, Android app: `apps/site/src/app/docs/architecture/*/page.mdx`
+- Web app, worker, computer, agent runtime, data and events, the database, model logs and usage, pages, desktop and egress, Android app: `apps/site/src/app/docs/architecture/*/page.mdx`
 - Tools, internal HTTP API, configuration: `apps/site/src/app/docs/reference/*/page.mdx`
 - Commands, tests, stand-ins and conventions: `apps/site/src/app/docs/development/page.mdx`
 - Security model: `apps/site/src/app/docs/security/page.mdx`

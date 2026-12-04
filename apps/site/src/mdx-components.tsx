@@ -1,7 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
-import { Callout, Figure, SchemaMap, SectionCards } from "@/components/docs/content";
+import { Callout, Figure, Glossary, SchemaMap, SectionCards } from "@/components/docs/content";
 import * as diagrams from "@/components/docs/diagrams";
 
 function heading(Tag: "h2" | "h3" | "h4") {
@@ -34,6 +34,7 @@ const components: MDXComponents = {
   ),
   Callout,
   Figure,
+  Glossary,
   SchemaMap,
   SectionCards,
   ...diagrams,

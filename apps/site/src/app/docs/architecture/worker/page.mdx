@@ -20,7 +20,7 @@ It runs every teammate turn, serves every tool call, and owns every timer and lo
 3. Build `ComputerClient` (botd), `CodexManager` (Codex through botd) and a shared `Context`: the env, the database, the logger, and a typed `EventEmitter` for in-process events.
 4. Start the memory coordinator's background jobs (embedding and extraction).
 5. Build every service, then `ToolHandlers`, then the `RunExecutor`.
-6. **Recover**: mark every run still in `starting`, `running` or `waiting` as `interrupted`, with the error "The worker restarted while this was running". A Codex turn can't be resumed after its driver went away, so this is honest rather than optimistic.
+6. **Recover**: mark every run still in `starting`, `running` or `waiting` as `interrupted`, with the error "Interrupted when the computer restarted." A Codex turn can't be resumed after its driver went away, so this is honest rather than optimistic.
 7. Connect to botd's `/events` socket. When it opens, connect to Codex and start claiming runs. When Codex first reports a connection, write every saved skill to the computer.
 8. Start the egress relay, push and phone notifications, the account action executor, the scheduler, page watches, Gmail and Calendar triggers, and the email outbox sweep.
 9. `LISTEN openbot_worker` on a dedicated connection (`src/signal-listener.ts`, which listens again on a new one if the database ends it), and start the HTTP server on `WORKER_PORT` (4001).
@@ -118,7 +118,7 @@ It:
 
 1. writes the teammate's workspace (`AGENTS.md`, skills, the memory pointer);
 2. builds the prompt: the time, group chat context, memory, Always allow rules, the request and attachments;
-3. picks the plan or the API key (see [Usage](/docs/architecture/data#usage));
+3. picks the plan or the API key (see [Usage](/docs/architecture/model-logs#how-usage-is-counted));
 4. finds or creates the Codex thread (see [Agent runtime](/docs/architecture/agent-runtime#choosing-a-thread));
 5. starts a turn, and maps every Codex notification to timeline items in `run_events`;
 6. answers Codex's requests: dynamic tool calls, and approvals for commands and file changes;
@@ -137,7 +137,7 @@ Every path that could pick the key goes through one decision, `ModelAccess.decid
 4. If there is no key, or the monthly cap is reached, the run fails with a message that says which.
 
 Later runs go straight to the key while `plan_limited_until` is in the future, and back to the plan on their own once it has passed.
-How the key's spend is counted toward the cap is under [Usage](/docs/architecture/data#usage).
+How the key's spend is counted toward the cap is under [Usage](/docs/architecture/model-logs#how-usage-is-counted).
 
 ### Writing events efficiently
 
@@ -254,7 +254,7 @@ The worker refuses to start when an integration has no adapter, or its tools dif
 
 - `GET /healthz` is open and returns `{ ok: true }`.
 - Every other request needs the `x-worker-secret` header, compared in constant time.
-- The routes are `workerContract` (`packages/api/src/worker/contract.ts`), served by oRPC's OpenAPI handler at fixed `/internal/...` paths, so a web app from the previous deploy can still call them.
+- The routes are `workerContract` (`packages/api/src/worker/contract.ts`), served by oRPC's OpenAPI handler at fixed `/internal/...` paths, which the web app calls through the same typed contract.
 - `src/rpc/router.ts` implements each procedure by calling services; rules about what is allowed live in the services, where the teammates' tools use them too.
 - `src/rpc/handler.ts` runs around every procedure: one marked `wakesComputer` runs inside the lifecycle, so it wakes the computer and keeps it awake until it finishes, and whatever a procedure throws becomes a status and a message in `src/rpc/errors.ts`, the only place a service's error becomes a status.
   Every service's own error class extends `WorkerError` (`src/core/errors.ts`), which carries the status; a tool that throws one fails with its message (`src/tools/handlers.ts`), and anything else is logged as a fault.

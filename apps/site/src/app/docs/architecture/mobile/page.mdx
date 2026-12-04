@@ -11,6 +11,13 @@ Building and device testing are in `apps/mobile/README.md`.
 The app is a client only.
 It imports the shared contract in `packages/api` and the chat logic it shares with the web app in `packages/chat-core`, never web code, and it has no database or worker of its own.
 
+## What it covers
+
+The tabs are Home, Chats, Approvals, Computer and Pages.
+Beyond them, the phone has most of what the web app has: teammates (edit, duplicate, archive, areas and the lead), automations, the task board, memory and lessons, the vault behind your fingerprint, the computer's files, search, notifications and their settings, approval rules, and the phone connection.
+Text or a link shared from another app becomes a message, and messages written offline wait in an outbox until the server is back.
+Each feature lives in its own folder under `apps/mobile/src/features`.
+
 ## The parts
 
 | Part                | Code                                                                          | Does                                                                                                                        |

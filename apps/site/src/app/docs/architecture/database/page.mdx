@@ -1,0 +1,71 @@
+import { docMetadata } from "@/lib/docs";
+
+export const metadata = docMetadata("/docs/architecture/database");
+
+# The database
+
+Every process that touches Postgres goes through `packages/db`: its schema, its pool and the rules below.
+This page covers the conventions every table follows, who may write each table, the advisory locks, migrations, and how failed queries and lost connections are handled.
+The tables themselves are mapped on [Data and events](/docs/architecture/data#the-schema).
+
+## Conventions
+
+- Primary keys are random UUIDs, except `run_events.id`, which is a `bigserial` so events have a global order.
+- Timestamps are `timestamptz`.
+- Structured values (attachments, timeline payloads, approval payloads) are `jsonb` with a TypeScript type attached with `$type<>()`.
+- Deleting a teammate archives it (`teammates.archived_at`). Rows that belong to it cascade or set null as each foreign key says.
+- Secrets are never stored in plain text. `encryptSecret()` in `@open-bot/domain/server` uses AES-256-GCM with a random 12-byte IV, and stores `iv.tag.ciphertext` in base64url.
+- The settings row is read only through `ownerSettings()` and `ownerTimeZone()` in `packages/db/src/settings.ts`, so a missing row means the same defaults everywhere.
+
+## One writer per table
+
+Every table has one owner, the one module that inserts, updates and deletes its rows, listed in `packages/db/src/owners.ts`.
+Most owners are worker services; the web app changes their tables through the worker's internal API.
+Any server code may read any table.
+The `open-bot/table-owners` lint rule fails a write anywhere but the owner, so a rule about a table (a lock, a revision check, an event to publish) lives in one place.
+A module that must change a few columns in its own transaction, like memory stopping the turns that read old memory, is listed under `shared` with those columns, and the rule lets it set only them.
+`pnpm test:scripts` fails when a `shared` entry no longer writes its table, so the list only shrinks.
+
+## Advisory locks
+
+Advisory locks are named in `LOCKS` in `packages/db/src/locks.ts` and taken with `lockUntilCommit()`, or with `withTryLock()` for one held across calls to other services, like a screen's.
+`withTryLock()` gives up at once when someone else holds the lock, unless it is told how long to wait for them to let go (`waitMs`).
+A waiter holds one of the pool's 10 connections while it waits, and `waitMs` counts only the wait for the lock, not the wait for a free connection before it.
+So only rare, short work waits: your own actions on a screen, and the worker's check after botd says you let go of one.
+A connection whose lock can't be accounted for (an error while locking, rolling back or unlocking) is closed instead of going back to the pool, which lets the lock go.
+The caller gets the first error: the action's, or what failed while waiting, never the rollback's or unlock's that followed it; an unlock that fails after the action failed is reported to `onUnlockError` for the log, or written to the console as a warning when the caller passes none.
+The web app and the worker take the same locks by the same keys, since both deploy from one commit.
+
+## Migrations
+
+Migrations are generated SQL files in `packages/db/drizzle/`; `meta/_journal.json` records their authoritative order.
+The history starts at one baseline, `packages/db/drizzle/0000_baseline.sql`, which creates the whole schema in an empty database.
+drizzle-kit generated it from the schema files, and the statements it cannot generate are in it by hand, each under a comment that starts "By hand": the `vector` extension, the functions `model_blob_search_text` and `model_blob_jsonb`, and lz4 compression on `model_blobs.content` and `codex_events.payload`.
+From the baseline on, a schema change is an ordinary generated migration, which also rewrites the rows it changes.
+
+```sh title="Terminal"
+pnpm db:generate   # write a new migration from changes to the schema
+pnpm db:migrate    # apply pending migrations
+```
+
+The baseline runs `CREATE EXTENSION IF NOT EXISTS vector`, so the database must have pgvector available.
+The local Compose file uses the `pgvector/pgvector:pg17` image.
+
+## Failed queries
+
+A query's parameters can hold anything the owner typed, and anything may log a failed query's error whole, including Next.js and Better Auth for errors no code caught.
+So values are taken out where the error is made (`packages/db/src/errors.ts`).
+Drizzle's `DrizzleQueryError` is patched (`patches/drizzle-orm@0.45.4.patch`) so it never keeps the parameters, and its message is only the failed SQL.
+Every pool from `createPool` uses a client that rebuilds Postgres's own error without `detail`, `where`, `hint` or `internalQuery`.
+Its message stays when its SQLSTATE class only names things (a constraint violation, a deadlock, a missing column), and otherwise becomes `The database refused the query (SQLSTATE 22021).`, since a data error's message can quote the value it refused.
+
+## Lost connections
+
+When the database restarts or ends a connection, every idle connection a pool holds fails at once.
+`createPool(url, { onIdleError })` takes a handler for that, so each app logs it (without values) instead of crashing on the pool's unhandled `error` event; the pool has already dropped the connection and opens a new one when it next needs it.
+A connection taken out of the pool, by a transaction say, fails its next query instead, so whoever holds it hears about it; `createPool` gives every connection an `error` listener, since the pool listens only while it holds one.
+One kept to `LISTEN` adds its own listener to replace it.
+A transaction gives its connection back to the pool however it ends, even when the connection is lost while `begin` is still running.
+Upstream Drizzle runs `begin` before its `try`, so such a connection stayed taken out forever: the pool kept counting it, and `pool.end()` never resolved, which hangs the worker's shutdown.
+The same patch (`patches/drizzle-orm@0.45.4.patch`) moves `begin` inside, and gives a connection whose `begin` or `rollback` failed back with that error, so the pool closes it; `packages/db/src/pool.integration.test.ts` cuts a connection at `begin` to check it.
+The worker's `SignalListener` (`apps/worker/src/signal-listener.ts`) drops a failed one, listens again on a new one (waiting from 1 s up to 30 s between tries), and then answers every signal once, since any sent in between were missed.

@@ -29,12 +29,12 @@ The four services built from the repository use its root as their root directory
 With the root as every service's root directory, any push to the deploy branch would rebuild all four services.
 Each service instead has watch paths: a push redeploys it only when it changes a file the service builds from.
 
-| Service    | Redeploys on changes to                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `web`      | `apps/web` and the `domain`, `api`, `db`, `accounts` and `memory` packages                                   |
-| `worker`   | `apps/worker` and the `domain`, `api`, `db`, `accounts`, `memory`, `agent`, `egress` and `page-kit` packages |
-| `pages`    | `apps/pages` and the `domain`, `db` and `page-kit` packages                                                  |
-| `computer` | `images/computer`, `apps/botd` and the `domain`, `egress` and `page-kit` packages                            |
+| Service    | Redeploys on changes to                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `web`      | `apps/web` and the `domain`, `api`, `db`, `agent`, `chat-core`, `integrations` and `memory` packages             |
+| `worker`   | `apps/worker` and the `domain`, `api`, `db`, `integrations`, `memory`, `agent`, `egress` and `page-kit` packages |
+| `pages`    | `apps/pages` and the `domain`, `db` and `page-kit` packages                                                      |
+| `computer` | `images/computer`, `apps/botd` and the `domain`, `api`, `egress` and `page-kit` packages                         |
 
 Changes to the root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.base.json` or `patches/` (dependency patches that `pnpm install` applies) redeploy every service.
 `AGENTS.md`, `CLAUDE.md` and test files never trigger a deploy, so a docs-only push deploys nothing.
@@ -138,7 +138,9 @@ Give the worker a public domain on port 4001.
 Browsers connect to its `/vnc` endpoint and the desktop app to `/egress/agent` directly, with short-lived signed tokens.
 Every other route needs `WORKER_SECRET`.
 
-Turn off any "sleep when idle" feature for the worker and the computer, so schedules, polling and sessions keep running.
+Keep the worker awake: turn off any "sleep when idle" feature for it, so schedules, polling and sessions keep running.
+The computer may sleep: set `COMPUTER_LIFECYCLE_ENABLED=true` on both the worker and the computer, and the worker stops the computer's work after `COMPUTER_IDLE_MINUTES` without any and wakes it on demand (see [Sleep and wake](/docs/architecture/computer#sleep-and-wake)).
+On Railway, the web app, the pages service and the computer have "sleep when idle" on in `.railway/railway.ts`.
 
 ## 5. The web app
 

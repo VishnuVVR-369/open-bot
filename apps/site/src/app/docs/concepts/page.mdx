@@ -11,6 +11,97 @@ This page defines each one and shows how they fit together.
   <ConceptsDiagram />
 </Figure>
 
+## At a glance
+
+The code, the UI and these docs use the same word for each idea.
+
+<Glossary
+  terms={[
+    {
+      term: "Teammate",
+      href: "/docs/concepts#teammate",
+      meaning: "One AI agent you work with, with its own job, instructions and screen",
+    },
+    {
+      term: "Lead",
+      href: "/docs/concepts#teammate",
+      meaning: "The teammate that answers group chats when you don't mention anyone",
+    },
+    {
+      term: "Area",
+      href: "/docs/concepts#teammate",
+      meaning:
+        "An area of life, like Career or Finance, that groups teammates in lists; one per teammate",
+    },
+    {
+      term: "Chat",
+      href: "/docs/concepts#chat",
+      meaning: "A conversation: direct with one teammate, or a group",
+    },
+    {
+      term: "Run",
+      href: "/docs/concepts#run",
+      meaning: "One queued unit of teammate work, started by a trigger",
+    },
+    {
+      term: "Thread and turn",
+      href: "/docs/concepts#thread-and-turn",
+      meaning: "A Codex conversation, and one request on it; every run is one turn",
+    },
+    {
+      term: "Computer",
+      href: "/docs/concepts#the-computer-screens-and-leases",
+      meaning: "The shared Linux machine teammates work on, with its own browser",
+    },
+    {
+      term: "Screen",
+      href: "/docs/concepts#the-computer-screens-and-leases",
+      meaning: "A desktop session on the computer, one per teammate",
+    },
+    {
+      term: "Lease",
+      href: "/docs/concepts#the-computer-screens-and-leases",
+      meaning: "Who holds a screen's input right now: its teammate, you, or nobody",
+    },
+    {
+      term: "Screen takeover",
+      href: "/docs/concepts#the-computer-screens-and-leases",
+      meaning: "You controlling a screen; the teammate waits until you hand it back",
+    },
+    {
+      term: "Approval",
+      href: "/docs/concepts#approvals",
+      meaning: "A decision a teammate waits on you for",
+    },
+    {
+      term: "Automation",
+      href: "/docs/concepts#automations",
+      meaning:
+        "Anything that wakes a teammate without you: schedules, page watches, webhooks, account triggers",
+    },
+    {
+      term: "Integration",
+      href: "/docs/concepts#integrations",
+      meaning: "Anything a teammate uses outside the computer: connections and accounts",
+    },
+    {
+      term: "Page",
+      href: "/docs/architecture/pages",
+      meaning: "An HTML page a teammate publishes, shown on its own origin",
+    },
+    {
+      term: "Memory",
+      href: "/docs/concepts#memory",
+      meaning: "What teammates know about you and their work, shared or per teammate",
+    },
+    {
+      term: "Desktop app",
+      href: "/docs/architecture/desktop-and-egress",
+      meaning: 'The Mac app; "desktop" means only this',
+    },
+  ]}
+/>
+
 ## Teammate
 
 A teammate is an AI worker with a job, a row in the `teammates` table.
@@ -21,7 +112,8 @@ Each teammate has:
 - a **role** ("chief of staff") and free-form **instructions** (its job description);
 - an **autonomy** level: `full`, `risky` or `everything`, which decides what needs your approval (see [Approvals](#approvals));
 - a **model** and a **reasoning effort**, passed to Codex on every turn;
-- an optional **monthly budget** and **auto-approve amount** for purchases.
+- an optional **monthly budget** and **auto-approve amount** for purchases;
+- an optional **area** of life, like Career or Finance, which groups teammates in the app's lists.
 
 One teammate can be marked the **lead**.
 It leads group chats when you don't mention anyone.
@@ -63,6 +155,8 @@ That reason is its **trigger**:
 | `task`                    | You or a teammate asked it to start a task from the board.                 |
 | `swarm` / `swarm_results` | A helper's part of a swarm, or the merged results coming back to the lead. |
 | `email`                   | An email arrived at the teammate's address.                                |
+| `gmail`                   | New mail in your Gmail matched a trigger.                                  |
+| `calendar`                | An event on your calendar is about to start.                               |
 
 A run moves through a small set of states, described in [Data and events](/docs/architecture/data#run-states).
 At most one run per teammate per lane of a chat executes at a time.
@@ -115,7 +209,7 @@ It is the working directory of all its Codex threads, and holds:
 ## Tools
 
 Codex has built-in tools: a shell, file edits and web search.
-open-bot adds about forty **dynamic tools** of its own, like `desktop_click`, `request_approval`, `schedule_task` and `remember_memory`.
+open-bot adds about fifty **dynamic tools** of its own, plus tools for your Gmail, Calendar and Notion, like `desktop_click`, `request_approval`, `schedule_task` and `remember_memory`.
 When the model calls one, Codex sends the call to the worker, which does the work and returns the result.
 See [Teammate tools](/docs/reference/tools).
 
@@ -132,9 +226,22 @@ Automations wake a teammate without you:
 - **Schedules**: a recurring cron routine or a one-time reminder.
 - **Page watches**: a web page checked on an interval, firing when it changes.
 - **Webhooks**: a secret URL that other services can call.
+- **Account triggers**: new mail in your Gmail that matches a search, or an event on your calendar that is about to start.
 
-All three start runs in the teammate's main chat, each in its own lane.
+All of them start runs in the teammate's main chat, each in its own lane.
 The tools that create them are on [Teammate tools](/docs/reference/tools#automations).
+
+## Integrations
+
+An integration is anything a teammate uses outside the computer.
+There are two kinds:
+
+- A **connection** is an MCP server, with a token as a header or an environment variable.
+  It is shared with every teammate, or given only to some of them.
+- An **account** is your own Google (Gmail and Calendar) or Notion, connected with OAuth and stored in `account_connections`.
+  Its tools load on demand, in the `gmail`, `calendar` and `notion` namespaces.
+
+The tools are on [Teammate tools](/docs/reference/tools#your-accounts), and how accounts are stored is on [Data and events](/docs/architecture/data#accounts).
 
 ## Memory
 

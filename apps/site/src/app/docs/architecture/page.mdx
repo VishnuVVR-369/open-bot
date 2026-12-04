@@ -22,6 +22,8 @@ This page shows what each one owns, every connection between them, and the reaso
 | Desktop app | `apps/desktop`                    | A native window for the web UI, notifications, and the egress agent                                                        | Store any data of its own             |
 | Pages       | `apps/pages`                      | Showing published [pages](/docs/architecture/pages), on an origin of its own                                               | Know who you are, or write anything   |
 
+The [Android app](/docs/architecture/mobile) (`apps/mobile`) runs no server of its own, so it isn't in the table: it calls the web app's API like a browser tab does, watches screens through the worker, and can run the egress agent like the desktop app.
+
 The shared code lives in `packages/*`:
 
 | Package               | Used by               | What it holds                                                                                                     |
@@ -125,8 +127,9 @@ Each process retries its connections:
 1. **Postgres** starts. The web app and the worker fail fast without it, so it comes first in practice.
 2. **The worker** creates the single-row tables if missing, marks runs that were executing before a restart as `interrupted`, then connects to botd's `/events` socket and retries with backoff (1 s up to 10 s).
 3. **botd** prepares the filesystem, loads the cookie jar, starts `codex app-server` and waits for its `/readyz`, then listens on port 7000.
+   With [sleep and wake](/docs/architecture/computer#sleep-and-wake) on, Codex starts when the worker first wakes the computer instead.
 4. When the worker's `/events` socket opens, it connects to Codex through `/codex`, signs in, writes the saved skills to the computer, and starts claiming queued runs.
-5. **The web app** can start any time. Without the worker, actions fail with "The worker isn't running" and pages still load.
+5. **The web app** can start any time. Without the worker, actions fail with a 503 ("The operation did not respond in time") and pages still load.
 
 Screens don't start with the computer.
 botd starts one the first time its teammate uses the screen, or when you take it over or wake it from the app.

@@ -80,6 +80,18 @@ export const docs: DocSection[] = [
           "The Postgres schema, the run queue, the append-only event log and the NOTIFY channels.",
       },
       {
+        href: "/docs/architecture/database",
+        title: "The database",
+        description:
+          "Conventions, who writes each table, advisory locks, migrations, failed queries and lost connections.",
+      },
+      {
+        href: "/docs/architecture/model-logs",
+        title: "Model logs and usage",
+        description:
+          "Every model request and Codex message the worker records, how usage is counted from them, and how long they are kept.",
+      },
+      {
         href: "/docs/architecture/pages",
         title: "The pages service",
         description:

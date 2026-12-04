@@ -63,8 +63,9 @@ A passkey sign-in from "Forgot password?" goes to setting a new password instead
 
 ## Calling the worker
 
-`src/lib/server/worker.ts` is a small `fetch` wrapper.
-It sends the shared `WORKER_SECRET` in an `x-worker-secret` header, times out after 30 seconds by default, and throws a `WorkerError` with the worker's status and message.
+`src/lib/server/worker.ts` is the typed oRPC client for the worker's `workerContract`.
+It sends the shared `WORKER_SECRET` in an `x-worker-secret` header, and a call takes 5 minutes at most unless it sets its own limit (the status read waits 2.5 seconds).
+Every failure is a `WorkerError` with the worker's status and message; a worker that can't be reached or doesn't answer in time is a 503.
 If the worker can't be reached at all, the error is a 503 that says to start it.
 
 The worker's chat service (`apps/worker/src/features/chat/service.ts`) saves every message.

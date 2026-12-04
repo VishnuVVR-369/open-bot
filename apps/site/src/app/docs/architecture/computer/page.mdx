@@ -70,7 +70,8 @@ Every desktop action has to go through a dynamic tool, the worker, and botd, whi
 4. Removes the X display locks and sockets (`/tmp/.X<n>-lock`, `/tmp/.X11-unix/X<n>`) a previous boot left behind. No X server runs before botd starts one, but a container restarted after a crash keeps its `/tmp`, and Xvfb refuses a display whose lock names a pid that now belongs to another process.
 5. Loads the screens a one-time code protects, and the shared cookie jar.
 6. Starts `codex app-server --listen ws://127.0.0.1:4500` as `agent`, with `restart: "always"`, and waits for its `/readyz`.
-7. Starts the SOCKS5 egress proxy on `127.0.0.1:1080`.
+   With `COMPUTER_LIFECYCLE_ENABLED`, it skips this step: Codex starts when the worker wakes the computer (see [Sleep and wake](#sleep-and-wake)).
+7. Starts the SOCKS5 egress proxy on `127.0.0.1:1080`, and the page preview server on port 7080 (see [The pages service](/docs/architecture/pages)).
 8. Listens on `0.0.0.0:7000`.
 9. Sweeps screens every 5 seconds (idle leases, idle screens) and syncs cookies every 2 seconds.
 
@@ -279,6 +280,31 @@ Vault secrets are typed with `xdotool type --file -`, reading from stdin rather 
 
 `GET /healthz` is unauthenticated and only says that botd is up.
 It doesn't prove that a browser can start, which is checked separately by starting a screen.
+
+## Sleep and wake
+
+On Railway, a service that sends no traffic for a while can sleep, which stops the computer's billing while nobody needs it.
+`COMPUTER_LIFECYCLE_ENABLED`, set to the same value on the worker and the computer, lets the computer take part: botd stops Codex and every screen when the worker says it is idle, and starts them again on demand.
+With it off, botd starts Codex at boot and the computer stays awake.
+
+Two state machines share the work:
+
+- **The worker** (`ComputerLifecycle` in `apps/worker/src/computer/lifecycle.ts`) decides when the computer is needed.
+  Every call that needs the computer, such as a run or a route marked `wakesComputer`, holds it for as long as it runs.
+  The first hold wakes the computer: it asks botd for a controller lease and to `ensure` Codex, then reconnects to botd, the egress tunnel and Codex, and writes the saved skills again.
+  A wake has 2 minutes; if it fails, the call fails with a 503 and the next one tries again.
+  While awake, the worker renews its lease every 15 seconds.
+- **botd** (`ComputeLifecycle` in `apps/botd/src/lifecycle.ts`) owns what runs.
+  It takes orders only from the worker holding the current lease, which lasts 45 seconds, and it never stops anything because that worker went away.
+
+When the last hold ends, the worker waits `COMPUTER_IDLE_MINUTES` (default 5) and then asks botd to quiesce.
+It does not ask while a run is executing, Codex is signing in, or anyone, a teammate or you, holds a screen's lease.
+botd refuses with `409` while work is still running there: a screen is busy, a page check is running, or the `agent` user has a background process, such as a long download.
+The worker then tries again after another idle period.
+To quiesce, botd saves the cookies, stops every screen and Codex, waits for the `agent` user's processes to exit, and persists the cookie jar, so nothing on the computer keeps the service awake.
+
+Reading the computer's status never wakes it, and the worker keeps no connection open to a sleeping computer.
+The lifecycle routes are listed under [botd](/docs/reference/http-api#botd), and `pnpm test:computer-sleep` runs sleep and wake cycles against a real computer image.
 
 ## The volume
 

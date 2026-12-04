@@ -12,11 +12,15 @@ This page lists them, so you can find where any request is handled.
 
 ### Public endpoints
 
-| Method and path                          | Auth        | Purpose                                                                 |
-| ---------------------------------------- | ----------- | ----------------------------------------------------------------------- |
-| `GET`, `POST`, `PUT` `/api/hooks/:token` | The token   | A teammate's webhook. Body up to 256 KB. Returns `202` with the run id. |
-| `POST /api/inbound/email/:token`         | The token   | Postmark's inbound email webhook                                        |
-| `/api/auth/*`                            | Better Auth | Sign-in, sign-up (owner only), passkeys, sessions                       |
+| Method and path                          | Auth        | Purpose                                                                                                                                                        |
+| ---------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`, `POST`, `PUT` `/api/hooks/:token` | The token   | A teammate's webhook. Body up to 256 KB. Returns `202` with the run id.                                                                                        |
+| `POST /api/inbound/email/:token`         | The token   | Postmark's inbound email webhook                                                                                                                               |
+| `/api/auth/*`                            | Better Auth | Sign-in, sign-up (owner only), passkeys, sessions                                                                                                              |
+| `GET /api/accounts/:provider/callback`   | OAuth state | Where Google or Notion sends you back after you connect an account. The state must be one your session started in the last 10 minutes, and works once.         |
+| `POST /api/egress/device/token`          | The device  | A paired phone's egress token, before it opens the tunnel (see [Your phone as a connection](/docs/architecture/desktop-and-egress#your-phone-as-a-connection)) |
+| `POST /api/egress/device/unavailable`    | The device  | The woken phone can't carry traffic right now (mobile data, battery, its cap)                                                                                  |
+| `POST /api/egress/device/push-token`     | The device  | The phone's new FCM token, which the worker wakes it with from then on                                                                                         |
 
 ### The API
 
@@ -34,6 +38,10 @@ A call may send up to 8 MB, which the biggest input, a 2 MB teammate file, fits 
 | `schedules`, `triggers`                            | Automations and their recent runs                                          |
 | `tasks`, `skills`, `vault`, `memory`, `profile`    | Each page's data; memory with its history and what a reply was given       |
 | `connections`, `accounts`, `email`                 | Integrations, and how to set them up                                       |
+| `areas`, `proposals`                               | Areas of life, and teammates' suggested instructions                       |
+| `takeovers`, `screenOperations`                    | Screen takeovers, and typing a code on a screen                            |
+| `runs`, `swarms`, `uploads`                        | Retrying, stopping and rating runs; a swarm's messages; an upload's state  |
+| `egress`, `chatgpt`                                | Where the browser goes online, and the ChatGPT sign-in                     |
 | `push`, `settings`                                 | Push status, usage, the API key fallback, plan limits                      |
 | `pages`, `search`, `files`, `screens`              | The page library, ⌘K search, the computer's files, screens and last frames |
 | `modelLogs`                                        | Model logs: runs, requests, tools, usage and retention                     |
@@ -123,8 +131,7 @@ Procedures marked `wakesComputer` in the contract wake a sleeping computer first
 A request the web app gives up on stops waiting for the computer.
 Reading status never wakes it.
 
-The paths are a contract between deployed versions too: Railway deploys the web app and the worker separately, so for a few minutes either can be older.
-A path or input field is removed only once no deployed web app calls it.
+The web app and the worker deploy from one commit, so a path or field changes on both sides in the same change, with nothing kept for an older caller.
 
 ### Runs and messages
 

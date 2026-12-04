@@ -84,17 +84,17 @@ Plan requests go through the model proxy with that login in their headers: the w
 ## Model logs
 
 The worker logs every model request that goes through the model proxy and every memory AI request, in the `model_*` tables.
-It also logs every message between itself and Codex, in `codex_events`, and the turns of each run, in `run_turns` (see [Data](/docs/architecture/data#model-logs)).
+It also logs every message between itself and Codex, in `codex_events`, and the turns of each run, in `run_turns` (see [Model logs](/docs/architecture/model-logs#what-is-logged)).
 
 - **What they hold.** Requests and responses are stored as sent: your messages, what teammates read and wrote, tool calls and their output, and the model's encrypted reasoning.
   Treat them like the rest of the database.
-  Only the owner can read them, in Settings, Model logs (see [Data](/docs/architecture/data#where-they-are-shown)); every procedure that serves them needs the owner's session.
+  Only the owner can read them, in Settings, Model logs (see [Model logs](/docs/architecture/model-logs#where-they-are-shown)); every procedure that serves them needs the owner's session.
   So does the JSONL export, which holds the requests in full, as stored; a file you download is yours to keep safe.
 - **How long they are kept.** Forever, unless you choose a window under Settings, Model logs, Retention.
-  Then a daily sweep removes the bodies of older requests and Codex messages, including any text in a request's parameters, and keeps their numbers, statuses and tool names (see [Data](/docs/architecture/data#retention)).
+  Then a daily sweep removes the bodies of older requests and Codex messages, including any text in a request's parameters, and keeps their numbers, statuses and tool names (see [Model logs](/docs/architecture/model-logs#retention)).
 - **What they never hold.** Headers that carry a credential (authorization, cookies, API keys, tokens, secrets) are dropped before anything is saved, so neither your API key nor the computer's ChatGPT token reaches the logs on their way to the model.
   They can still be in a request's content if a teammate read them and showed them to the model (see below).
-  The same headers are dropped from the header objects the model sends back in its events and errors; exactly what that covers, and what it doesn't, is under [Data](/docs/architecture/data#model-logs).
+  The same headers are dropped from the header objects the model sends back in its events and errors; exactly what that covers, and what it doesn't, is under [Model logs](/docs/architecture/model-logs#what-is-logged).
   The `chatgpt-account-id` header, which names your ChatGPT account, is dropped the same way.
   A memory AI request keeps only its `content-type` header, and its endpoint without credentials, query or fragment.
 - **What `codex_events` holds.** Each message's method, its thread, turn and item, and its payload: your messages and each turn's input, the items Codex streamed (commands with their output, file changes with their diffs, MCP and open-bot tool calls with their results), approvals, thread settings, and file contents' sizes.
@@ -137,7 +137,7 @@ It also logs every message between itself and Codex, in `codex_events`, and the 
 
 - **Page watches** fetch from the worker and refuse private, loopback and metadata addresses in production (`WATCH_ALLOW_PRIVATE_URLS=false`), at every redirect.
 - **The egress agent** refuses any destination whose name resolves to a private or local address, and connects to the checked address to defeat DNS rebinding. A teammate can't reach your home network.
-- **Webhooks** are rate limited to 30 runs an hour each, and bodies to 256 KB.
+- **Webhooks** are rate limited to 30 runs an hour each, and bodies to 256 KB. Gmail and Calendar triggers have the same hourly limit, so a flood of mail can't run up a bill either.
 - **Prompt injection.** Watched pages, webhook payloads, emails, `browser_read_page` results and everything read from your accounts are wrapped in notes that mark them as outside data. That reduces the risk but can't remove it, which is why approvals and budgets don't depend on the model's judgment.
 
 ## Your accounts
