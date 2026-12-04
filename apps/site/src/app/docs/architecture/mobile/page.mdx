@@ -119,6 +119,18 @@ A few things are plain HTTP on the web app, because they carry bytes or streams,
 | `GET /api/pages/versions/<id>/thumbnail` | Page card pictures, in light or dark                                                                                            | `src/features/pages/pages.ts`                                  |
 | `GET /api/desktop/token`                 | A short-lived token for the screen viewer                                                                                       | `src/features/computer/components/screen-view.tsx`             |
 
+## Lists in your own order
+
+Home lists teammates and the Chats tab's Groups filter lists group chats in the order you set, the same order as the web app's sidebar (`teammates.position` and `chats.position`, see [the web app](/docs/architecture/web-app)).
+Hold a row and drag it: a line shows where it lands, in its own list or, on Home, in another area, and letting go there saves the new order (`teammates.arrange`, `chats.reorderGroups`).
+Holding a row and letting go without dragging does what holding it always did: Home opens the teammate's profile, and Chats opens the chat's menu.
+With TalkBack, each row has Move up and Move down actions instead.
+
+`DragOrder` and `DragRow` in `src/components/drag-order.tsx` do it with React Native's own touch responders, with no gesture library.
+A long press lifts the row, the list's container takes the touch from it on the next move, and the scroll view around stops scrolling until the row is put down.
+Where a row lands is pure (`nearestGap()` and `droppedOrder()` in `src/lib/drag-order.ts`), on the shared rules of a move in `packages/domain/src/lists/order.ts`.
+The list moves at once, before the write, and a write that fails reads the list again, which puts back the server's order (`arrangeOptimistically()` in `src/features/teammates/optimistic.ts`, `reorderGroupsOptimistically()` in `src/features/chat/group-order.ts`).
+
 ## The outbox
 
 Every message the phone sends goes through one outbox, so a message written offline survives the app being killed and each chat's messages arrive in the order you wrote them.

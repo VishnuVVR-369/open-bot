@@ -10,6 +10,7 @@ import {
   StatusLine,
 } from "@/features/teammates/components/teammate-avatar";
 import { Card, Section } from "@/components/section";
+import { DragOrder, DragRow, type DragHandlers } from "@/components/drag-order";
 import { Text } from "@/components/text";
 import { conversationWith } from "@/features/chat/chats";
 import { haptics } from "@/lib/haptics";
@@ -17,6 +18,7 @@ import { useNewDirectChat } from "@/features/chat/hooks";
 import { ago } from "@/lib/time";
 import { useColors, space } from "@/theme";
 import { teammateSections } from "@/features/home/home";
+import { arrangeTeammates } from "@/features/teammates/areas";
 
 /**
  * One teammate: their face, name and job, and their status from the fixed list (the same words as
@@ -28,12 +30,15 @@ function TeammateRow({
   first,
   computerOffline,
   onPress,
+  drag,
 }: {
   teammate: TeammateSummary;
   chat: ChatSummary | undefined;
   first: boolean;
   computerOffline: boolean;
   onPress: () => void;
+  /** Holding and dragging it; null for the copy that follows your finger. */
+  drag: DragHandlers | null;
 }) {
   const colors = useColors();
   const activity = teammateActivity(teammate, computerOffline);
@@ -42,12 +47,12 @@ function TeammateRow({
   return (
     <Pressable
       onPress={onPress}
-      onLongPress={() => {
-        haptics.press();
-        router.push(`/teammates/${teammate.id}`);
-      }}
+      onLongPress={drag?.onLongPress}
+      onPressOut={drag?.onPressOut}
+      accessibilityActions={drag?.accessibilityActions}
+      onAccessibilityAction={drag?.onAccessibilityAction}
       accessibilityRole="button"
-      accessibilityHint={`Hold to see ${teammate.name}'s profile`}
+      accessibilityHint={`Hold to see ${teammate.name}'s profile, or hold and drag to move`}
       accessibilityLabel={[
         teammate.name,
         teammate.isLead ? "lead" : null,
@@ -60,7 +65,8 @@ function TeammateRow({
       android_ripple={{ color: colors.muted }}
       style={[
         styles.teammate,
-        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+        !first &&
+          drag && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
       ]}
       testID="teammate"
     >
@@ -108,11 +114,14 @@ export function Teammates({
   areas,
   chats,
   computerOffline,
+  onLift,
 }: {
   teammates: TeammateSummary[];
   areas: readonly Area[];
   chats: ChatSummary[];
   computerOffline: boolean;
+  /** A row is held up to move: Home stops scrolling until it's put down. */
+  onLift: (lifted: boolean) => void;
 }) {
   const colors = useColors();
   const newChat = useNewDirectChat();
@@ -124,22 +133,45 @@ export function Teammates({
     else newChat.mutate(teammate.id);
   };
   const sections = teammateSections(teammates, areas);
-  const rows = (list: TeammateSummary[]) =>
+  // Each list by its key: teammates in no area under `NONE`, an area's under its id.
+  const lists = new Map<string, string[]>([
+    [NONE, sections.loose.map((teammate) => teammate.id)],
+    ...sections.areas.map(
+      ({ area, teammates: members }) =>
+        [area.id, members.map((member) => member.id)] as [string, string[]],
+    ),
+  ]);
+  const rows = (list: TeammateSummary[], key: string) =>
     list.map((teammate, index) => (
-      <TeammateRow
+      <DragRow
         key={teammate.id}
-        teammate={teammate}
-        chat={conversationWith(teammate, chats)}
-        first={index === 0}
-        computerOffline={computerOffline}
-        onPress={() => open(teammate)}
-      />
+        id={teammate.id}
+        list={key}
+        label={teammate.name}
+        onHold={() => router.push(`/teammates/${teammate.id}`)}
+      >
+        {(drag) => (
+          <TeammateRow
+            teammate={teammate}
+            chat={conversationWith(teammate, chats)}
+            first={index === 0}
+            computerOffline={computerOffline}
+            onPress={() => open(teammate)}
+            drag={drag}
+          />
+        )}
+      </DragRow>
     ));
   return (
-    <>
+    <DragOrder
+      lists={lists}
+      onLift={onLift}
+      onDrop={(list, ids) => void arrangeTeammates(list === NONE ? null : list, ids)}
+      style={styles.roster}
+    >
       {sections.loose.length > 0 && (
         <Section title="Teammates">
-          <Card>{rows(sections.loose)}</Card>
+          <Card>{rows(sections.loose, NONE)}</Card>
         </Section>
       )}
       {sections.areas.map(({ area, teammates: members }) => {
@@ -161,15 +193,20 @@ export function Teammates({
               </Text>
             }
           >
-            <Card tint={needsYou ? colors.attention : undefined}>{rows(members)}</Card>
+            <Card tint={needsYou ? colors.attention : undefined}>{rows(members, area.id)}</Card>
           </Section>
         );
       })}
-    </>
+    </DragOrder>
   );
 }
 
+/** The key of the list of teammates in no area. */
+const NONE = "none";
+
 const styles = StyleSheet.create({
+  // The sections keep Home's spacing between them, as they did as its own children.
+  roster: { gap: space(7) },
   teammate: {
     flexDirection: "row",
     alignItems: "center",

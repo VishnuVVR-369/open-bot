@@ -1,4 +1,5 @@
 import type { TeammateSummary } from "@open-bot/api";
+import { arrangeInArea } from "@open-bot/domain";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../../lib/query";
 
@@ -59,5 +60,27 @@ export async function setAreaOptimistically<E>(
   put(areaId);
   const { error } = await write();
   if (error && before !== undefined) put(before);
+  return error;
+}
+
+/**
+ * Puts teammates in an area (or none) in this order in the list at once, then writes it. A read of
+ * the team on its way is called off first, so an answer from before the drop can't move them
+ * back; a write that fails reads the team again, which puts back what the server kept. Resolves
+ * with the write's error, or null.
+ */
+export async function arrangeOptimistically<E>(
+  client: QueryClient,
+  areaId: string | null,
+  teammateIds: string[],
+  write: () => Promise<{ error: E | null }>,
+): Promise<E | null> {
+  const key = queryKeys.teammates;
+  await client.cancelQueries({ queryKey: key, exact: true });
+  client.setQueryData<readonly TeammateSummary[]>(key, (team) =>
+    team ? arrangeInArea(team, areaId, teammateIds) : team,
+  );
+  const { error } = await write();
+  if (error) await client.invalidateQueries({ queryKey: key, exact: true });
   return error;
 }

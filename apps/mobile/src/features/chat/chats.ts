@@ -35,7 +35,6 @@ export function chatSubtitle(
   }
 }
 
-/** What a chat is called in lists. */
 /** A direct chat titled after what it's about, not named after its teammate. */
 export function namedForTopic(
   chat: Pick<ChatSummary, "kind" | "title">,
@@ -44,6 +43,7 @@ export function namedForTopic(
   return chat.kind === "direct" && Boolean(teammate) && chat.title !== teammate!.name;
 }
 
+/** What a chat is called in lists. */
 export function chatTitle(chat: ChatSummary, teammate: TeammateSummary | undefined): string {
   if (chat.kind === "scheduled") return `${teammate?.name ?? ""} · Scheduled`;
   if (chat.kind === "inbox") return `${teammate?.name ?? ""} · Email`;

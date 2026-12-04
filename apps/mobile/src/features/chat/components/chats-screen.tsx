@@ -1,7 +1,7 @@
 import type { TeammateSummary, ChatSummary } from "@open-bot/api";
-import { plainText, type TeammateActivity } from "@open-bot/domain";
+import { groupChatsInOrder, plainText, type TeammateActivity } from "@open-bot/domain";
 import { safe } from "@orpc/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
 import {
   Archive,
@@ -23,6 +23,7 @@ import {
   ComputerOfflineNotice,
   ConnectionNotice,
 } from "@/features/computer/components/connection-notice";
+import { type DragHandlers, DragOrder, DragRow } from "@/components/drag-order";
 import { FilterChips } from "@/components/filter-chips";
 import { HeaderActions, HeaderButton } from "@/features/home/components/header-actions";
 import { Separator } from "@/components/list-row";
@@ -35,6 +36,7 @@ import { errorMessage } from "@/lib/errors";
 import { haptics } from "@/lib/haptics";
 import { animateLayout } from "@/lib/motion";
 import { queryKeys } from "@/lib/query";
+import { reorderGroupsOptimistically } from "@/features/chat/group-order";
 import { useChats } from "@/features/chat/hooks";
 import type { UnsentSummary } from "@/features/chat/outbox/pending";
 import { useUnsent } from "@/features/chat/outbox/use-outbox";
@@ -91,6 +93,7 @@ function ChatRow({
   computerOffline,
   unsent,
   onLongPress,
+  drag,
 }: {
   chat: ChatSummary;
   teammates: TeammateSummary[];
@@ -98,6 +101,8 @@ function ChatRow({
   /** Messages the phone has for this chat and hasn't sent. */
   unsent: UnsentSummary | undefined;
   onLongPress: () => void;
+  /** In the Groups filter: hold and drag the row to move it. */
+  drag: DragHandlers | null;
 }) {
   const colors = useColors();
   const teammate = teammates.find((candidate) => candidate.id === chat.teammateId);
@@ -113,10 +118,16 @@ function ChatRow({
   return (
     <Pressable
       onPress={() => router.push(`/chats/${chat.id}`)}
-      onLongPress={() => {
-        haptics.press();
-        onLongPress();
-      }}
+      onLongPress={
+        drag?.onLongPress ??
+        (() => {
+          haptics.press();
+          onLongPress();
+        })
+      }
+      onPressOut={drag?.onPressOut}
+      accessibilityActions={drag?.accessibilityActions}
+      onAccessibilityAction={drag?.onAccessibilityAction}
       android_ripple={{ color: colors.muted }}
       accessibilityRole="button"
       accessibilityLabel={[
@@ -129,7 +140,9 @@ function ChatRow({
       ]
         .filter(Boolean)
         .join(", ")}
-      accessibilityHint="Hold for more options"
+      accessibilityHint={
+        drag ? "Hold for more options, or hold and drag to move" : "Hold for more options"
+      }
       style={styles.row}
       testID="chat"
     >
@@ -209,7 +222,24 @@ function ChatRow({
   );
 }
 
-/** Every conversation, the most recent first, with filters and a hold menu. */
+/** The one list the Groups filter puts in your order. */
+const GROUPS = "groups";
+
+/** Puts your group chats in this order, saying why if it couldn't. */
+async function reorderGroupChats(client: QueryClient, chatIds: string[]) {
+  const error = await reorderGroupsOptimistically(client, chatIds, () =>
+    safe(api.chats.reorderGroups({ chatIds })),
+  );
+  if (error) {
+    haptics.error();
+    Alert.alert("Couldn't move the group chat", errorMessage(error));
+  }
+}
+
+/**
+ * Every conversation, the most recent first, with filters and a hold menu. The Groups filter
+ * shows your group chats in your own order, the sidebar's, and a held row drags to a new place.
+ */
 export default function Chats() {
   const colors = useColors();
   const queryClient = useQueryClient();
@@ -217,6 +247,7 @@ export default function Chats() {
   const { data: teammates = [] } = useTeammates();
   const [filter, setFilter] = useState<Filter>("all");
   const [menuFor, setMenuFor] = useState<ChatSummary | null>(null);
+  const [moving, setMoving] = useState(false);
   const computerOffline = useComputerOffline();
   const unsent = useUnsent();
   const navigation = useNavigation();
@@ -252,7 +283,15 @@ export default function Chats() {
       ),
     [chats.data, unsent],
   );
-  const shown = useMemo(() => sorted.filter((chat) => matches(chat, filter)), [sorted, filter]);
+  const ordered = filter === "group";
+  const shown = useMemo(
+    () => (ordered ? groupChatsInOrder(sorted) : sorted.filter((chat) => matches(chat, filter))),
+    [sorted, filter, ordered],
+  );
+  const lists = useMemo(
+    () => new Map(ordered ? [[GROUPS, shown.map((chat) => chat.id)]] : []),
+    [ordered, shown],
+  );
   // Only offer the filters that would show something.
   const filters = FILTERS.filter(
     (entry) =>
@@ -294,9 +333,16 @@ export default function Chats() {
   if (chats.error && !chats.data)
     return <LoadError error={chats.error} onRetry={() => void chats.refetch()} />;
   return (
-    <View style={{ flex: 1 }}>
+    <DragOrder
+      lists={lists}
+      onLift={setMoving}
+      onDrop={(_, ids) => void reorderGroupChats(queryClient, ids)}
+      edgeToEdge
+      style={styles.screen}
+    >
       <FlatList
         data={shown}
+        scrollEnabled={!moving}
         keyExtractor={(chat) => chat.id}
         ListHeaderComponent={
           <View>
@@ -332,15 +378,24 @@ export default function Chats() {
             />
           )
         }
-        renderItem={({ item: chat }) => (
-          <ChatRow
-            chat={chat}
-            teammates={teammates}
-            computerOffline={computerOffline}
-            unsent={unsent.get(chat.id)}
-            onLongPress={() => setMenuFor(chat)}
-          />
-        )}
+        renderItem={({ item: chat }) => {
+          const row = (drag: DragHandlers | null) => (
+            <ChatRow
+              chat={chat}
+              teammates={teammates}
+              computerOffline={computerOffline}
+              unsent={unsent.get(chat.id)}
+              onLongPress={() => setMenuFor(chat)}
+              drag={drag}
+            />
+          );
+          if (!ordered) return row(null);
+          return (
+            <DragRow id={chat.id} list={GROUPS} label={chat.title} onHold={() => setMenuFor(chat)}>
+              {row}
+            </DragRow>
+          );
+        }}
       />
       <Sheet
         open={menuFor !== null}
@@ -371,11 +426,12 @@ export default function Chats() {
           />
         )}
       </Sheet>
-    </View>
+    </DragOrder>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   row: {
     flexDirection: "row",
     alignItems: "center",
