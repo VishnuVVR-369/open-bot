@@ -104,3 +104,22 @@ export function SchemaMap({
     </div>
   );
 }
+
+/** Terms and their meanings, each linking to where it is explained. Stacks on phones instead of scrolling. */
+export function Glossary({ terms }: { terms: { term: string; href: string; meaning: string }[] }) {
+  return (
+    <dl className="mt-6 divide-y divide-rule rounded-xl bg-sheet ring-1 ring-rule">
+      {terms.map((entry) => (
+        <div
+          key={entry.term}
+          className="grid gap-0.5 px-4 py-3 text-[0.9375rem] leading-snug sm:grid-cols-[10.5rem_minmax(0,1fr)] sm:gap-4 sm:px-5"
+        >
+          <dt className="font-medium">
+            <Link href={entry.href}>{entry.term}</Link>
+          </dt>
+          <dd className="text-graphite">{entry.meaning}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

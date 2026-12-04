@@ -79,5 +79,6 @@ Paths are relative to the repo root; symbols are in parentheses.
 
 - `apps/site/src/app/docs/architecture/worker/page.mdx`
 - `apps/site/src/app/docs/architecture/agent-runtime/page.mdx`
+- `apps/site/src/app/docs/architecture/model-logs/page.mdx`
 - `apps/site/src/app/docs/reference/tools/page.mdx`
 - `apps/site/src/app/docs/reference/http-api/page.mdx`

@@ -137,7 +137,7 @@ The worker serves them at `/model-proxy/<token>/<route>/...` on its own port, ne
   While the database can't be reached, a batch is retried with backoff for 5 minutes, and the queue holds at most 64 MB.
   Past either, the requests are dropped and a `model_log_gaps` row records them once the database answers again.
   When the database answers but refuses a batch, the writer saves its requests one at a time and drops only the ones it refuses, so one bad request never holds up the rest.
-  See [Data](/docs/architecture/data#model-logs) for the tables.
+  See [Model logs](/docs/architecture/model-logs) for the tables.
 - **Shutdown.** The HTTP server stops taking requests first, then the proxy waits up to 10 seconds for the requests still running to be logged, and only then does the writer save what is queued.
   Requests still running after that are recorded as a gap.
 - **Upstream failures.** When the upstream can't be reached the proxy answers 502, and when it breaks off mid-stream the proxy breaks Codex's stream too, so Codex retries as it would on a direct connection.
@@ -178,7 +178,7 @@ They are stored as sent, and joined to runs when the logs are read, never resolv
 
 ## The Codex event log
 
-Every JSON-RPC message between the worker and Codex is logged, both ways, in `codex_events` (see [Data](/docs/architecture/data#codex-events-turns-and-tool-calls)).
+Every JSON-RPC message between the worker and Codex is logged, both ways, in `codex_events` (see [Model logs](/docs/architecture/model-logs#codex-events-turns-and-tool-calls)).
 `CodexClient` takes an observer per connection, called for each message before it is handled or after it is sent; `CodexManager` passes one from `CodexEventTap` (`apps/worker/src/features/model-logs/codex-events.ts`).
 Logging never holds up a turn: the client ignores anything the observer throws, and the tap itself catches its own failures and counts them as lost.
 

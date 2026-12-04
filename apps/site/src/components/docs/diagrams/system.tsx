@@ -26,10 +26,10 @@ export function SystemDiagram() {
           />
           <Edge
             points={[
-              [146, 88],
-              [186, 88],
-              [186, 172],
-              [216, 172],
+              [146, 92],
+              [186, 92],
+              [186, 166],
+              [216, 166],
             ]}
             marker={m.arrow}
             start={m.arrow}
@@ -37,13 +37,34 @@ export function SystemDiagram() {
             at={[192, 131]}
             anchor="start"
           />
+          {/* The Android app reads through the web app's API, and reaches the worker for screens and egress. */}
+          <Edge
+            points={[
+              [146, 142],
+              [179, 142],
+              [179, 78],
+              [216, 78],
+            ]}
+            marker={m.arrow}
+            start={m.arrow}
+            bridge
+          />
+          <Edge
+            points={[
+              [146, 182],
+              [216, 182],
+            ]}
+            marker={m.arrow}
+            start={m.arrow}
+            bridge
+          />
           {/* Desktop app to the worker's egress socket, and out to websites. */}
           <Edge
             points={[
               [146, 232],
               [200, 232],
-              [200, 192],
-              [216, 192],
+              [200, 198],
+              [216, 198],
             ]}
             marker={m.arrow}
             start={m.arrow}
@@ -63,8 +84,8 @@ export function SystemDiagram() {
           {/* Browser to the pages service, in a sandboxed frame. */}
           <Edge
             points={[
-              [146, 100],
-              [172, 100],
+              [146, 102],
+              [172, 102],
               [172, 382],
               [216, 382],
             ]}
@@ -163,6 +184,14 @@ export function SystemDiagram() {
             h={64}
             title="Browser"
             sub={["app UI, pages and", "the live screen view"]}
+          />
+          <Box
+            x={14}
+            y={124}
+            w={132}
+            h={62}
+            title="Android app"
+            sub={["app UI, screens and", "egress agent"]}
           />
           <Box
             x={14}

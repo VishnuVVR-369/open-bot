@@ -5,11 +5,15 @@ export const metadata = docMetadata("/docs/reference/configuration");
 # Configuration
 
 open-bot is configured with environment variables.
-In development, the web app, the worker and the pages service all read the repository's root `.env`, copied from `.env.example`.
-Every value has a development default except `OWNER_EMAIL`.
-`BETTER_AUTH_SECRET` is the one exception in the code: it has no default, so `.env.example` supplies a placeholder, which production refuses.
-The variables for tests and tooling are listed apart, under [Test and tooling variables](#test-and-tooling-variables).
-Each app reads the environment in one module, listed in `scripts/lint/env-modules.mjs`, and packages take their settings as arguments; lint refuses `process.env` anywhere else outside tests and scripts.
+This page lists every one, by the process that reads it; the variables for tests and tooling are at the end, under [Test and tooling variables](#test-and-tooling-variables).
+
+## How it is read
+
+- In development, the web app, the worker and the pages service all read the repository's root `.env`, copied from `.env.example`.
+- Every value has a development default except `OWNER_EMAIL`.
+  `BETTER_AUTH_SECRET` is the one exception in the code: it has no default, so `.env.example` supplies a placeholder, which production refuses.
+- Each app reads the environment in one module, listed in `scripts/lint/env-modules.mjs`, and packages take their settings as arguments.
+  Lint refuses `process.env` anywhere else outside tests and scripts.
 
 <Callout kind="warning">
   The defaults for `BETTER_AUTH_SECRET`, `WORKER_SECRET`, `BOTD_TOKEN`, `ENCRYPTION_KEY` and
