@@ -61,7 +61,7 @@ export function AreaMenu({
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44">
+        <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuItem onSelect={() => setEditing(true)}>
             <Pencil />
             Rename

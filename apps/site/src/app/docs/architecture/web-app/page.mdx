@@ -146,9 +146,14 @@ See [The lease](/docs/architecture/computer#the-lease).
 | `/pages`, `/pages/[pageId]`                 | The library of [pages](/docs/architecture/pages), and one page in a sandboxed frame, with Ask. |
 | `/settings`                                 | ChatGPT sign-in, the API key and cap, egress, email, push, connections, About you.             |
 
-The sidebar lists teammates in no area first, the lead among them, then each area of life as a section you fold; a folded one still shows its faces and an amber dot while one of them needs you.
+The sidebar lists teammates in no area first, then each area of life as a section you fold; a folded one still shows its faces and an amber dot while one of them needs you.
 Which areas you folded is kept in the browser only.
-Drag a teammate onto another section to move it (`teammates.setArea`), or pick its area with the chips on its profile; `/teammates/new?area=<id>` starts a new one in that area.
-Areas are written by the worker (`AreaService`, `apps/worker/src/features/teammates/areas.ts`) under one lock, so a teammate is never put in an area deleted at the same moment.
+Every list is in your order (`teammates.position`, which counts only inside its list), and the lead is ordered like any teammate, marked "Lead".
+Drag a teammate to a new place, in its list or another section, and it lands where the line shows (`teammates.arrange`, one call that sets the list's area and order); a row's menu moves it a place up or down, by keyboard or on a touch screen.
+Pick a teammate's area with the chips on its profile (`teammates.setArea`, last in that list); `/teammates/new?area=<id>` starts a new one in that area, also last.
+Group chats are in your order too (`chats.position`, null for every other chat): a new one goes on top, and you drag or move them the same way (`chats.reorderGroups`).
+The phone's Home lists teammates in the same order.
+The pure rules of a move (`listOrder`, `dropBefore`, `moveBy`, `arrangeInArea`) are in `packages/domain/src/lists/order.ts` and `packages/domain/src/teammates/areas.ts`, so the worker, the web app and the phone agree.
+Areas and teammates' places are written by the worker (`AreaService`, `apps/worker/src/features/teammates/areas.ts`, and `TeammateService.arrange`) under one lock, so a teammate is never put in an area deleted at the same moment and two moves never read the same list.
 
 The app is installable: `manifest.ts` provides the web manifest, and `public/sw.js` is the service worker for push notifications.

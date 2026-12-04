@@ -170,9 +170,17 @@ export async function seedTeam(ctx: SeedContext) {
     areaIds.set(area.key, id);
     await db.insert(areas, { id, name: area.name, emoji: area.emoji, position });
   }
+  // Each list in the order the defs come, the lead first among those in no area.
+  const ordered = [...TEAMMATE_DEFS].sort(
+    (a, b) => Number(b.isLead ?? false) - Number(a.isLead ?? false),
+  );
   for (const def of TEAMMATE_DEFS) {
     const id = randomUUID();
     const created = ago(def.created);
+    const list = TEAMMATE_AREAS[def.key] ?? "";
+    const position = ordered
+      .filter((other) => (TEAMMATE_AREAS[other.key] ?? "") === list)
+      .indexOf(def);
     await db.insert(teammates, {
       id,
       name: def.name,
@@ -184,7 +192,8 @@ export async function seedTeam(ctx: SeedContext) {
       autonomy: def.autonomy,
       reasoningEffort: def.reasoningEffort,
       isLead: def.isLead ?? false,
-      areaId: areaIds.get(TEAMMATE_AREAS[def.key] ?? "") ?? null,
+      areaId: areaIds.get(list) ?? null,
+      position,
       monthlyBudgetCents: def.monthlyBudgetCents ?? null,
       autoApproveCents: def.autoApproveCents ?? 0,
       createdAt: created,

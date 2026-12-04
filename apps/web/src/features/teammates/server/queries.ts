@@ -11,7 +11,7 @@ export async function listTeammates(): Promise<TeammateSummary[]> {
     .select()
     .from(teammates)
     .where(isNull(teammates.archivedAt))
-    .orderBy(asc(teammates.createdAt));
+    .orderBy(asc(teammates.position), asc(teammates.createdAt));
   // Each teammate's open main chat.
   const mainChats = await db
     .select({ id: chats.id, teammateId: chats.teammateId })

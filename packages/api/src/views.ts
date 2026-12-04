@@ -59,6 +59,8 @@ export const chatSummarySchema = z.object({
   /** The teammate's main chat, where work that isn't started from a chat arrives. */
   main: z.boolean(),
   memberIds: z.array(z.string()),
+  /** Where a group chat sits among your group chats, lowest first; null for every other chat. */
+  position: z.number().int().nullable(),
   lastActivityAt: isoDate,
   active: z.boolean(),
   /** A teammate replied since you last looked at the chat, here or on another device. */

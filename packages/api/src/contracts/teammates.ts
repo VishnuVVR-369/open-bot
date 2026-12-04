@@ -114,6 +114,15 @@ export const teammatesContract = {
    * with `NOT_FOUND`.
    */
   setArea: base.input(z.object({ teammateId: id, areaId: id.nullable() })).output(ok),
+  /**
+   * Put these teammates in this area (none with `null`) in this order, as one list: a teammate
+   * dragged in from another list lands where it was dropped. The area's teammates left out follow
+   * in their order, and teammates no longer on the team are skipped. A deleted area fails with
+   * `NOT_FOUND`.
+   */
+  arrange: base
+    .input(z.object({ areaId: id.nullable(), teammateIds: z.array(id).max(500) }))
+    .output(ok),
 };
 
 /**

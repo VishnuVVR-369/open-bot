@@ -76,6 +76,12 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
         created,
       ],
       [
+        "/internal/chats/group-order",
+        () => api.chats.reorderGroups({ chatIds: [chatId] }),
+        { chatIds: [chatId] },
+        ok,
+      ],
+      [
         `/internal/chats/${chatId}/rename`,
         () => api.chats.rename({ chatId, title: "R" }),
         { title: "R" },

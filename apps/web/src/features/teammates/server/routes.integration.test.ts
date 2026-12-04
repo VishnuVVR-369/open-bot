@@ -27,6 +27,29 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
   const teammateFile = (name: string, version = BUNDLE_VERSION) =>
     JSON.stringify({ format: BUNDLE_FORMAT, version, teammate: { name, role: "Helper" } });
 
+  it("lists teammates in your order, and says where each group chat sits", async () => {
+    const s = await import("@open-bot/db");
+    const db = database.db;
+    const [first] = await db
+      .insert(s.teammates)
+      .values({ name: "Ahead", slug: "ahead", role: "Helper", color: "#3b82f6", position: -1 })
+      .returning();
+    const [group] = await db
+      .insert(s.chats)
+      .values({ kind: "group", title: "Ordered", position: 7 })
+      .returning();
+    try {
+      expect((await api.app.state()).teammates[0]?.id).toBe(first!.id);
+      expect((await api.teammates.list())[0]?.id).toBe(first!.id);
+      const chats = await api.chats.list();
+      expect(chats.find((chat) => chat.id === group!.id)?.position).toBe(7);
+      expect(chats.find((chat) => chat.id === ids.chat)?.position).toBeNull();
+    } finally {
+      await db.delete(s.chats).where(eq(s.chats.id, group!.id));
+      await db.delete(s.teammates).where(eq(s.teammates.id, first!.id));
+    }
+  });
+
   it("links a teammate to its main chat, whichever direct chat was active last", async () => {
     const s = await import("@open-bot/db");
     const db = database.db;
@@ -421,6 +444,11 @@ describe.skipIf(!apiTestUrl)("API reads, end to end", () => {
           `/internal/teammates/${ids.teammate}/area`,
           () => api.teammates.setArea({ teammateId: ids.teammate, areaId: null }),
           { areaId: null },
+        ],
+        [
+          "/internal/teammates/order",
+          () => api.teammates.arrange({ areaId, teammateIds: [ids.teammate] }),
+          { areaId, teammateIds: [ids.teammate] },
         ],
       ];
       answers.set("/internal/areas", { status: 200, body: { areaId: randomUUID() } });

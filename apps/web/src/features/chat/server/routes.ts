@@ -9,6 +9,7 @@ import {
   markChatRead,
   newDirectChat,
   renameChat,
+  reorderGroupChats,
   sendMessage,
 } from "./chats";
 import { listChats } from "./lists";
@@ -33,6 +34,7 @@ export function chatRoutes() {
       }),
       newDirect: os.chats.newDirect.handler(({ input }) => newDirectChat(input)),
       createGroup: os.chats.createGroup.handler(({ input }) => createGroupChat(input)),
+      reorderGroups: os.chats.reorderGroups.handler(({ input }) => reorderGroupChats(input)),
       rename: os.chats.rename.handler(({ input }) => renameChat(input)),
       archive: os.chats.archive.handler(({ input }) => archiveChat(input)),
       makeMain: os.chats.makeMain.handler(({ input }) => makeMainChat(input)),

@@ -11,6 +11,7 @@ export * from "./computer";
 export * from "./egress";
 export * from "./events";
 export * from "./integrations";
+export * from "./lists";
 export * from "./memory";
 export * from "./model-logs";
 export * from "./models";

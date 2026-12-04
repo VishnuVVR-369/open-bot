@@ -1,5 +1,5 @@
 import { areas, LOCKS, lockUntilCommit, type Queryable } from "@open-bot/db";
-import { type AreaInput, areaInputSchema, MAX_AREAS } from "@open-bot/domain";
+import { type AreaInput, areaInputSchema, listOrder, MAX_AREAS } from "@open-bot/domain";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import { TeammateError } from "./errors";
@@ -63,8 +63,10 @@ export class AreaService {
         .from(areas)
         .orderBy(asc(areas.position), asc(areas.createdAt));
       const known = new Set(current.map((row) => row.id));
-      const given = [...new Set(areaIds)].filter((id) => known.has(id));
-      const order = [...given, ...current.map((row) => row.id).filter((id) => !given.includes(id))];
+      const order = listOrder(
+        current.map((row) => row.id),
+        areaIds.filter((id) => known.has(id)),
+      );
       // Only the rows that move, so a reorder that changes nothing writes nothing.
       for (const [position, id] of order.entries())
         if (current.find((row) => row.id === id)!.position !== position)

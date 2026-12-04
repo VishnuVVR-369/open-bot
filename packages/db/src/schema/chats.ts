@@ -11,6 +11,7 @@ import {
   check,
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -42,6 +43,8 @@ export const chats = pgTable(
      * chat: archiving it hands the role to another direct chat.
      */
     main: boolean("main").notNull().default(false),
+    /** Where a group chat sits among your group chats, lowest first; null for every other chat. */
+    position: integer("position"),
     createdAt: createdAt(),
     lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
     /** When you last looked at the chat, on any device. Replies after this are unread. */
@@ -55,6 +58,7 @@ export const chats = pgTable(
       .on(table.teammateId)
       .where(sql`${table.main}`),
     check("chats_main_direct", sql`not ${table.main} or ${table.kind} = 'direct'`),
+    check("chats_position_group", sql`(${table.kind} = 'group') = (${table.position} is not null)`),
   ],
 );
 

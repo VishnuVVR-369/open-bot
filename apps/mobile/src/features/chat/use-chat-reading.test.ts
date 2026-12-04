@@ -79,6 +79,7 @@ function page(last = 1, chatId = "a"): ChatData {
       teammateId: "b",
       main: true,
       memberIds: ["b"],
+      position: null,
       lastActivityAt: entry(last).at,
       active: false,
       unread: true,

@@ -9,6 +9,7 @@ import {
   rankFound,
   rankMatches,
 } from "@open-bot/chat-core";
+import { groupChatsInOrder } from "@open-bot/domain";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 import {
@@ -173,7 +174,8 @@ function CommandMenu({
   const matches = (...texts: string[]) => matchScore(texts, words) !== null;
   const teammates = rankMatches(allTeammates, (teammate) => [teammate.name, teammate.role], words);
   const groups = rankMatches(
-    chats.filter((chat) => chat.kind === "group"),
+    // In your order, as the sidebar lists them, until a search ranks them.
+    groupChatsInOrder(chats),
     (chat) => [chat.title, ...chat.memberIds.map((id) => teammateOf(id)?.name ?? "")],
     words,
   );

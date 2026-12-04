@@ -1,6 +1,6 @@
 "use client";
 
-import type { Area, AreaInput } from "@open-bot/domain";
+import { type Area, type AreaInput, arrangeInArea } from "@open-bot/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -32,6 +32,25 @@ export function useAreaActions() {
     return result.data;
   }
   return {
+    /**
+     * Puts teammates in an area (none with null) in this order, as one list: the rows move at
+     * once, and the refresh after the answer puts back what the server kept if it said no.
+     */
+    arrange: async (areaId: string | null, teammateIds: string[]) => {
+      const key = orpc.app.state.queryKey();
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<AppState>(key, (state) =>
+        state
+          ? { ...state, teammates: arrangeInArea(state.teammates, areaId, teammateIds) }
+          : state,
+      );
+      const done = await run(
+        api.teammates.arrange({ areaId, teammateIds }),
+        "Couldn't move the teammate",
+      );
+      if (!done) await queryClient.invalidateQueries({ queryKey: key });
+      return done;
+    },
     create: (input: AreaInput) => run(api.areas.create(input), "Couldn't add the area"),
     update: (areaId: string, input: AreaInput) =>
       run(api.areas.update({ areaId, ...input }), "Couldn't save the area"),

@@ -1,7 +1,6 @@
-import type { ActivityItem, TeammateSummary, BriefingItem, ChatSummary, Home } from "@open-bot/api";
+import type { ActivityItem, TeammateSummary, BriefingItem, Home } from "@open-bot/api";
 import { plural } from "@open-bot/chat-core";
 import { type Area, type AreaGroup, groupByArea, teammateStatus } from "@open-bot/domain";
-import { conversationWith } from "../chat/chats";
 
 /** How many recent turns from groups and automations Home shows. */
 export const RECENT = 4;
@@ -47,34 +46,18 @@ export function briefingGroups(items: BriefingItem[]): {
   return { groups: [...byTeammate.entries()], done: items.length - failed, failed };
 }
 
-/** Who needs you first, then who's working, then everyone by their latest conversation. */
-export function rankTeammates(
-  teammates: TeammateSummary[],
-  chats: ChatSummary[],
-): TeammateSummary[] {
-  const rank = { waiting: 0, working: 1, paused: 1, queued: 2, idle: 3 } as const;
-  const activity = (teammate: TeammateSummary) => teammateStatus(teammate).activity;
-  const at = (teammate: TeammateSummary) => conversationWith(teammate, chats)?.lastActivityAt ?? "";
-  return [...teammates].sort(
-    (a, b) => rank[activity(a)] - rank[activity(b)] || at(b).localeCompare(at(a)),
-  );
-}
-
 /**
- * The roster by area: teammates in no area first, then each area that has someone in it, each
- * ranked like the whole roster. Empty areas stay off Home; a teammate's profile lists them all.
+ * The roster by area, in your order (the one you set on the web or here): teammates in no area
+ * first, then each area that has someone in it. Empty areas stay off Home; a teammate's profile
+ * lists them all. Who needs you is said above the roster, so nobody jumps around in it.
  */
 export function teammateSections(
   teammates: TeammateSummary[],
   areas: readonly Area[],
-  chats: ChatSummary[],
 ): { loose: TeammateSummary[]; areas: AreaGroup<TeammateSummary>[] } {
-  const ranked = rankTeammates(teammates, chats);
-  const groups = groupByArea(ranked, areas);
-  // In rank order, as the roster was before areas, rather than the lead first.
-  const loose = new Set(groups.loose);
+  const groups = groupByArea(teammates, areas);
   return {
-    loose: ranked.filter((teammate) => loose.has(teammate)),
+    loose: groups.loose,
     areas: groups.areas.filter((group) => group.teammates.length > 0),
   };
 }

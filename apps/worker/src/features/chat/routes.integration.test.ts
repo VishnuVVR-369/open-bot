@@ -1,5 +1,5 @@
 import { chatMembers, chats, LOCKS } from "@open-bot/db";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { mainChat } from "./";
 import { rpcEnabled, rpcHarness, failure, ID } from "../../testing/rpc";
@@ -52,6 +52,39 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
           status: 404,
           message: "That chat no longer exists.",
         });
+    });
+
+    it("puts a new group chat on top, and the group chats in the order you give", async () => {
+      const ada = await newTeammate("Ada", "researcher");
+      const bea = await newTeammate("Bea", "writer");
+      const order = async () =>
+        (
+          await db
+            .select({ title: chats.title })
+            .from(chats)
+            .where(and(eq(chats.kind, "group"), isNull(chats.archivedAt)))
+            .orderBy(asc(chats.position))
+        ).map((row) => row.title);
+      const ids = new Map<string, string>();
+      for (const title of ["One", "Two", "Three"])
+        ids.set(
+          title,
+          (await worker.chats.createGroup({ title, teammateIds: [ada.id, bea.id] })).chatId,
+        );
+      const mine = async () => (await order()).filter((title) => ids.has(title));
+      expect(await mine()).toEqual(["Three", "Two", "One"]);
+
+      // Ones left out follow; ids that aren't open group chats are skipped.
+      const { chatId: direct } = await worker.chats.newDirect({ teammateId: ada.id });
+      await worker.chats.reorderGroups({ chatIds: [ids.get("One")!, direct, ID] });
+      expect((await order())[0]).toBe("One");
+      expect(await mine()).toEqual(["One", "Three", "Two"]);
+      const [kept] = await db.select().from(chats).where(eq(chats.id, direct));
+      expect(kept!.position).toBeNull();
+
+      await worker.chats.archive({ chatId: ids.get("One")! });
+      await worker.chats.createGroup({ title: "Four", teammateIds: [ada.id, bea.id] });
+      expect((await order())[0]).toBe("Four");
     });
 
     it("keeps one main chat per teammate, and hands it on when it's archived", async () => {

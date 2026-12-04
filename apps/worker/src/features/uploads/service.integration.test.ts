@@ -152,7 +152,10 @@ describe.skipIf(!url)("uploads with Postgres", () => {
   });
 
   it("cleans up unfinished uploads after an hour and unused ones after a day", async () => {
-    const [chat] = await db.insert(chats).values({ kind: "group", title: "Trip" }).returning();
+    const [chat] = await db
+      .insert(chats)
+      .values({ kind: "group", title: "Trip", position: 0 })
+      .returning();
     const used = await service.put(file("attached to a message", "used.jpg"));
     const unused = await service.put(file("never sent", "unused.jpg"));
     const fresh = await service.put(file("just uploaded", "fresh.jpg"));
@@ -319,7 +322,10 @@ describe.skipIf(!url)("uploads with Postgres", () => {
   });
 
   it("rejects attachment acceptance once cleanup has claimed the file", async () => {
-    const [chat] = await db.insert(chats).values({ kind: "group", title: "Trip" }).returning();
+    const [chat] = await db
+      .insert(chats)
+      .values({ kind: "group", title: "Trip", position: 0 })
+      .returning();
     const uploaded = await service.put(file("aged draft"));
     await db
       .update(uploads)
@@ -357,7 +363,10 @@ describe.skipIf(!url)("uploads with Postgres", () => {
   });
 
   it("rechecks each stale candidate after a sender commits under the upload lock", async () => {
-    const [chat] = await db.insert(chats).values({ kind: "group", title: "Trip" }).returning();
+    const [chat] = await db
+      .insert(chats)
+      .values({ kind: "group", title: "Trip", position: 0 })
+      .returning();
     const uploaded = await service.put(file("accepted aged draft"));
     const unrelated = await service.put(file("unused aged draft", "unused.jpg"));
     await db

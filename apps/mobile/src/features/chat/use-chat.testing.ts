@@ -84,6 +84,7 @@ export function page(first: number, last: number, hasMore = first > 1, chatId = 
       teammateId: "b",
       main: true,
       memberIds: ["b"],
+      position: null,
       lastActivityAt: entry(last).at,
       active: false,
       unread: false,

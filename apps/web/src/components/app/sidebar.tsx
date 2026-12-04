@@ -1,5 +1,6 @@
 "use client";
 
+import { groupChatsInOrder } from "@open-bot/domain";
 import {
   CloudOff,
   FileText,
@@ -15,7 +16,6 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
-  Users,
   ListTodo,
   X,
   Zap,
@@ -42,6 +42,7 @@ import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCommandMenu } from "./command-menu";
 import { NewGroupDialog } from "./new-group-dialog";
+import { SidebarGroupChats } from "./sidebar-group-chats";
 import { SidebarTeammates } from "./sidebar-teammates";
 import { NotificationsButton } from "@/features/notifications";
 
@@ -161,7 +162,7 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
-  const groups = state.chats.filter((chat) => chat.kind === "group");
+  const groups = groupChatsInOrder(state.chats);
   const currentChatId = pathname.startsWith("/chats/") ? pathname.split("/")[2] : null;
   const currentChat = state.chats.find((chat) => chat.id === currentChatId);
   const computerOnline = isComputerOnline(state);
@@ -277,42 +278,13 @@ export function Sidebar({
                   Put teammates in one room and let them hand work to each other.
                 </p>
               )}
-              {groups.map((chat) => {
-                const members = state.teammates.filter((teammate) =>
-                  chat.memberIds.includes(teammate.id),
-                );
-                return (
-                  <Link
-                    key={chat.id}
-                    href={`/chats/${chat.id}`}
-                    onClick={onNavigate}
-                    aria-current={chat.id === currentChatId ? "page" : undefined}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-[background-color,box-shadow] hover:bg-sidebar-accent/70",
-                      chat.id === currentChatId &&
-                        "bg-surface shadow-raised hover:bg-surface dark:bg-sidebar-accent",
-                    )}
-                  >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-sidebar-accent text-muted-foreground">
-                      <Users className="size-3.5" />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[13.5px] leading-tight font-medium">
-                        {chat.title}
-                      </span>
-                      <span className="truncate text-[12px] leading-tight text-muted-foreground">
-                        {members.map((member) => member.name).join(", ")}
-                      </span>
-                    </span>
-                    {chat.active && computerOnline && (
-                      <span
-                        className="size-2 shrink-0 animate-tally rounded-full bg-working"
-                        aria-label="Working"
-                      />
-                    )}
-                  </Link>
-                );
-              })}
+              <SidebarGroupChats
+                groups={groups}
+                teammates={state.teammates}
+                currentChatId={currentChatId ?? null}
+                computerOnline={computerOnline}
+                onNavigate={onNavigate}
+              />
             </div>
           )}
           {drawer && (
