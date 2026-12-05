@@ -26,6 +26,7 @@ const NOT_IN_ENV_EXAMPLE = {
   NOTION_MCP_URL: "tests only: a stand-in for Notion",
   FCM_API_BASE_URL: "tests only: a stand-in for Firebase Cloud Messaging",
   OPEN_BOT_PLAN_BASE_URL: "tests only: rehearses the plan fallback",
+  CHATGPT_BASE_URL: "tests only: a stand-in for ChatGPT's client metadata",
 };
 
 /** Variables `.env.example` sets that no env module reads, each with its reason. */

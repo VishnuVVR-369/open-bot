@@ -47,6 +47,15 @@ export const TABLE_OWNERS = {
   account: BETTER_AUTH,
   verification: BETTER_AUTH,
   passkey: BETTER_AUTH,
+  // open-bot as an OAuth provider for ChatGPT (Better Auth's jwt and mcp plugins).
+  jwks: BETTER_AUTH,
+  oauth_provider_client: BETTER_AUTH,
+  oauth_provider_resource: BETTER_AUTH,
+  oauth_provider_client_resource: BETTER_AUTH,
+  oauth_provider_refresh_token: BETTER_AUTH,
+  oauth_provider_access_token: BETTER_AUTH,
+  oauth_provider_consent: BETTER_AUTH,
+  oauth_provider_client_assertion: BETTER_AUTH,
 
   // Teammates and what they're set up with.
   teammates: {

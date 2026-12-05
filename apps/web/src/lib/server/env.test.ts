@@ -42,4 +42,10 @@ describe("checkProductionSecrets", () => {
   it("allows the development secrets outside production", async () => {
     expect(await checkWith({}, "development")).not.toThrow();
   });
+
+  it("refuses a stand-in for ChatGPT in production, and allows it in tests", async () => {
+    const standIn = { CHATGPT_BASE_URL: "http://127.0.0.1:4797" };
+    expect(await checkWith({ ...REAL, ...standIn })).toThrow(/Unset CHATGPT_BASE_URL/);
+    expect(await checkWith(standIn, "development")).not.toThrow();
+  });
 });

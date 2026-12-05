@@ -1,0 +1,115 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, MessageSquare } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { attempt } from "@/lib/client/mutate";
+import { api, orpc } from "@/lib/client/rpc";
+import { cn } from "@/lib/utils";
+import { useChatgptAccess } from "../hooks";
+
+function dayText(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/**
+ * ChatGPT's access to open-bot: whether you allowed it, and Disconnect, which takes it away at
+ * once. Connecting starts in ChatGPT, which sends you to sign in and allow it.
+ */
+export function ChatgptAccessSection() {
+  const queryClient = useQueryClient();
+  const { data, error, refetch } = useChatgptAccess();
+  const [disconnecting, setDisconnecting] = useState(false);
+  if (!data)
+    return error ? (
+      <div className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[13.5px]">
+        <span className="text-muted-foreground">Couldn&apos;t load this. {error.message}</span>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </div>
+    ) : (
+      <Skeleton className="h-[62px] w-full rounded-xl" />
+    );
+
+  async function disconnect() {
+    setDisconnecting(true);
+    const done = await attempt(api.chatgptAccess.disconnect());
+    if (!done.ok) toast.error(done.error);
+    else toast.success("ChatGPT is disconnected.");
+    await queryClient.invalidateQueries({ queryKey: orpc.chatgptAccess.key() });
+    setDisconnecting(false);
+  }
+
+  return (
+    <div
+      className="flex items-center gap-3 rounded-xl border px-4 py-3"
+      data-testid="chatgpt-access"
+      data-connected={data.connected}
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-subtle text-foreground/75">
+        <MessageSquare className="size-4" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[14px] font-medium">ChatGPT</span>
+        <span className="text-[13px] text-muted-foreground">
+          <span
+            className={cn(
+              "mr-1.5 inline-block size-2 rounded-full align-[0.05em]",
+              data.connected ? "bg-done" : "bg-muted-foreground/40",
+            )}
+            aria-hidden
+          />
+          {data.connected
+            ? [
+                "Connected",
+                data.connectedAt && `since ${dayText(data.connectedAt)}`,
+                data.lastActiveAt && `· last active ${dayText(data.lastActiveAt)}`,
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : "Not connected. Add open-bot in ChatGPT to connect it."}
+        </span>
+      </div>
+      {data.connected && (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="outline" size="sm" disabled={disconnecting}>
+              {disconnecting && <Loader2 className="animate-spin" />}
+              Disconnect
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Disconnect ChatGPT?</AlertDialogTitle>
+              <AlertDialogDescription>
+                ChatGPT loses access to open-bot right away. To use open-bot from ChatGPT later, add
+                it in ChatGPT and allow it again.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => void disconnect()}>
+                Disconnect
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </div>
+  );
+}

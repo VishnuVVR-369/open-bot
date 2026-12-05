@@ -23,7 +23,8 @@ export type StatusLabel = (typeof STATUS)[keyof typeof STATUS];
  * What a teammate is up to, which their avatar's light shows. `waiting` is waiting for you;
  * `paused` is waiting for the offline computer.
  */
-export type TeammateActivity = "idle" | "working" | "paused" | "waiting" | "queued";
+export const TEAMMATE_ACTIVITIES = ["idle", "working", "paused", "waiting", "queued"] as const;
+export type TeammateActivity = (typeof TEAMMATE_ACTIVITIES)[number];
 
 /** The run a teammate is on, as the API's teammate summary carries it. */
 export interface ActiveRunFacts {

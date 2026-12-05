@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
+import { ChatgptAccessSection } from "@/features/chatgpt-access";
 import { ConnectionsSection, EmailSection } from "@/features/integrations";
 import { PushSection } from "./push-section";
 import { ProfileEditor } from "./profile-editor";
@@ -108,6 +109,13 @@ function GroupContent({ group, hash }: { group: GroupId; hash: string }) {
             description="Your Gmail, Calendar and Notion, and other services your teammates use through MCP, like GitHub or your own API."
           >
             <ConnectionsSection />
+          </Section>
+          <Section
+            id="chatgpt-access"
+            title="ChatGPT access"
+            description="Ask ChatGPT about your team. Once you allow it, ChatGPT can see your teammates and what each one is doing."
+          >
+            <ChatgptAccessSection />
           </Section>
           <Section
             id="email"

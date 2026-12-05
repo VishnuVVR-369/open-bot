@@ -17,6 +17,7 @@ const NOT_COOKIE_AUTHENTICATED: Record<string, string> = {
   "api/egress/device/unavailable": "the phone's device token, sent as a bearer header",
   "api/hooks/[token]": "a webhook, authenticated by the secret in its path",
   "api/inbound/email/[token]": "the email provider, authenticated by the secret in its path",
+  "api/mcp": "ChatGPT, with an OAuth access token as a bearer header",
 };
 
 /**
@@ -27,6 +28,10 @@ const NOT_COOKIE_AUTHENTICATED: Record<string, string> = {
  */
 const NOT_VERSION_CHECKED: Record<string, string> = {
   ".well-known/assetlinks.json": "a public file Android reads to verify app links: no session",
+  ".well-known/oauth-authorization-server": "public OAuth discovery for ChatGPT: no session",
+  ".well-known/openid-configuration": "public OAuth discovery for ChatGPT: no session",
+  ".well-known/oauth-protected-resource": "public OAuth discovery for ChatGPT: no session",
+  ".well-known/oauth-protected-resource/api/mcp": "public OAuth discovery for ChatGPT: no session",
   "api/accounts/[provider]/callback":
     "a browser GET: the provider sends the owner's browser back here, and the phone never calls it",
   "api/egress/device/push-token":
@@ -37,6 +42,7 @@ const NOT_VERSION_CHECKED: Record<string, string> = {
     "the phone connection's own credential (its device token), not the owner's session",
   "api/hooks/[token]": "a webhook's sender, authenticated by the secret in its path",
   "api/inbound/email/[token]": "the email provider, authenticated by the secret in its path",
+  "api/mcp": "ChatGPT's own credential (an OAuth access token), not the owner's session",
 };
 
 const METHODS = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);

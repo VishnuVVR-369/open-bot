@@ -1,5 +1,6 @@
 // Every table, one file per area. `@open-bot/db/schema` and drizzle-kit both read this barrel.
 export * from "./auth";
+export * from "./oauth-provider";
 export * from "./teammates";
 export * from "./chats";
 export * from "./runs";
