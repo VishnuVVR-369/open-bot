@@ -23,7 +23,7 @@ const GRANTS = [
 const STAY_CONNECTED = {
   icon: RefreshCw,
   title: "Stay connected",
-  body: "So you don't have to allow it again each time it signs in.",
+  body: "It keeps access until you disconnect it, so you only see this page when you connect.",
 } as const;
 
 /**
