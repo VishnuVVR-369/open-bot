@@ -11,8 +11,12 @@
     "test:integration": "vitest run .integration.test.ts"
   },
   "dependencies": {
+    "@better-auth/cimd": "1.7.29",
     "@better-auth/expo": "catalog:",
-    "@better-auth/passkey": "^1.7.7",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
+    "@modelcontextprotocol/server": "2.4.0",
     "@novnc/novnc": "catalog:",
     "@open-bot/api": "workspace:*",
     "@open-bot/chat-core": "workspace:*",
