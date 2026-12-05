@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Loader2, MessageSquare, RefreshCw, Users } from "lucide-react";
+import { Ban, Loader2, MessageSquare, RefreshCw, ShieldAlert, Users } from "lucide-react";
 import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -94,6 +94,14 @@ export function ConsentForm({
           </li>
         ))}
       </ul>
+      {/* Anyone can add your open-bot in their own ChatGPT and send you this page's link. */}
+      <p className="flex gap-2.5 text-[13px] text-foreground/80" data-testid="consent-warning">
+        <ShieldAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span>
+          Allow only if you just added open-bot in your own ChatGPT. If someone sent you this link,
+          choose Deny.
+        </span>
+      </p>
       {error && (
         <p role="alert" className="rounded-md bg-destructive/8 px-3 py-2 text-sm text-destructive">
           {error}

@@ -11,8 +11,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const value = params[NEXT_PARAM];
   // ChatGPT asking for access sends you here first (its request rides along, signed).
   const forChatgpt = typeof params.client_id === "string" && typeof params.sig === "string";
+  // ...and when it asks you to sign in again (`prompt=login`), you do, even with a session.
+  const signInAgain =
+    forChatgpt && typeof params.prompt === "string" && params.prompt.split(" ").includes("login");
   const next = safeNext(typeof value === "string" ? value : null);
-  if (await getSession()) redirect(next);
+  if (!signInAgain && (await getSession())) redirect(next);
   if (!(await ownerExists())) redirect(signInPath(next, "/setup"));
   return (
     <>

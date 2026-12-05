@@ -49,10 +49,27 @@ export function isChatgptClientId(clientId: string): boolean {
     return false;
   }
   return (
-    url.origin === CHATGPT_ORIGIN &&
+    // The id as given, not only once parsed: the URL parser lowercases the host and drops `:443`,
+    // and a client id is compared as a string everywhere else (consents, tokens, Disconnect).
+    clientId === url.href &&
     url.href === `${CHATGPT_ORIGIN}${url.pathname}` &&
     CHATGPT_CLIENT_PATH.test(url.pathname)
   );
+}
+
+/**
+ * The `prompt` of an authorization request with the consent page made unskippable: `consent` is
+ * always in it, and `none` never is (it can't be combined with `consent`, and would answer
+ * without a page). The other values, `login` among them, stay.
+ *
+ * Without this, once you allowed ChatGPT any request for its shared client id would get a code
+ * with no page in between. Anyone can add your open-bot in their own ChatGPT and send you that
+ * link, so one click would hand their ChatGPT access to yours.
+ */
+export function promptWithConsent(prompt: unknown): string {
+  const values = typeof prompt === "string" ? prompt.split(" ").filter(Boolean) : [];
+  const kept = values.filter((value) => value !== "none" && value !== "consent");
+  return [...new Set(kept), "consent"].join(" ");
 }
 
 /**

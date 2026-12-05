@@ -1,6 +1,6 @@
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clientMetadataFetch, isChatgptClientId } from "./oauth-provider";
+import { clientMetadataFetch, isChatgptClientId, promptWithConsent } from "./oauth-provider";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,6 +20,12 @@ describe("isChatgptClientId", () => {
     "http://chatgpt.com/oauth/client.json",
     "https://chatgpt.com:8443/oauth/client.json",
     "https://user@chatgpt.com/oauth/client.json",
+    // The same document spelled another way: a client id is compared as a string, so only the
+    // exact spelling ChatGPT uses passes.
+    "https://ChatGPT.com/oauth/client.json",
+    "https://CHATGPT.COM/oauth/client.json",
+    "https://chatgpt.com:443/oauth/client.json",
+    "https://chatgpt.com./oauth/client.json",
     // Any other document on chatgpt.com.
     "https://chatgpt.com/client.json",
     "https://chatgpt.com/oauth/jwks.json",
@@ -68,5 +74,22 @@ describe("clientMetadataFetch", () => {
     // The guarded transport refuses a private address before any request is made.
     await expect(fetchMetadata("https://127.0.0.1/oauth/client.json", {})).rejects.toThrow();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("promptWithConsent", () => {
+  it.each([
+    [undefined, "consent"],
+    ["", "consent"],
+    ["consent", "consent"],
+    // `none` would answer without a page; it goes, whatever comes with it.
+    ["none", "consent"],
+    ["none consent", "consent"],
+    // Signing in again is still asked for, and still followed by the consent page.
+    ["login", "login consent"],
+    ["consent  login login", "login consent"],
+    [["consent"], "consent"],
+  ])("makes %j ask for consent: %j", (prompt, expected) => {
+    expect(promptWithConsent(prompt)).toBe(expected);
   });
 });

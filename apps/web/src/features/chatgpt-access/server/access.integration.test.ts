@@ -65,6 +65,25 @@ describe.skipIf(!url)("ChatGPT access", () => {
       // Later than ChatGPT's, so "last active" shows it only if it counts other clients.
       refresh("r3", OTHER, "2026-12-05T12:00:00Z"),
     ]);
+    // Codes waiting to be exchanged, as Better Auth keeps them, and a row that isn't a code.
+    const code = (id: string, clientId: string) => ({
+      id,
+      identifier: `hash-${id}`,
+      value: JSON.stringify({
+        type: "authorization_code",
+        query: { response_type: "code", client_id: clientId, redirect_uri: "https://x.test/cb" },
+        userId: OWNER,
+      }),
+      expiresAt: new Date(Date.now() + 10 * 60_000),
+    });
+    await db
+      .insert(schema.verification)
+      .values([
+        code("v1", STABLE),
+        code("v2", CALLBACK),
+        code("v3", OTHER),
+        { id: "v4", identifier: "passkey-challenge", value: "not json", expiresAt: new Date() },
+      ]);
     await db.insert(schema.oauthProviderAccessToken).values([
       { id: "a1", clientId: STABLE, userId: OWNER, refreshId: "r1", scopes: ["openbot"] },
       { id: "a3", clientId: OTHER, userId: OWNER, refreshId: "r3", scopes: ["openbot"] },
@@ -97,7 +116,7 @@ describe.skipIf(!url)("ChatGPT access", () => {
     );
   });
 
-  it("Disconnect removes every ChatGPT client with its consent and tokens, and nothing else", async () => {
+  it("Disconnect removes every ChatGPT client with its consent, tokens and codes, and nothing else", async () => {
     const { revokeChatgptClients } = await import("@/lib/server/auth");
     const { getChatgptAccess, hasChatgptConsent } = await import("./queries");
     const { pool } = await import("@/lib/server/db");
@@ -111,6 +130,11 @@ describe.skipIf(!url)("ChatGPT access", () => {
     expect(await left("oauth_provider_consent")).toEqual([OTHER]);
     expect(await left("oauth_provider_refresh_token")).toEqual([OTHER]);
     expect(await left("oauth_provider_access_token")).toEqual([OTHER]);
+    // A code issued just before Disconnect can't be exchanged after it.
+    const verifications = await pool.query<{ id: string }>(
+      "select id from verification order by 1",
+    );
+    expect(verifications.rows.map((row) => row.id)).toEqual(["v3", "v4"]);
 
     expect(await getChatgptAccess()).toEqual({
       connected: false,

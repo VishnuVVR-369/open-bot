@@ -91,22 +91,27 @@ export class ChatgptStandIn {
   private handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const path = new URL(req.url ?? "/", this.origin).pathname;
     this.fetched.push(path);
-    // Not cacheable, so every run sees the web app fetch them, however recently the last one did.
-    const json = (body: unknown) => {
-      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    // Client metadata documents are cached for 5 minutes, as chatgpt.com serves them; the web app
+    // fetches each one at most 30 times a minute (cimd's limit per origin), and the suite asks for
+    // more than that. The keys change with each run of the stand-in, so they are never cached.
+    const json = (body: unknown, cacheControl = "public, max-age=300") => {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": cacheControl });
       res.end(JSON.stringify(body));
     };
     if (path === "/oauth/jwks.json")
-      return json({
-        keys: [
-          {
-            ...this.key.publicKey.export({ format: "jwk" }),
-            kid: this.kid,
-            alg: "RS256",
-            use: "sig",
-          },
-        ],
-      });
+      return json(
+        {
+          keys: [
+            {
+              ...this.key.publicKey.export({ format: "jwk" }),
+              kid: this.kid,
+              alg: "RS256",
+              use: "sig",
+            },
+          ],
+        },
+        "no-store",
+      );
     if (path === "/oauth/client.json")
       return json(this.document(STABLE_CLIENT_ID, STABLE_REDIRECT_URI));
     const callback = /^\/oauth\/([A-Za-z0-9_-]+)\/client\.json$/.exec(path);

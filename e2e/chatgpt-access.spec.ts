@@ -70,14 +70,25 @@ async function answerConsent(
 }
 
 /**
- * Where an authorization request goes when the owner has already allowed ChatGPT: straight back
- * to ChatGPT, with no page in between. Read from the 302 (with the browser's session), since
- * Playwright can't catch a redirect's second leg, and a browser would land on the real chatgpt.com.
+ * Where an authorization request first sends a signed-in owner, read from the 302 (with the
+ * browser's session): a page of open-bot, or ChatGPT's redirect URI. Read without following it,
+ * since Playwright can't catch a redirect's second leg, and a browser would land on chatgpt.com.
  */
-async function straightBack(page: Page, authorization: Authorization): Promise<URL> {
-  const response = await page.request.get(authorization.url, { maxRedirects: 0 });
-  expect(response.status()).toBe(302);
-  return new URL(response.headers().location!);
+async function firstStop(
+  page: Page,
+  url: string,
+  init: { method?: "GET" | "POST"; form?: Record<string, string> } = {},
+): Promise<URL> {
+  const response =
+    init.method === "POST"
+      ? await page.request.post(url, {
+          form: init.form,
+          maxRedirects: 0,
+          headers: { origin: new URL(url).origin },
+        })
+      : await page.request.get(url, { maxRedirects: 0 });
+  expect(response.status(), await response.text()).toBe(302);
+  return new URL(response.headers().location!, url);
 }
 
 /** The code from a redirect back to ChatGPT, after checking `state` and RFC 9207's `iss`. */
@@ -125,7 +136,8 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
 
   test.afterAll(async () => {
     if (!release) return;
-    // Disconnect is the last test; this cleans up after a run that failed before it.
+    // The last test disconnects ChatGPT and connects it again; this leaves it disconnected, as
+    // it found it, also after a run that failed early.
     await db.query("delete from oauth_provider_client where client_id like $1", [CHATGPT_CLIENTS]);
     await standIn.close();
     await release();
@@ -154,8 +166,17 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
       code_challenge_methods_supported: ["S256"],
       authorization_response_iss_parameter_supported: true,
       client_id_metadata_document_supported: true,
+      // ChatGPT's document declares `private_key_jwt`; nothing else would work.
+      token_endpoint_auth_methods_supported: ["private_key_jwt"],
     });
     expect(found.server.registration_endpoint).toBeUndefined();
+    // RP-initiated logout is off, so neither document names its endpoint.
+    expect(found.server.end_session_endpoint).toBeUndefined();
+    expect(found.openid?.end_session_endpoint).toBeUndefined();
+    expect(found.openid?.token_endpoint_auth_methods_supported).toEqual(["private_key_jwt"]);
+    // A HEAD request for a document answers like the GET, without a body.
+    const head = await request.head("/.well-known/oauth-protected-resource/api/mcp");
+    expect(head.status()).toBe(200);
     expect(found.server.grant_types_supported).toEqual(["authorization_code", "refresh_token"]);
     expect(found.openid?.issuer).toBe(origin);
 
@@ -207,7 +228,8 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     await expect(page.getByText("ChatGPT (chatgpt.com) wants to use open-bot")).toBeVisible();
     await expect(page.getByText("See your teammates")).toBeVisible();
     await expect(page.getByText("Stay connected")).toBeVisible();
-    expect(standIn.fetched).toContain("/oauth/client.json");
+    // From the stand-in, or from the web app's copy of the last 5 minutes (it is cacheable).
+    expect(await chatgptClients()).toBe(1);
     await page.getByRole("button", { name: "Allow", exact: true }).click();
     await expect.poll(() => redirects.length, { timeout: 30_000 }).toBe(1);
     const firstCode = codeFrom(redirects[0]!, chatgpt, first);
@@ -217,11 +239,11 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     expect(stolen.access_token).toBeUndefined();
     expect(stolen.error).toBeTruthy();
 
-    // With consent given, the next request comes straight back with a code.
+    // With consent given, the next request asks again: anyone can send the owner this link.
     const second = chatgpt.authorize();
-    const code = codeFrom(await straightBack(page, second), chatgpt, second);
-    // Allowing sent the browser back to ChatGPT once, and only once.
-    expect(redirects).toHaveLength(1);
+    const code = codeFrom(await answerConsent(page, redirects, second, "Allow"), chatgpt, second);
+    // Each Allow sent the browser back to ChatGPT once, and only once.
+    expect(redirects).toHaveLength(2);
     tokens = await chatgpt.exchange(code, second.verifier);
     expect(tokens.error).toBeUndefined();
     expect(tokens.token_type?.toLowerCase()).toBe("bearer");
@@ -237,6 +259,56 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     expect(rotated.refresh_token).toBeTruthy();
     expect(rotated.refresh_token).not.toBe(tokens.refresh_token);
     tokens = rotated;
+  });
+
+  test("a request never skips the consent page once ChatGPT is allowed", async ({ page }) => {
+    const consentPage = (stop: URL) => {
+      expect(stop.origin).toBe(origin);
+      expect(stop.pathname).toBe("/oauth/consent");
+      expect(stop.searchParams.get("code")).toBeNull();
+    };
+    const asked = new URL(chatgpt.authorize().url);
+    consentPage(await firstStop(page, asked.toString()));
+    // `prompt=none` asks for no page at all; it gets the consent page.
+    asked.searchParams.set("prompt", "none");
+    const none = await firstStop(page, asked.toString());
+    consentPage(none);
+    expect(none.searchParams.get("prompt")).toBe("consent");
+    // The same request as a form POST.
+    const form = Object.fromEntries(new URL(chatgpt.authorize().url).searchParams);
+    consentPage(
+      await firstStop(page, `${origin}/api/auth/oauth2/authorize`, { method: "POST", form }),
+    );
+    // A request object could bring its own prompt; it is refused.
+    for (const name of ["request", "request_uri"]) {
+      const withObject = new URL(chatgpt.authorize().url);
+      withObject.searchParams.set(name, name === "request" ? "e30.e30." : "urn:x:1");
+      const response = await page.request.get(withObject.toString(), { maxRedirects: 0 });
+      expect(response.status(), name).toBe(400);
+      expect(response.headers().location).toBeUndefined();
+    }
+
+    // Asked to sign in again (`prompt=login`), the owner does, though signed in, and then answers.
+    if (owner.password) {
+      const again = new URL(chatgpt.authorize().url);
+      again.searchParams.set("prompt", "login");
+      await page.goto(again.toString());
+      await expect(page).toHaveURL(/\/login\?/);
+      await expect(
+        page.getByText("Sign in to let ChatGPT work with your teammates."),
+      ).toBeVisible();
+      await page.getByLabel("Email").fill(owner.email);
+      await page.getByLabel("Password", { exact: true }).fill(owner.password);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Allow ChatGPT?" })).toBeVisible();
+    }
+
+    // The page itself tells the owner when to say no.
+    await page.goto(chatgpt.authorize().url);
+    await expect(page.getByRole("heading", { name: "Allow ChatGPT?" })).toBeVisible();
+    await expect(page.getByTestId("consent-warning")).toHaveText(
+      "Allow only if you just added open-bot in your own ChatGPT. If someone sent you this link, choose Deny.",
+    );
   });
 
   test("ChatGPT discovers the MCP server, lists its tool and calls it", async () => {
@@ -283,6 +355,8 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     await client.discover();
     const authorization = client.authorize();
     const denied = await answerConsent(page, redirects, authorization, "Deny");
+    // A callback id no run used before: open-bot read its metadata document from ChatGPT.
+    expect(standIn.fetched).toContain(new URL(client.clientId).pathname);
     expect(`${denied.origin}${denied.pathname}`).toBe(client.redirectUri);
     expect(denied.searchParams.get("error")).toBe("access_denied");
     expect(denied.searchParams.get("state")).toBe(authorization.state);
@@ -364,6 +438,15 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
   });
 
   test("Disconnect in Settings takes ChatGPT's access away at once", async ({ page }) => {
+    // A code ChatGPT got just before Disconnect, and hasn't exchanged yet.
+    const redirects = await backToChatgpt(page);
+    const pending = chatgpt.authorize();
+    const pendingCode = codeFrom(
+      await answerConsent(page, redirects, pending, "Allow"),
+      chatgpt,
+      pending,
+    );
+
     await page.goto("/settings#chatgpt-access");
     const card = page.getByTestId("chatgpt-access");
     await expect(card).toHaveAttribute("data-connected", "true");
@@ -381,5 +464,28 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     const refreshed = await chatgpt.refresh(tokens.refresh_token!);
     expect(refreshed.access_token).toBeUndefined();
     expect(refreshed.error).toBeTruthy();
+    const exchanged = await chatgpt.exchange(pendingCode, pending.verifier);
+    expect(exchanged.access_token).toBeUndefined();
+    expect(exchanged.error).toBeTruthy();
+    // ChatGPT asking again may bring its client back, from its metadata document, but never the
+    // owner's consent or a token.
+    const { rows: granted } = await db.query<{ count: string }>(
+      `select (select count(*) from oauth_provider_consent where client_id like $1)
+            + (select count(*) from oauth_provider_access_token where client_id like $1)
+            + (select count(*) from oauth_provider_refresh_token where client_id like $1) as count`,
+      [CHATGPT_CLIENTS],
+    );
+    expect(Number(granted[0]?.count)).toBe(0);
+
+    // Connecting again starts over, with the consent page, and works.
+    const again = chatgpt.authorize();
+    const code = codeFrom(await answerConsent(page, redirects, again, "Allow"), chatgpt, again);
+    const reconnected = await chatgpt.exchange(code, again.verifier);
+    expect(reconnected.error).toBeUndefined();
+    const listed = await chatgpt.rpc("tools/list", {}, reconnected.access_token!);
+    expect(listed.status).toBe(200);
+    expect(listed.body.result.tools[0].name).toBe("list_teammates");
+    await page.goto("/settings#chatgpt-access");
+    await expect(card).toHaveAttribute("data-connected", "true");
   });
 });
