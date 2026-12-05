@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageSquare } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -67,22 +67,30 @@ export function ChatgptAccessSection() {
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-[14px] font-medium">ChatGPT</span>
         <span className="text-[13px] text-muted-foreground">
-          <span
-            className={cn(
-              "mr-1.5 inline-block size-2 rounded-full align-[0.05em]",
-              data.connected ? "bg-done" : "bg-muted-foreground/40",
-            )}
-            aria-hidden
-          />
-          {data.connected
-            ? [
-                "Connected",
-                data.connectedAt && `since ${dayText(data.connectedAt)}`,
-                data.lastActiveAt && `· last active ${dayText(data.lastActiveAt)}`,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : "Not connected. Add open-bot in ChatGPT to connect it."}
+          {data.connected ? (
+            // Each phrase stays whole, so a narrow card wraps between them, never inside a date,
+            // and the dot stays with the first one.
+            [
+              "Connected",
+              data.connectedAt && `since ${dayText(data.connectedAt)}`,
+              data.lastActiveAt && `· last active ${dayText(data.lastActiveAt)}`,
+            ]
+              .filter(Boolean)
+              .map((phrase, i) => (
+                <Fragment key={i}>
+                  {i > 0 && " "}
+                  <span className="whitespace-nowrap">
+                    {i === 0 && <StatusDot connected />}
+                    {phrase}
+                  </span>
+                </Fragment>
+              ))
+          ) : (
+            <>
+              <StatusDot connected={false} />
+              Not connected. Add open-bot in ChatGPT to connect it.
+            </>
+          )}
         </span>
       </div>
       {data.connected && (
@@ -111,5 +119,17 @@ export function ChatgptAccessSection() {
         </AlertDialog>
       )}
     </div>
+  );
+}
+
+function StatusDot({ connected }: { connected: boolean }) {
+  return (
+    <span
+      className={cn(
+        "mr-1.5 inline-block size-2 rounded-full align-[0.05em]",
+        connected ? "bg-done" : "bg-muted-foreground/40",
+      )}
+      aria-hidden
+    />
   );
 }
