@@ -137,13 +137,14 @@ E2E_STACK=dev E2E_EMAIL=you@example.com E2E_PASSWORD=… pnpm e2e --grep @agent 
 Stand-ins replace outside services, so the default run needs no outside account.
 They live in `e2e/stand-ins/`, one file per service:
 
-| Stand-in                                | Replaces                                                       | Used with                                                               |
-| --------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `e2e/stand-ins/accounts.ts` (port 4796) | Google sign-in, Gmail, Google Calendar and Notion's MCP server | `GOOGLE_BASE_URL`, `NOTION_MCP_URL`, `E2E_ACCOUNTS=1`                   |
-| The plan rehearsal stand-in (port 4799) | ChatGPT and the OpenAI API, answering like an exhausted plan   | `OPEN_BOT_PLAN_BASE_URL`, `OPENAI_API_BASE_URL`, `E2E_PLAN_REHEARSAL=1` |
-| `e2e/stand-ins/mcp.ts`                  | An MCP server                                                  | Connection tests                                                        |
-| `e2e/stand-ins/job-scout.ts`            | Job portals and a tracker                                      | Job Scout and the apply guard                                           |
-| A plain-HTTP push service               | Web Push endpoints                                             | Push tests                                                              |
+| Stand-in                                | Replaces                                                                                                          | Used with                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `e2e/stand-ins/accounts.ts` (port 4796) | Google sign-in, Gmail, Google Calendar and Notion's MCP server                                                    | `GOOGLE_BASE_URL`, `NOTION_MCP_URL`, `E2E_ACCOUNTS=1`                   |
+| The plan rehearsal stand-in (port 4799) | ChatGPT and the OpenAI API, answering like an exhausted plan                                                      | `OPEN_BOT_PLAN_BASE_URL`, `OPENAI_API_BASE_URL`, `E2E_PLAN_REHEARSAL=1` |
+| `e2e/stand-ins/chatgpt.ts` (port 4797)  | ChatGPT connecting open-bot as a plugin: its client metadata documents, signing keys, OAuth client and MCP client | `CHATGPT_BASE_URL`, `E2E_CHATGPT=1`                                     |
+| `e2e/stand-ins/mcp.ts`                  | An MCP server                                                                                                     | Connection tests                                                        |
+| `e2e/stand-ins/job-scout.ts`            | Job portals and a tracker                                                                                         | Job Scout and the apply guard                                           |
+| A plain-HTTP push service               | Web Push endpoints                                                                                                | Push tests                                                              |
 
 Two kinds of test do use real accounts, and both are opt-in:
 
@@ -155,6 +156,11 @@ To run the suites that need a stand-in, start the services pointed at it:
 ```sh title="Accounts (with no accounts connected)"
 GOOGLE_BASE_URL=http://127.0.0.1:4796 NOTION_MCP_URL=http://127.0.0.1:4796/mcp pnpm dev
 E2E_ACCOUNTS=1 E2E_STACK=dev E2E_EMAIL=you@example.com E2E_PASSWORD=… pnpm e2e e2e/accounts.spec.ts
+```
+
+```sh title="ChatGPT access (on an app ChatGPT has never connected to)"
+CHATGPT_BASE_URL=http://127.0.0.1:4797 pnpm dev
+E2E_CHATGPT=1 E2E_STACK=dev E2E_EMAIL=you@example.com E2E_PASSWORD=… pnpm e2e e2e/chatgpt-access.spec.ts
 ```
 
 ```sh title="Plan fallback"

@@ -61,6 +61,25 @@ After a password, passkey or first-time setup sign-in, the form goes to `next`.
 A passkey sign-in from "Forgot password?" goes to setting a new password instead, since that is what it's for and the passkey allows it for only 10 minutes.
 `safeNext()` in `src/lib/sign-in-return.ts` checks every `next`, and answers `/` for anything that isn't a page of this app (see [Security](/docs/security#authentication)).
 
+## ChatGPT access
+
+ChatGPT can act for you through an MCP server on the web app, so you can ask it about your team.
+ChatGPT reaches open-bot only as a remote MCP server signed in with OAuth 2.1, so the web app is also an OAuth authorization server, built from Better Auth's `jwt()`, `mcp()` and `cimd()` plugins (`src/lib/server/auth.ts`, `src/lib/server/oauth-provider.ts`).
+The issuer is the site's origin, not `/api/auth`, because ChatGPT reads the discovery documents at the root.
+
+| Step                     | What happens                                                                                                                                                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT finds the server | An unauthenticated `POST /api/mcp` gets a 401 whose `WWW-Authenticate` points to `/.well-known/oauth-protected-resource/api/mcp`, which names the issuer. ChatGPT then reads `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`. |
+| ChatGPT names itself     | Its `client_id` is the URL of its client metadata document (CIMD), `https://chatgpt.com/oauth/client.json`, or `https://chatgpt.com/oauth/{id}/client.json` when a server doesn't send `iss`. No other client id is accepted, and nothing registers.            |
+| You sign in and allow it | The authorization request goes to `/login`, which says the sign-in is for ChatGPT, then to `/oauth/consent`. Better Auth's client sends the signed request back with your answer and follows the redirect to ChatGPT, with `code`, `state` and `iss`.           |
+| ChatGPT gets tokens      | The token endpoint checks PKCE, `resource` and ChatGPT's client assertion. With `offline_access`, which the 401 and the protected resource metadata both ask for, it also gets a refresh token, rotated on each use.                                            |
+| ChatGPT calls tools      | `/api/mcp` takes MCP 2026-07-28 (discovery, listing tools and calling them) over POST only and refuses older protocol versions. Each request's JWT is checked locally against the signing keys, and then the client's consent in the database.                  |
+
+The one tool, `list_teammates`, reads through the same queries as the teammate list (`src/features/teammates/server.ts`) and writes nothing.
+It answers in sentences that read well aloud or in a chat message, and the same data as structured content (`src/features/chatgpt-access/server/`).
+Settings shows whether ChatGPT is connected, under Connections, and **Disconnect** deletes ChatGPT's clients, which takes their consent and tokens with them.
+The Android app doesn't show this yet.
+
 ## Calling the worker
 
 `src/lib/server/worker.ts` is the typed oRPC client for the worker's `workerContract`.

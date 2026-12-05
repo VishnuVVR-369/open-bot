@@ -29,7 +29,7 @@ export function TrustDiagram() {
             ]}
             marker={m.arrow}
             label={["VNC token,", "60 s"]}
-            at={[190, 142]}
+            at={[190, 118]}
             anchor="start"
           />
           <Edge
@@ -59,6 +59,18 @@ export function TrustDiagram() {
           />
           <Edge
             points={[
+              [150, 160],
+              [262, 160],
+              [262, 92],
+            ]}
+            marker={m.arrow}
+            bridge
+            label={["JWT,", "1 h"]}
+            at={[268, 126]}
+            anchor="start"
+          />
+          <Edge
+            points={[
               [326, 92],
               [326, 180],
             ]}
@@ -78,6 +90,7 @@ export function TrustDiagram() {
           />
 
           <Box x={14} y={44} w={136} h={64} title="Your browser" sub="owner account only" />
+          <Box x={14} y={136} w={136} h={48} title="ChatGPT" sub="once you allow it" />
           <Box x={14} y={204} w={136} h={64} title="Desktop app" sub="signed in as you" />
           <Box x={226} y={44} w={268} h={48} title="Web app" sub="Better Auth, one owner email" />
           <Box
