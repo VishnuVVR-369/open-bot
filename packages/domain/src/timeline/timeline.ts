@@ -2,6 +2,7 @@ import type { ComputerAction } from "../computer/protocol";
 import type { AccountActionPreview } from "../integrations/accounts";
 import { z } from "zod";
 import type { ApprovalKind, ApprovalStatus } from "../approvals/rules";
+import type { ViaApp } from "../chats/chats";
 
 /**
  * A run's activity, as the UI renders it.
@@ -86,6 +87,8 @@ export interface ApprovalItem extends BaseItem {
   title: string;
   detail: string;
   decision: ApprovalStatus;
+  /** The app the owner decided it from, like ChatGPT; absent when decided in open-bot. */
+  decidedVia?: ViaApp;
   /** For an action on one of your accounts: what will happen, exactly, to render properly. */
   preview?: AccountActionPreview;
 }
@@ -112,6 +115,8 @@ export interface UserMessageItem extends BaseItem {
   messageId: string;
   /** `hand_back` marks the note you left when you handed the screen back. */
   variant?: "message" | "hand_back";
+  /** The app you sent it from, like ChatGPT; absent when you sent it in open-bot. */
+  via?: ViaApp;
 }
 
 /** How many helpers a swarm can have, each with its own screen. */

@@ -247,6 +247,7 @@ export default tseslint.config(
       "apps/*/scripts/**",
       "packages/db/src/testing.ts",
       "apps/worker/src/testing/**",
+      "apps/web/src/test/**",
       "packages/db/src/migrate.ts",
     ],
     plugins: { "open-bot": openBot },

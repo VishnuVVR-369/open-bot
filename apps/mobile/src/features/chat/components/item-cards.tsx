@@ -4,6 +4,7 @@ import { AlertTriangle, CircleCheck, Hand, Undo2 } from "lucide-react-native";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
 import { FoldableText } from "@/features/chat/components/foldable-text";
+import { ViaMark } from "./user-message";
 import { Text } from "@/components/text";
 import { screenHref } from "@/features/computer/screens";
 import { handBackText, takeoverTitle } from "@/features/chat/step-text";
@@ -112,6 +113,7 @@ export function SentIntoTurn({ item }: { item: Item<"user_message"> }) {
           foreground={colors.foreground}
         />
       </View>
+      {item.via && <ViaMark via={item.via} />}
     </View>
   );
 }
@@ -146,7 +148,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(3),
     paddingVertical: space(1),
   },
-  steered: { flexDirection: "row", justifyContent: "flex-end" },
+  steered: { alignItems: "flex-end", gap: space(1.5) },
   steeredBubble: {
     maxWidth: "85%",
     borderRadius: 18,

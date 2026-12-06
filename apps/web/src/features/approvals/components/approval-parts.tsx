@@ -103,7 +103,8 @@ export function riskOf(approval: ApprovalSubject) {
 
 /**
  * An approval's title. A command leads with what it does, "Push the fix/x branch"; with
- * `showCommand`, the command itself follows on the same line in a code face, cut short when long.
+ * `showCommand`, the command itself follows on the same line in a code face, cut short when long;
+ * the title is cut only once the command has no room left.
  * (A pending approval shows the command in full in its detail instead.)
  */
 export function ApprovalTitle({
@@ -118,7 +119,7 @@ export function ApprovalTitle({
   if (!showCommand) return <>{title}</>;
   return (
     <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 align-bottom">
-      <span className="shrink-0">{title}</span>
+      <span className="max-w-full shrink-0 truncate">{title}</span>
       <code
         className="min-w-0 truncate font-mono text-[0.86em] font-normal text-muted-foreground"
         title={command}

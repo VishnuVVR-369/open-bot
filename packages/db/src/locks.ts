@@ -50,6 +50,8 @@ export const LOCKS = {
   areas: "areas",
   /** The order of your group chats: adding one on top, and putting them in order. */
   groupChats: "group_chats",
+  /** Messages sent from another app, like ChatGPT: counting the last hour's before saving one. */
+  viaMessages: "via_messages",
 } as const;
 
 export type LockKey = string | number;

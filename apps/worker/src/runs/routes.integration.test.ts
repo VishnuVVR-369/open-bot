@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { memoryItems, messages, runs } from "@open-bot/db";
-import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
-import { REUSED_ID } from "../features/chat";
+import { chats, LOCKS, memoryItems, messages, runs } from "@open-bot/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
+import { REUSED_ID, VIA_MESSAGES_PER_HOUR } from "../features/chat";
 import { UploadService, type UploadFiles } from "../features/uploads";
 import { rpcEnabled, rpcHarness, failure, ID } from "../testing/rpc";
 
 describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   const h = rpcHarness();
-  const { db, ctx, executor, services, worker, newTeammate, teammateWithRun } = h;
+  const { db, ctx, executor, services, worker, newTeammate, teammateWithRun, racedWhileLocked } = h;
 
   it("messages and runs: dispatches, retries once however often asked, and cancels", async () => {
     await worker.messages.dispatch({ messageId: ID });
@@ -46,7 +46,14 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   describe("chat and run writes", () => {
     it("saves a sent message once, delivers it, and refuses a reused id or a file not uploaded", async () => {
       const { chatId } = await newTeammate("Cy", "analyst");
-      const send = { clientId: randomUUID(), chatId, text: " Hi ", attachments: [], mentions: [] };
+      const send = {
+        clientId: randomUUID(),
+        chatId,
+        text: " Hi ",
+        attachments: [],
+        mentions: [],
+        via: null,
+      };
       const sent = await worker.chats.send(send);
       expect(sent).toMatchObject({
         role: "user",
@@ -97,9 +104,128 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       );
     });
 
+    it("marks a message sent from ChatGPT, and limits how many ChatGPT sends an hour", async () => {
+      const { chatId } = await newTeammate("Dot", "analyst");
+      const send = {
+        clientId: randomUUID(),
+        chatId,
+        text: "Find a hotel in Porto",
+        attachments: [],
+        mentions: [],
+        via: "chatgpt" as const,
+      };
+      const sent = await worker.chats.send(send);
+      expect(sent).toMatchObject({ role: "user", via: "chatgpt" });
+      // The same id from open-bot itself is another message.
+      expect(await failure(worker.chats.send({ ...send, via: null }))).toEqual({
+        status: 409,
+        message: REUSED_ID,
+      });
+      // A message sent in open-bot carries no marker.
+      const own = await worker.chats.send({ ...send, clientId: randomUUID(), via: null });
+      expect(own.via).toBeUndefined();
+
+      // The hour's other messages from ChatGPT, up to the limit: the last one is refused.
+      const fill = VIA_MESSAGES_PER_HOUR - 2;
+      await db.insert(messages).values(
+        Array.from({ length: fill }, (_, index) => ({
+          chatId,
+          role: "user" as const,
+          text: `Earlier ${index}`,
+          via: "chatgpt" as const,
+          dispatchStatus: "dispatched" as const,
+        })),
+      );
+      // One sent more than an hour ago doesn't count.
+      await db.insert(messages).values({
+        chatId,
+        role: "user",
+        text: "Yesterday",
+        via: "chatgpt",
+        dispatchStatus: "dispatched",
+        createdAt: new Date(Date.now() - 2 * 3_600_000),
+      });
+      const last = await worker.chats.send({ ...send, clientId: randomUUID(), text: "One more" });
+      expect(last.via).toBe("chatgpt");
+      const over = { ...send, clientId: randomUUID(), text: "Too many" };
+      expect(await failure(worker.chats.send(over))).toEqual({
+        status: 429,
+        message: `ChatGPT already sent ${VIA_MESSAGES_PER_HOUR} messages to teammates in the last hour, the most it can. Try again later, or send it in open-bot.`,
+      });
+      expect(await db.select().from(messages).where(eq(messages.clientId, over.clientId))).toEqual(
+        [],
+      );
+      // A retry of one already saved is the same message, not another one.
+      expect((await worker.chats.send(send)).id).toBe(sent.id);
+      // And the owner's own messages are never limited.
+      await worker.chats.send({ ...send, clientId: randomUUID(), via: null });
+    });
+
+    it("counts ChatGPT's hour by the database's clock, not the worker's", async () => {
+      const { chatId } = await newTeammate("Eve", "analyst");
+      await db.insert(messages).values(
+        Array.from({ length: VIA_MESSAGES_PER_HOUR }, (_, index) => ({
+          chatId,
+          role: "user" as const,
+          text: `Earlier ${index}`,
+          via: "chatgpt" as const,
+          dispatchStatus: "dispatched" as const,
+        })),
+      );
+      const over = {
+        clientId: randomUUID(),
+        chatId,
+        text: "Too many",
+        attachments: [],
+        mentions: [],
+        via: "chatgpt" as const,
+      };
+      // The worker's clock runs two hours ahead of the database's: the hour is still full.
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 3_600_000 });
+      try {
+        expect(await failure(worker.chats.send(over))).toMatchObject({ status: 429 });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await db.select().from(messages).where(eq(messages.clientId, over.clientId))).toEqual(
+        [],
+      );
+    });
+
+    it("gives a teammate one main chat however many ask for it at once", async () => {
+      const { id: teammateId, chatId } = await newTeammate("Flo", "analyst");
+      expect((await worker.chats.mainChat({ teammateId })).chatId).toBe(chatId);
+      // With its only chat archived, it has no main chat: the first to ask makes it.
+      await worker.chats.archive({ chatId });
+      const made = await racedWhileLocked(
+        "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+        () => [1, 2, 3].map(() => worker.chats.mainChat({ teammateId })),
+        [LOCKS.mainChat(teammateId)],
+      );
+      const open = await db
+        .select({ id: chats.id, main: chats.main })
+        .from(chats)
+        .where(and(eq(chats.teammateId, teammateId), isNull(chats.archivedAt)));
+      expect(open).toEqual([{ id: made[0]!.chatId, main: true }]);
+      expect(made.map((result) => result.chatId)).toEqual(Array(3).fill(made[0]!.chatId));
+
+      await worker.teammates.archive({ teammateId });
+      expect(await failure(worker.chats.mainChat({ teammateId }))).toEqual({
+        status: 404,
+        message: "That teammate no longer exists or is archived.",
+      });
+    });
+
     it("refuses a new message to an archived chat, but still answers a retry of one saved before", async () => {
       const { chatId } = await newTeammate("Ivo", "analyst");
-      const send = { clientId: randomUUID(), chatId, text: "First", attachments: [], mentions: [] };
+      const send = {
+        clientId: randomUUID(),
+        chatId,
+        text: "First",
+        attachments: [],
+        mentions: [],
+        via: null,
+      };
       const sent = await worker.chats.send(send);
       await worker.chats.archive({ chatId });
       // The phone's outbox resends a message whose answer it never got: it's the same message.
@@ -144,6 +270,7 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
         text: "Here's my flight",
         attachments: [sentFile],
         mentions: [],
+        via: null,
       };
       const sent = await worker.chats.send(send);
       expect(sent.attachments).toEqual([sentFile]);

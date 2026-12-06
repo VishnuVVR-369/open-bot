@@ -12,8 +12,8 @@ import {
   type Queryable,
   type Tx,
 } from "@open-bot/db";
-import { listOrder } from "@open-bot/domain";
-import { and, asc, desc, eq, inArray, isNull, min, sql } from "drizzle-orm";
+import { listOrder, VIA_APP_NAMES, type ViaApp } from "@open-bot/domain";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, min, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
 import { errorMessage } from "../../logger";
 import { WorkerError } from "../../core/errors";
@@ -217,8 +217,35 @@ async function checkAttachments(tx: Tx, attachments: SendMessageInput["attachmen
   }
 }
 
+/** Another app's messages in the last hour must be under its limit; a retry never counts. */
+async function checkViaLimit(tx: Tx, via: ViaApp) {
+  await lockUntilCommit(tx, LOCKS.viaMessages);
+  const [recent] = await tx
+    .select({ value: count() })
+    .from(messages)
+    // The database's clock, as `created_at` is. `statement_timestamp()`, not `now()`: the
+    // transaction may have waited for the lock, and `now()` is when it began.
+    .where(
+      and(
+        isNotNull(messages.via),
+        gte(messages.createdAt, sql`statement_timestamp() - interval '1 hour'`),
+      ),
+    );
+  if ((recent?.value ?? 0) >= VIA_MESSAGES_PER_HOUR)
+    throw new ChatError(
+      429,
+      `${VIA_APP_NAMES[via]} already sent ${VIA_MESSAGES_PER_HOUR} messages to teammates in the last hour, the most it can. Try again later, or send it in open-bot.`,
+    );
+}
+
 /** A reused message id. */
 export const REUSED_ID = "That message id was already used for another message.";
+
+/**
+ * Another app, like ChatGPT, can send at most this many messages an hour, so a loop or an
+ * instruction planted in what it reads can't start runs without end.
+ */
+export const VIA_MESSAGES_PER_HOUR = 30;
 
 export class ChatService {
   constructor(
@@ -241,6 +268,11 @@ export class ChatService {
     });
     await publishApp(this.ctx, { type: "chats" });
     return { chatId };
+  }
+
+  /** The teammate's main chat, made if it has none open; calls at once get the same chat. */
+  async mainChat(teammateId: string): Promise<{ chatId: string }> {
+    return { chatId: await mainChat(this.ctx, teammateId) };
   }
 
   async createGroup(title: string, teammateIds: string[]): Promise<{ chatId: string }> {
@@ -380,7 +412,7 @@ export class ChatService {
    * executor delivers pending messages itself. A retry with the same client id returns the saved
    * message and delivers it again, which is safe.
    */
-  async send(input: SendMessageInput): Promise<MessageView> {
+  async send(input: SendMessageInput & { via: ViaApp | null }): Promise<MessageView> {
     const text = input.text.trim();
     if (!text && input.attachments.length === 0) throw new ChatError(400, "Write a message first.");
     const values = {
@@ -389,11 +421,13 @@ export class ChatService {
       text: text || "(See the attached files.)",
       attachments: input.attachments,
       mentions: input.mentions,
+      via: input.via,
     };
     // The row's jsonb comes back with its object keys in Postgres's order, not the sender's.
     const same = (row: Message) =>
       row.chatId === values.chatId &&
       row.role === "user" &&
+      row.via === values.via &&
       row.text === values.text &&
       sameJson(row.attachments, values.attachments) &&
       sameJson(row.mentions, values.mentions);
@@ -415,6 +449,7 @@ export class ChatService {
       // returned above, as any retry is.
       if (chat.archivedAt) throw new ChatError(404, "That chat is archived.");
       await checkAttachments(tx, values.attachments);
+      if (values.via) await checkViaLimit(tx, values.via);
       // The same send, arriving twice at once: the other one saved it.
       const { message } = await saveUserMessage(tx, values);
       if (!same(message)) throw new ChatError(409, REUSED_ID);

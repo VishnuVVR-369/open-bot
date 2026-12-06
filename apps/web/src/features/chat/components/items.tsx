@@ -15,7 +15,9 @@ import {
   type ToolIcon,
   type ToolItem,
   type UserMessageItem,
+  type ViaApp,
   type WebSearchItem,
+  viaWords,
 } from "@open-bot/domain";
 import {
   ArrowRightLeft,
@@ -61,6 +63,7 @@ import { CollapsibleText } from "./collapsible-text";
 import { MessageText } from "./message-text";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./markdown";
+import { ViaMark } from "./user-message";
 
 /** A collapsible step row: icon, one-line summary, optional detail. */
 function Step({
@@ -144,7 +147,16 @@ export function ReasoningStep({ item }: { item: ReasoningItem }) {
 }
 
 /** A shell command: what it does in plain words, then the command itself in a code face. */
-export function CommandStep({ item, approved = false }: { item: CommandItem; approved?: boolean }) {
+export function CommandStep({
+  item,
+  approved = false,
+  via = null,
+}: {
+  item: CommandItem;
+  approved?: boolean;
+  /** The app the approval came through, when it wasn't open-bot itself. */
+  via?: ViaApp | null;
+}) {
   const command = shellScript(item.command);
   const failed = item.status === "failed" || (item.exitCode !== null && item.exitCode !== 0);
   return (
@@ -166,7 +178,7 @@ export function CommandStep({ item, approved = false }: { item: CommandItem; app
             {approved && (
               <span className="ml-1.5 inline-flex items-center gap-1 text-muted-foreground">
                 · <Check className="size-3 text-done" aria-hidden />
-                you approved
+                you approved{via && ` ${viaWords(via)}`}
               </span>
             )}
           </span>
@@ -347,19 +359,26 @@ export function ApprovalCard({ item, teammateName }: { item: ApprovalItem; teamm
     return (
       <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
         {item.decision === "approved" ? (
-          <Check className="size-3.5 text-done" />
+          <Check className="size-3.5 shrink-0 text-done" />
         ) : item.decision === "denied" ? (
-          <X className="size-3.5 text-destructive" />
+          <X className="size-3.5 shrink-0 text-destructive" />
         ) : (
-          <CircleDashed className="size-3.5" />
+          <CircleDashed className="size-3.5 shrink-0" />
         )}
-        <span className="truncate">
-          {item.decision === "approved"
-            ? "You approved"
-            : item.decision === "denied"
-              ? "You denied"
-              : "Expired"}
-          : <ApprovalTitle approval={approval} showCommand />
+        {/* Who decided stays whole; the title then the command give way, so a long command never
+            hides the title behind an ellipsis. */}
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="shrink-0">
+            {item.decision === "approved"
+              ? "You approved"
+              : item.decision === "denied"
+                ? "You denied"
+                : "Expired"}
+            {item.decidedVia && ` ${viaWords(item.decidedVia)}`}:
+          </span>
+          <span className="min-w-0 truncate">
+            <ApprovalTitle approval={approval} showCommand />
+          </span>
         </span>
       </div>
     );
@@ -459,12 +478,13 @@ export function SteeredMessage({ item }: { item: UserMessageItem }) {
     );
   }
   return (
-    <div className="flex justify-end">
+    <div className="flex flex-col items-end gap-1.5" data-testid="steered-message">
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-subtle px-3.5 py-2 text-[14px] whitespace-pre-wrap">
         <CollapsibleText watch={item.text}>
           <MessageText text={item.text} />
         </CollapsibleText>
       </div>
+      {item.via && <ViaMark via={item.via} />}
     </div>
   );
 }

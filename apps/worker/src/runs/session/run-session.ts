@@ -10,6 +10,7 @@ import {
   type RunStatus,
   type RunWait,
   type TimelineItem,
+  type ViaApp,
 } from "@open-bot/domain";
 import { eq } from "drizzle-orm";
 import type { Context } from "../../context";
@@ -373,7 +374,10 @@ export class RunSession {
   async steer(
     messageId: string,
     text: string,
-    display: { text: string; variant: "message" | "hand_back" } = { text, variant: "message" },
+    display: { text: string; variant: "message" | "hand_back"; via?: ViaApp } = {
+      text,
+      variant: "message",
+    },
   ): Promise<boolean> {
     if (!this.client || !this.threadId || !this.turnId || !this.finish) return false;
     try {
@@ -395,6 +399,7 @@ export class RunSession {
       kind: "user_message",
       text: display.text,
       variant: display.variant,
+      ...(display.via ? { via: display.via } : {}),
       messageId,
       status: "completed",
       startedAt: now,

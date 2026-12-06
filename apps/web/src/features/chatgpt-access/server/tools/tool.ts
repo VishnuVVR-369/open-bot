@@ -24,6 +24,11 @@ export interface OpenBotTool<Input extends z.ZodObject, Output extends z.ZodObje
   destructive?: boolean;
   /** The same call twice has the effect of one. */
   idempotent?: boolean;
+  /**
+   * Reaches past open-bot, where other people see it (an email sent, a payment made), not only
+   * into the owner's own open-bot.
+   */
+  openWorld?: boolean;
   run(
     input: z.infer<Input>,
     speech: Speech,
@@ -68,7 +73,7 @@ export function registerTools(
       readOnlyHint: tool.readOnly,
       destructiveHint: tool.destructive ?? false,
       idempotentHint: tool.idempotent ?? tool.readOnly,
-      openWorldHint: false,
+      openWorldHint: tool.openWorld ?? false,
     };
     const call = async (input: unknown) => {
       try {

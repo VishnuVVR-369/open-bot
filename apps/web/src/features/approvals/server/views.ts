@@ -20,5 +20,6 @@ export function toApprovalView(row: typeof approvals.$inferSelect): ApprovalView
     status: row.status,
     createdAt: row.createdAt.toISOString(),
     decidedAt: row.decidedAt?.toISOString() ?? null,
+    ...(row.decidedVia ? { decidedVia: row.decidedVia } : {}),
   };
 }

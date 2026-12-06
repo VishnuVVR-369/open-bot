@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Check, CircleDashed, ShieldCheck, X } from "lucide-react";
+import { viaWords } from "@open-bot/domain";
 import Link from "next/link";
 import { TeammateAvatar } from "@/components/teammate-avatar";
 import { TimeAgo } from "@/components/time-ago";
@@ -118,22 +119,30 @@ function DecidedApproval({
         <span className="truncate text-[14px]">
           <ApprovalTitle approval={approval} showCommand />
         </span>
-        <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
-          {approval.status === "approved" ? (
-            <Check className="size-3.5 text-done" />
-          ) : approval.status === "denied" ? (
-            <X className="size-3.5" />
-          ) : (
-            <CircleDashed className="size-3.5" />
-          )}
-          {approval.status === "approved"
-            ? "Approved"
-            : approval.status === "denied"
-              ? "Denied"
-              : "Expired"}
-          {approval.decidedAt && <TimeAgo date={approval.decidedAt} />}
-          <span aria-hidden>·</span>
-          <span className="truncate">{teammate?.name ?? "Former teammate"}</span>
+        {/* Two groups that wrap apart on a narrow screen: how it was decided, then when and whose. */}
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-muted-foreground">
+          <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+            {approval.status === "approved" ? (
+              <Check className="size-3.5 text-done" />
+            ) : approval.status === "denied" ? (
+              <X className="size-3.5" />
+            ) : (
+              <CircleDashed className="size-3.5" />
+            )}
+            {approval.status === "approved"
+              ? "Approved"
+              : approval.status === "denied"
+                ? "Denied"
+                : "Expired"}
+            {approval.decidedVia && ` ${viaWords(approval.decidedVia)}`}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {approval.decidedAt && (
+              <TimeAgo date={approval.decidedAt} className="shrink-0 whitespace-nowrap" />
+            )}
+            <span aria-hidden>·</span>
+            <span className="truncate">{teammate?.name ?? "Former teammate"}</span>
+          </span>
         </span>
       </div>
       <OpenChat chatId={approval.chatId} />

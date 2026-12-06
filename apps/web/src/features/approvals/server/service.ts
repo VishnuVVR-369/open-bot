@@ -27,7 +27,7 @@ export async function getApproval(approvalId: string): Promise<ApprovalView> {
 export async function decideApproval(
   input: ApiInputs["approvals"]["decide"],
 ): Promise<{ status: ApprovalStatus }> {
-  const { status } = await worker.approvals.decide(input);
+  const { status } = await worker.approvals.decide({ ...input, via: null });
   if (status === input.decision) return { status };
   if (status === "pending") throw new Error("The approval couldn't be decided. Try again.");
   throw new ApiError("ALREADY_DECIDED", OUTCOME[status], { status });

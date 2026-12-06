@@ -9,6 +9,7 @@ import {
   toolDisplay,
   type ComputerItem,
   type TimelineItem,
+  type ViaApp,
 } from "@open-bot/domain";
 import { plural } from "./format";
 
@@ -67,14 +68,15 @@ function restatedSteps(shown: readonly TimelineItem[]): Set<string> {
 
 /**
  * Approved commands that ran right after their approval. The command step says it once, marked as
- * approved, instead of an approval line followed by the same command again.
+ * approved (and through which app, when not in open-bot), instead of an approval line followed by
+ * the same command again.
  */
 function approvedCommands(shown: readonly TimelineItem[]): {
   approvals: Set<string>;
-  commands: Set<string>;
+  commands: Map<string, ViaApp | null>;
 } {
   const approvals = new Set<string>();
-  const commands = new Set<string>();
+  const commands = new Map<string, ViaApp | null>();
   shown.forEach((item, index) => {
     const next = shown[index + 1];
     if (
@@ -85,7 +87,7 @@ function approvedCommands(shown: readonly TimelineItem[]): {
       item.title.trim() === shellScript(next.command).trim()
     ) {
       approvals.add(item.id);
-      commands.add(next.id);
+      commands.set(next.id, item.decidedVia ?? null);
     }
   });
   return { approvals, commands };
@@ -98,7 +100,8 @@ function approvedCommands(shown: readonly TimelineItem[]): {
  */
 export function turnParts(items: readonly TimelineItem[]): {
   parts: Segment[];
-  approved: ReadonlySet<string>;
+  /** Command steps to mark "you approved", each with the app the approval came through, if any. */
+  approved: ReadonlyMap<string, ViaApp | null>;
   steps: number;
 } {
   // Computer actions sit between the steps these two compare, so they look past them.

@@ -1,7 +1,7 @@
 "use client";
 
 import { isPinned, replyText, turnParts, workDuration, workSummary } from "@open-bot/chat-core";
-import { isNothingToReport, isRunActive, type TimelineItem } from "@open-bot/domain";
+import { isNothingToReport, isRunActive, type TimelineItem, type ViaApp } from "@open-bot/domain";
 import { AlertTriangle, ChevronDown, KeyRound, Square } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TeammateAvatar } from "@/components/teammate-avatar";
@@ -33,6 +33,7 @@ function renderItem(
   teammateId: string,
   teammate: TeammateSummary | undefined,
   approved = false,
+  approvedVia: ViaApp | null = null,
 ) {
   switch (item.kind) {
     case "message":
@@ -44,7 +45,7 @@ function renderItem(
     case "reasoning":
       return item.text ? <ReasoningStep item={item} /> : null;
     case "command":
-      return <CommandStep item={item} approved={approved} />;
+      return <CommandStep item={item} approved={approved} via={approvedVia} />;
     case "file_change":
       return <FileChangeStep item={item} />;
     case "tool":
@@ -222,6 +223,7 @@ export function RunBlock({
               run.teammateId,
               teammate,
               approved.has(part.item.id),
+              approved.get(part.item.id) ?? null,
             );
             if (!content) return null;
             const spaced =

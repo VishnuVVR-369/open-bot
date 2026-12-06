@@ -1,5 +1,5 @@
 import { base, id, ok } from "../base";
-import { runRatingSchema } from "@open-bot/domain";
+import { runRatingSchema, viaAppSchema } from "@open-bot/domain";
 import { z } from "zod";
 import {
   chatTitleSchema,
@@ -13,6 +13,14 @@ export const chatsContract = {
   /** Start a new direct chat with a teammate. */
   newDirect: base
     .route({ method: "POST", path: "/internal/chats/direct" })
+    .input(z.object({ teammateId: id }))
+    .output(z.object({ chatId: z.string() })),
+  /**
+   * The teammate's main chat, made if it has none open: its most recently active open direct
+   * chat, or a new one. Calls at once get the same chat. 404 for an archived teammate.
+   */
+  mainChat: base
+    .route({ method: "POST", path: "/internal/chats/main" })
     .input(z.object({ teammateId: id }))
     .output(z.object({ chatId: z.string() })),
   /** Start a group chat with two or more teammates. */
@@ -46,11 +54,13 @@ export const chatsContract = {
     .output(ok),
   /**
    * Save a message the owner sent and deliver it. 409 when its `clientId` was used for a
-   * different message; the same message again returns it and delivers it again.
+   * different message; the same message again returns it and delivers it again. `via` is the app
+   * the owner sent it from, like ChatGPT, or null for open-bot's own; 429 when that app sent too
+   * many in the last hour.
    */
   send: base
     .route({ method: "POST", path: "/internal/chats/{chatId}/messages" })
-    .input(sendMessageInputSchema)
+    .input(sendMessageInputSchema.extend({ via: viaAppSchema.nullable() }))
     .output(messageViewSchema),
 };
 

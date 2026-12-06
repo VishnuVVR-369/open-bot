@@ -176,6 +176,19 @@ describe.skipIf(!url)("message dispatch with Postgres", () => {
     expect(after!.steeredRunId).toBe(runId);
   });
 
+  it("keeps a message's via ChatGPT mark in the turn it joins", async () => {
+    const { chat, teammate } = await directChat();
+    const { steer } = runningSession(chat.id, teammate.id, true);
+    const sent = await message(chat.id, { via: "chatgpt" });
+    await executor.dispatchMessage(sent.id);
+
+    expect(steer).toHaveBeenCalledWith(
+      sent.id,
+      sent.text,
+      expect.objectContaining({ text: sent.text, variant: "message", via: "chatgpt" }),
+    );
+  });
+
   it("starts a run when the running turn refuses the message", async () => {
     const { chat, teammate } = await directChat();
     runningSession(chat.id, teammate.id, false);

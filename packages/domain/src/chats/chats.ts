@@ -31,3 +31,19 @@ export type RunRating = (typeof RUN_RATINGS)[number];
 export const UPLOAD_STATUSES = ["writing", "complete", "failed"] as const;
 export const uploadStatusSchema = z.enum(UPLOAD_STATUSES);
 export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
+
+/**
+ * An app the owner acted through instead of open-bot's own: a message they sent or an approval
+ * they decided from it. Null on what they did in the web app or on the phone.
+ */
+export const VIA_APPS = ["chatgpt"] as const;
+export const viaAppSchema = z.enum(VIA_APPS);
+export type ViaApp = (typeof VIA_APPS)[number];
+
+/** Its name, as the apps say it. */
+export const VIA_APP_NAMES: Record<ViaApp, string> = { chatgpt: "ChatGPT" };
+
+/** "via ChatGPT": the quiet mark on what the owner did from another app. */
+export function viaWords(via: ViaApp): string {
+  return `via ${VIA_APP_NAMES[via]}`;
+}

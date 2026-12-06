@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
+import { type ViaApp, viaWords } from "@open-bot/domain";
 import { useState } from "react";
 import { FileIcon, FilePreview } from "@/features/files";
 import { fileKind, fileUrl } from "@/lib/files";
@@ -56,6 +57,16 @@ export function UserMessage({ message }: { message: MessageView }) {
           <MessageText text={message.text} />
         </CollapsibleText>
       </div>
+      {message.via && <ViaMark via={message.via} />}
     </div>
+  );
+}
+
+/** "via ChatGPT", quietly under a message you sent from another app. */
+export function ViaMark({ via }: { via: ViaApp }) {
+  return (
+    <span className="pr-1 text-[12px] text-muted-foreground" data-testid="message-via">
+      {viaWords(via)}
+    </span>
   );
 }

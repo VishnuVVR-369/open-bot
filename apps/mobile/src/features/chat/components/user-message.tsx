@@ -1,5 +1,5 @@
 import type { Attachment, MessageView } from "@open-bot/api";
-import { fileKind } from "@open-bot/domain";
+import { fileKind, type ViaApp, viaWords } from "@open-bot/domain";
 import { RotateCcw } from "lucide-react-native";
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
@@ -24,9 +24,19 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Mes
       )}
       <MessageFiles attachments={message.attachments} />
       <MessageBubble text={message.text} />
+      {message.via && <ViaMark via={message.via} />}
     </View>
   );
 });
+
+/** "via ChatGPT", quietly under a message you sent from another app. */
+export function ViaMark({ via }: { via: ViaApp }) {
+  return (
+    <Text variant="caption" muted style={styles.via} testID="message-via">
+      {viaWords(via)}
+    </Text>
+  );
+}
 
 /** The files a message carries, on the computer: pictures as thumbnails, the rest by name. */
 export function MessageFiles({ attachments }: { attachments: readonly Attachment[] }) {
@@ -63,6 +73,8 @@ export function MessageBubble({ text }: { text: string }) {
 const styles = StyleSheet.create({
   wrap: { alignItems: "flex-end", gap: space(1.5) },
   row: { flexDirection: "row", alignItems: "center", gap: space(1.5) },
+  // Close under the bubble it marks, as a quiet note.
+  via: { marginTop: -space(0.5), paddingRight: space(1) },
   files: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space(1.5) },
   bubble: {
     maxWidth: "85%",
