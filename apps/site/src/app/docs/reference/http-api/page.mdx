@@ -26,6 +26,26 @@ This page lists them, so you can find where any request is handled.
 | `POST /api/egress/device/unavailable`                                              | The device             | The woken phone can't carry traffic right now (mobile data, battery, its cap)                                                                                                                                                          |
 | `POST /api/egress/device/push-token`                                               | The device             | The phone's new FCM token, which the worker wakes it with from then on                                                                                                                                                                 |
 
+### The MCP tools
+
+`POST /api/mcp` offers ChatGPT these tools (`apps/web/src/features/chatgpt-access/server/tools/read-tools.ts`).
+Each one only reads, and says so (`readOnlyHint`, `idempotentHint`, no `destructiveHint`, no `openWorldHint`).
+Each answers in plain sentences, with every list bounded and "and N more" for the rest, and gives the same data as `structuredContent` with an `outputSchema`.
+Where a tool takes a teammate, its name in any case works as well as its id.
+An unknown teammate or run is an error result (`isError`) that says what exists, not a protocol error.
+
+| Tool               | Input                     | Answers                                                                                                                                                |
+| ------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_teammates`   | None                      | Every teammate in your order: id, name, area, job, whether it is the lead and its state, and whether the computer is online, asleep or offline         |
+| `teammate_status`  | `teammate`                | The run it is on (what it was asked, plan step, current activity, latest note), up to 3 runs waiting their turn and how many more, and its last result |
+| `get_run`          | `runId`                   | What the run was asked, where it stands or how it ended, its reply (up to 2,000 characters), up to 5 pages and 5 files it made, with links             |
+| `list_approvals`   | None                      | Up to 10 pending approvals, oldest first: id, kind, teammate, what it wants to do and why, and when it asked                                           |
+| `search_history`   | `query`, optional `limit` | Your messages and teammates' replies that contain the words, newest first (8 unless asked, at most 20): who, which chat, when and an excerpt           |
+| `list_automations` | Optional `teammate`       | Up to 15 schedules, page watches, webhooks and Gmail and Calendar triggers: teammate, what it does, when it runs and next, and a failed last check     |
+
+A teammate's state is `idle`, `working`, `up_next`, `needs_approval`, `needs_takeover`, `taken_over` (you hold its screen) or `paused`.
+Only work in progress is paused, and only while the computer is offline: a computer that sleeps between runs is `asleep`, and its teammates are idle until there is work.
+
 ### The API
 
 The browser and the Android app read through one typed API, the oRPC contract in `packages/api/src/contract.ts`, served at `/api/rpc/*` by `apps/web/src/lib/server/api/router.ts`.

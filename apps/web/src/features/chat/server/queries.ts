@@ -50,11 +50,7 @@ export async function getChatData(chatId: string, before?: string): Promise<Chat
       )
       .orderBy(desc(messages.createdAt))
       .limit(PAGE),
-    db
-      .select({ run: runs, scheduleTitle: schedules.title, triggerTitle: triggers.title })
-      .from(runs)
-      .leftJoin(schedules, eq(schedules.id, runs.scheduleId))
-      .leftJoin(triggers, eq(triggers.id, runs.triggerId))
+    runRows()
       .where(and(eq(runs.chatId, chatId), beforeDate ? lt(runs.createdAt, beforeDate) : undefined))
       .orderBy(desc(runs.createdAt))
       .limit(PAGE),
@@ -70,64 +66,16 @@ export async function getChatData(chatId: string, before?: string): Promise<Chat
     cutoff === null
       ? allMessageRows
       : allMessageRows.filter((row) => row.createdAt.getTime() >= cutoff);
-  const runRows =
+  const pageRuns =
     cutoff === null
       ? allRunRows
       : allRunRows.filter((row) => row.run.createdAt.getTime() >= cutoff);
 
-  const runIds = runRows.map((row) => row.run.id);
-  const events = runIds.length
-    ? await db
-        .select({ id: runEvents.id, runId: runEvents.runId, payload: runEvents.payload })
-        .from(runEvents)
-        .where(inArray(runEvents.runId, runIds))
-        .orderBy(asc(runEvents.id))
-    : [];
-  const usage = await runUsageByRun(runIds);
+  const runViews = await toRunViews(pageRuns);
   const [cursorRow] = await db
     .select({ value: max(runEvents.id) })
     .from(runEvents)
     .where(eq(runEvents.chatId, chatId));
-
-  const parentIds = runRows
-    .map((row) => row.run.parentRunId)
-    .filter((id): id is string => Boolean(id));
-  const parents = parentIds.length
-    ? await db
-        .select({ id: runs.id, teammateId: runs.teammateId })
-        .from(runs)
-        .where(inArray(runs.id, parentIds))
-    : [];
-
-  const runViews: RunView[] = runRows.map(({ run, scheduleTitle, triggerTitle }) => {
-    let timeline = emptyTimeline(run.status as RunStatus);
-    for (const event of events)
-      if (event.runId === run.id) timeline = applyRunEvent(timeline, event.payload);
-    // The row is the source of truth for status, in case an event was lost.
-    timeline = { ...timeline, status: run.status, error: run.error ?? timeline.error };
-    return {
-      id: run.id,
-      lane: run.lane,
-      teammateId: run.teammateId,
-      trigger: run.trigger,
-      messageId: run.messageId,
-      parentRunId: run.parentRunId,
-      authMode: run.authMode ?? null,
-      fromTeammateId:
-        run.trigger === "handoff" || run.trigger === "question" || run.trigger === "answer"
-          ? (parents.find((p) => p.id === run.parentRunId)?.teammateId ?? null)
-          : null,
-      scheduleTitle,
-      triggerTitle,
-      automationPrompt: automationPrompt(run),
-      rating: run.rating ?? null,
-      usage: usage.get(run.id) ?? null,
-      createdAt: run.createdAt.toISOString(),
-      startedAt: run.startedAt?.toISOString() ?? null,
-      completedAt: run.completedAt?.toISOString() ?? null,
-      timeline,
-    };
-  });
 
   const entries: ChatEntry[] = [
     ...messageRows.map((row) => ({
@@ -163,6 +111,111 @@ async function helperOf(chatId: string): Promise<ChatData["helper"]> {
     swarmChatId: row.swarm.chatId,
     swarmRunId: row.swarm.runId,
   };
+}
+
+/** A run row with the titles of the automation that started it, as `runRows()` reads it. */
+type RunRow = Awaited<ReturnType<typeof runRows>>[number];
+
+function runRows() {
+  return db
+    .select({ run: runs, scheduleTitle: schedules.title, triggerTitle: triggers.title })
+    .from(runs)
+    .leftJoin(schedules, eq(schedules.id, runs.scheduleId))
+    .leftJoin(triggers, eq(triggers.id, runs.triggerId))
+    .$dynamic();
+}
+
+/** Runs as a chat shows them: each one's timeline folded from its events, with its usage. */
+async function toRunViews(rows: RunRow[]): Promise<RunView[]> {
+  const runIds = rows.map((row) => row.run.id);
+  const events = runIds.length
+    ? await db
+        .select({ id: runEvents.id, runId: runEvents.runId, payload: runEvents.payload })
+        .from(runEvents)
+        .where(inArray(runEvents.runId, runIds))
+        .orderBy(asc(runEvents.id))
+    : [];
+  const usage = await runUsageByRun(runIds);
+  const parentIds = rows
+    .map((row) => row.run.parentRunId)
+    .filter((id): id is string => Boolean(id));
+  const parents = parentIds.length
+    ? await db
+        .select({ id: runs.id, teammateId: runs.teammateId })
+        .from(runs)
+        .where(inArray(runs.id, parentIds))
+    : [];
+
+  return rows.map(({ run, scheduleTitle, triggerTitle }) => {
+    let timeline = emptyTimeline(run.status as RunStatus);
+    for (const event of events)
+      if (event.runId === run.id) timeline = applyRunEvent(timeline, event.payload);
+    // The row is the source of truth for status, in case an event was lost.
+    timeline = { ...timeline, status: run.status, error: run.error ?? timeline.error };
+    return {
+      id: run.id,
+      lane: run.lane,
+      teammateId: run.teammateId,
+      trigger: run.trigger,
+      messageId: run.messageId,
+      parentRunId: run.parentRunId,
+      authMode: run.authMode ?? null,
+      fromTeammateId:
+        run.trigger === "handoff" || run.trigger === "question" || run.trigger === "answer"
+          ? (parents.find((p) => p.id === run.parentRunId)?.teammateId ?? null)
+          : null,
+      scheduleTitle,
+      triggerTitle,
+      automationPrompt: automationPrompt(run),
+      rating: run.rating ?? null,
+      usage: usage.get(run.id) ?? null,
+      createdAt: run.createdAt.toISOString(),
+      startedAt: run.startedAt?.toISOString() ?? null,
+      completedAt: run.completedAt?.toISOString() ?? null,
+      timeline,
+    };
+  });
+}
+
+/** A run outside its chat: the run as its chat shows it, where it is, and what started it. */
+export interface RunRecord {
+  view: RunView;
+  chatId: string;
+  /** The text the teammate was given to start it. */
+  prompt: string;
+  /** Your message that started it, when one did. */
+  message: string | null;
+  error: string | null;
+}
+
+/** These runs, in the order asked, as `RunRecord`s; an id with no run is left out. */
+export async function getRuns(runIds: readonly string[]): Promise<RunRecord[]> {
+  if (!runIds.length) return [];
+  const rows = await runRows().where(inArray(runs.id, [...runIds]));
+  const messageIds = rows.map((row) => row.run.messageId).filter((id): id is string => Boolean(id));
+  const [views, sent] = await Promise.all([
+    toRunViews(rows),
+    messageIds.length
+      ? db
+          .select({ id: messages.id, text: messages.text })
+          .from(messages)
+          .where(inArray(messages.id, messageIds))
+      : [],
+  ]);
+  return runIds.flatMap((id) => {
+    const row = rows.find((entry) => entry.run.id === id);
+    const view = views.find((entry) => entry.id === id);
+    if (!row || !view) return [];
+    return [
+      {
+        view,
+        chatId: row.run.chatId,
+        prompt: row.run.prompt,
+        message: sent.find((entry) => entry.id === row.run.messageId)?.text ?? null,
+        error: row.run.error,
+      },
+    ];
+  });
 }
 
 /** What an automation gave the teammate, without the header line naming the automation. */

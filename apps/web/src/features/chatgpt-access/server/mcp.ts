@@ -1,63 +1,28 @@
 import "server-only";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { TEAMMATE_ACTIVITIES } from "@open-bot/domain";
-import { z } from "zod";
-import { listAreas, listTeammates } from "@/features/teammates/server";
 import { auth } from "@/lib/server/auth";
 import { CHALLENGE_SCOPES, ISSUER, MCP_RESOURCE, MCP_SCOPE } from "@/lib/server/oauth-provider";
-import { workerStatus } from "@/lib/server/worker-status";
 import { hasChatgptConsent } from "./queries";
-import { describeTeam } from "./team";
+import { registerOpenBotTools } from "./tools";
 
-const teamSchema = z.object({
-  teammates: z.array(
-    z.object({
-      name: z.string(),
-      area: z.string().nullable(),
-      job: z.string(),
-      lead: z.boolean(),
-      state: z.enum(TEAMMATE_ACTIVITIES),
-      status: z.string(),
-    }),
-  ),
-  computerOnline: z.boolean(),
-});
+/** What ChatGPT is told about open-bot when it connects, before any tool. */
+const INSTRUCTIONS = [
+  "open-bot is the owner's team of AI teammates. Each teammate works on its own screen on a shared computer, and the teammates do the work: research, writing, browsing, files, pages.",
+  "To know what they are doing, check rather than guess: list_teammates for the team at a glance, teammate_status for one teammate's progress, get_run for a run's result with links to what it made, list_approvals for what waits on the owner, search_history for what was said, and list_automations for what runs on its own.",
+  "Answer the owner in short plain sentences that read well aloud and in a message. Name teammates by name.",
+  "If open-bot can't be reached or a tool fails, tell the owner so instead of guessing or looking elsewhere.",
+].join(" ");
 
 /** open-bot as ChatGPT sees it: one server per request, as MCP 2026-07-28 serves. */
 function server() {
   const mcp = new McpServer(
     { name: "open-bot", version: "1.0.0" },
     {
-      instructions:
-        "open-bot is the owner's team of AI teammates, each working on a shared computer. Use it to see who is on the team and what they are doing. If open-bot can't be reached, say so instead of guessing.",
+      instructions: INSTRUCTIONS,
     },
   );
-  mcp.registerTool(
-    "list_teammates",
-    {
-      title: "List teammates",
-      description:
-        "The owner's teammates in their order: each one's name, area of life, job, whether it is the lead, and whether it is idle, working or waiting for the owner.",
-      outputSchema: teamSchema,
-      annotations: {
-        title: "List teammates",
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async () => {
-      const [team, areas, status] = await Promise.all([
-        listTeammates(),
-        listAreas(),
-        workerStatus(),
-      ]);
-      const { text, ...structured } = describeTeam(team, areas, status?.computer.online ?? false);
-      return { content: [{ type: "text", text }], structuredContent: structured };
-    },
-  );
+  registerOpenBotTools(mcp);
   return mcp;
 }
 

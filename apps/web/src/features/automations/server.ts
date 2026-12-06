@@ -2,3 +2,4 @@
 // from here; client code imports from `index.ts`.
 import "server-only";
 export { automationRoutes } from "./server/routes";
+export { listSchedules, listTriggers } from "./server/service";

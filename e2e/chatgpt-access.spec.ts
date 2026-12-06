@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import {
   callbackId,
@@ -8,7 +9,15 @@ import {
   type Tokens,
 } from "./stand-ins/chatgpt";
 import { expect, test, type Page } from "./fixtures";
-import { createTeammate, e2eStack, owner, suiteLock, uniqueName } from "./helpers";
+import {
+  createTeammate,
+  e2eStack,
+  owner,
+  runTag,
+  suiteLock,
+  testLabel,
+  uniqueName,
+} from "./helpers";
 
 /**
  * ChatGPT connecting open-bot as a plugin: discovery, its client metadata document, sign-in and
@@ -311,7 +320,7 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     );
   });
 
-  test("ChatGPT discovers the MCP server, lists its tool and calls it", async () => {
+  test("ChatGPT discovers the MCP server, lists its tools and calls one", async () => {
     const token = tokens.access_token!;
     const discovered = await chatgpt.rpc("server/discover", {}, token);
     expect(discovered.status).toBe(200);
@@ -320,7 +329,14 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     expect(discovered.body.result.instructions).toContain("open-bot");
 
     const listed = await chatgpt.rpc("tools/list", {}, token);
-    expect(listed.body.result.tools).toHaveLength(1);
+    expect(listed.body.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
+      "list_teammates",
+      "teammate_status",
+      "get_run",
+      "list_approvals",
+      "search_history",
+      "list_automations",
+    ]);
     expect(listed.body.result.tools[0]).toMatchObject({
       name: "list_teammates",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
@@ -347,6 +363,148 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     const forged = await chatgpt.rpc("tools/list", {}, `${token.slice(0, -4)}AAAA`);
     expect(forged.status).toBe(401);
     expect(forged.headers.get("www-authenticate")).toContain("resource_metadata=");
+  });
+
+  test("ChatGPT reads what a teammate is doing, its results, approvals, history and automations", async () => {
+    const token = tokens.access_token!;
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const response = await chatgpt.rpc("tools/call", { name, arguments: args }, token);
+      expect(response.status, name).toBe(200);
+      return response.body.result as {
+        isError?: boolean;
+        content: { type: string; text: string }[];
+        structuredContent: Record<string, unknown>;
+      };
+    };
+    // Work the teammate did and waits on, written as the worker writes it. It all belongs to the
+    // run's teammate, so the teardown deletes it with the teammate.
+    const word = `Quokka${runTag()}`;
+    const { rows } = await db.query<{ id: string; chat: string }>(
+      `select t.id, c.id as chat from teammates t join chats c on c.teammate_id = t.id and c.main
+        where t.name = $1`,
+      [teammate],
+    );
+    const { id: teammateId, chat } = rows[0]!;
+    const insertRun = async (prompt: string, status: string, finalText: string | null) => {
+      const { rows: inserted } = await db.query<{ id: string }>(
+        `insert into runs (chat_id, teammate_id, trigger, prompt, status, waiting_for, final_text,
+                           created_at, started_at, completed_at)
+         values ($1, $2, 'user', $3, $4, $5, $6, now() - interval '11 minutes',
+                 now() - interval '10 minutes',
+                 case when $4 = 'completed' then now() - interval '5 minutes' end)
+         returning id`,
+        [chat, teammateId, prompt, status, status === "waiting" ? "approval" : null, finalText],
+      );
+      return inserted[0]!.id;
+    };
+    const done = await insertRun(
+      `Write the ${word} report`,
+      "completed",
+      `The ${word} report is done.`,
+    );
+    const waiting = await insertRun("Send the report to the team", "waiting", null);
+    const approvalId = randomUUID();
+    const pageId = randomUUID();
+    const item = (runId: string, value: Record<string, unknown>) =>
+      db.query("insert into run_events (run_id, chat_id, payload) values ($1, $2, $3)", [
+        runId,
+        chat,
+        {
+          type: "item",
+          item: { status: "completed", startedAt: new Date().toISOString(), ...value },
+        },
+      ]);
+    await item(done, {
+      id: "page",
+      kind: "page",
+      pageId,
+      versionId: randomUUID(),
+      version: 1,
+      title: `${word} report`,
+      summary: "",
+    });
+    await item(done, {
+      id: "final",
+      kind: "message",
+      phase: "final",
+      text: `The ${word} report is done.`,
+    });
+    await item(waiting, {
+      id: "approval",
+      kind: "approval",
+      approvalId,
+      title: "Email the report to the team",
+      detail: "",
+      decision: "pending",
+      status: "running",
+    });
+    await db.query(
+      `insert into approvals (id, run_id, teammate_id, chat_id, kind, title, detail, item_id)
+       values ($1, $2, $3, $4, 'email', 'Email the report to the team', 'Three people get it.', 'approval')`,
+      [approvalId, waiting, teammateId, chat],
+    );
+    await db.query(
+      `insert into schedules (teammate_id, title, prompt, kind, cron, timezone, created_by, next_run_at)
+       values ($1, $2, 'Check the news', 'cron', '0 8 * * *', 'UTC', 'user', now() + interval '1 day')`,
+      [teammateId, testLabel("Morning news")],
+    );
+
+    // The dot speaks in names, in any case.
+    const team = await call("list_teammates");
+    expect(team.structuredContent.teammates).toContainEqual(
+      expect.objectContaining({ id: teammateId, name: teammate, state: "needs_approval" }),
+    );
+
+    const status = await call("teammate_status", { teammate: teammate.toLowerCase() });
+    expect(status.isError).toBeFalsy();
+    expect(status.structuredContent).toMatchObject({
+      current: { id: waiting, status: "waiting", waitingOn: "Email the report to the team" },
+      last: { id: done, status: "completed" },
+    });
+    expect(status.content[0]!.text).toContain(`${teammate}: Needs your approval.`);
+    expect(status.content[0]!.text).toContain(`Reply: The ${word} report is done.`);
+
+    const result = await call("get_run", { runId: done });
+    expect(result.structuredContent).toMatchObject({
+      id: done,
+      reply: `The ${word} report is done.`,
+      pages: [{ id: pageId, title: `${word} report`, url: `${appUrl}/pages/${pageId}` }],
+      url: `${appUrl}/chats/${chat}#run-${done}`,
+    });
+
+    const approvals = await call("list_approvals");
+    expect(approvals.structuredContent.approvals).toContainEqual(
+      expect.objectContaining({
+        id: approvalId,
+        kind: "email",
+        teammate,
+        why: "Three people get it.",
+      }),
+    );
+    expect(approvals.content[0]!.text).toContain(
+      `${teammate} wants to send an email: Email the report to the team. Three people get it.`,
+    );
+
+    const history = await call("search_history", { query: word });
+    expect(history.structuredContent.results).toEqual([
+      expect.objectContaining({ from: teammate, runId: done }),
+    ]);
+
+    const automations = await call("list_automations", { teammate });
+    expect(automations.content[0]!.text).toContain(
+      `${teammate}: ${testLabel("Morning news")}. Every day at 8:00 AM, UTC time.`,
+    );
+
+    // Every answer reads well aloud and in a message: no markdown, no tables. (A link's `#run-`
+    // fragment is not markup.)
+    for (const answer of [team, status, result, approvals, history, automations])
+      expect(answer.content[0]!.text).not.toMatch(/[|`]|\*\*|^\s*[-+>#*]/m);
+
+    const unknown = await call("teammate_status", { teammate: "Nobody At All" });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content[0]!.text).toContain('There is no teammate called "Nobody At All".');
+    const missing = await call("get_run", { runId: randomUUID() });
+    expect(missing.isError).toBe(true);
   });
 
   test("a denied request goes back to ChatGPT with access_denied", async ({ page }) => {
