@@ -13,7 +13,8 @@ export function chatgptAccessRoutes() {
       disconnect: os.chatgptAccess.disconnect.handler(async () => {
         await revokeChatgptClients();
         // Its event subscriptions end too, and their pending events go to your phone. Should the
-        // worker miss this, it sends nothing to a client without consent and ends them itself.
+        // worker miss this, it checks consent on every send, so it sends no event to a client
+        // without it, and ends the subscriptions on its next sweep.
         await worker.chatgptEvents
           .prune()
           .catch((error) =>

@@ -19,7 +19,7 @@ import {
   type ChatgptEventName,
   type EventCursor,
 } from "@open-bot/domain";
-import { and, asc, desc, eq, gt, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { NotificationEvent } from "../../context";
 
 /** A notification's place in the stream, in microseconds, as Postgres keeps its time. */
@@ -96,13 +96,25 @@ export async function eventData(
  * The subscription's safe-to-keep cursor: every notification at or before it was delivered to
  * it, given up on, or never meant for it. With nothing pending it is the newest notification;
  * otherwise the one just before the oldest still pending, so a replay from it misses nothing.
+ * `sending` is the delivery whose body carries the cursor, counted as done: a resubscribe from
+ * the cursor ChatGPT received with an event never replays that event.
  */
-export async function watermark(db: Queryable, subscriptionId: string): Promise<string> {
+export async function watermark(
+  db: Queryable,
+  subscriptionId: string,
+  sending: string | null,
+): Promise<string> {
   const [oldest] = await db
     .select({ micros: positionMicros, id: notifications.id })
     .from(deliveries)
     .innerJoin(notifications, eq(notifications.id, deliveries.notificationId))
-    .where(and(eq(deliveries.subscriptionId, subscriptionId), eq(deliveries.status, "pending")))
+    .where(
+      and(
+        eq(deliveries.subscriptionId, subscriptionId),
+        eq(deliveries.status, "pending"),
+        sending ? ne(deliveries.id, sending) : undefined,
+      ),
+    )
     .orderBy(asc(notifications.createdAt), asc(notifications.id))
     .limit(1);
   const [previous] = await db

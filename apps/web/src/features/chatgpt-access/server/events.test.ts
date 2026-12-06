@@ -117,7 +117,7 @@ describe("MCP Events on the ChatGPT endpoint", () => {
   it("answers with the worker's MCP error, code and data intact", async () => {
     worker.chatgptEvents.subscribe.mockResolvedValue({
       error: {
-        code: -32027,
+        code: -32015,
         message: "The callback didn't pass verification.",
         data: { reason: "challenge_failed" },
       },
@@ -127,7 +127,7 @@ describe("MCP Events on the ChatGPT endpoint", () => {
       delivery: { url: CALLBACK, secret: SECRET },
     });
     expect(error).toEqual({
-      code: -32027,
+      code: -32015,
       message: "The callback didn't pass verification.",
       data: { reason: "challenge_failed" },
     });

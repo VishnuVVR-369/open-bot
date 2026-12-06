@@ -1,5 +1,5 @@
 {
-  "id": "ab256afe-4f19-4857-aa2e-b0f7874469da",
+  "id": "e13e8514-d41d-43f8-89e6-b58782485f98",
   "prevId": "0877a393-7028-48b0-8797-5da01c1e0e60",
   "version": "7",
   "dialect": "postgresql",
@@ -6320,17 +6320,23 @@
           "method": "btree",
           "with": {}
         },
-        "chatgpt_event_deliveries_subscription_idx": {
-          "name": "chatgpt_event_deliveries_subscription_idx",
+        "chatgpt_event_deliveries_subscription_notification_idx": {
+          "name": "chatgpt_event_deliveries_subscription_notification_idx",
           "columns": [
             {
               "expression": "subscription_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "notification_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6441,6 +6447,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "previous_secret_encrypted": {
+          "name": "previous_secret_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_secret_until": {
+          "name": "previous_secret_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "refresh_before": {
           "name": "refresh_before",

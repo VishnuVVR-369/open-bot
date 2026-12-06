@@ -205,7 +205,9 @@ Services talk to each other through constructor injection and the typed `ctx.eve
 The ChatGPT events feature decides who else hears: when a live subscription whose client still holds your consent covers the event (its kind and teammate), it writes a delivery row per subscription and sends them; otherwise it emits `notifyDevices`, which Web Push and FCM listen to.
 A delivery that fails for good (its retries spent, or a `410` or `413`) emits `notifyDevices` too, unless another subscription delivered the event or still may, and so do pending deliveries of a subscription that ends (lapsed, unsubscribed, or revoked).
 Deliveries live in `chatgpt_event_deliveries`, so a restart resumes them, and one timer wakes the feature for the next due retry or the next subscription to lapse.
-A lapsed subscription is logged as a warning and removed.
+A subscription that lapsed or lost your consent gets no more POSTs; the next sweep removes it (a lapse is logged as a warning), and its pending events go to your devices.
+Ending a subscription waits for a POST to it that is in flight, so that event goes either to ChatGPT or to your devices, never both.
+At shutdown only the POST in flight finishes; what is still due waits for the next start.
 The POST resolves the callback host once, refuses it if any address is not public (the egress agents' IP policy), connects to that address with no proxy and no pooled connection, and follows no redirect.
 
 ## Accounts

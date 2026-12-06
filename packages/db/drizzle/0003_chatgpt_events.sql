@@ -21,6 +21,8 @@ CREATE TABLE "chatgpt_event_subscriptions" (
 	"teammate_ids" uuid[],
 	"callback_url" text NOT NULL,
 	"secret_encrypted" text NOT NULL,
+	"previous_secret_encrypted" text,
+	"previous_secret_until" timestamp with time zone,
 	"refresh_before" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"refreshed_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -38,6 +40,6 @@ ALTER TABLE "chatgpt_event_deliveries" ADD CONSTRAINT "chatgpt_event_deliveries_
 ALTER TABLE "chatgpt_event_deliveries" ADD CONSTRAINT "chatgpt_event_deliveries_notification_id_notifications_id_fk" FOREIGN KEY ("notification_id") REFERENCES "public"."notifications"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chatgpt_event_subscriptions" ADD CONSTRAINT "chatgpt_event_subscriptions_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "chatgpt_event_deliveries_due_idx" ON "chatgpt_event_deliveries" USING btree ("status","next_attempt_at");--> statement-breakpoint
-CREATE INDEX "chatgpt_event_deliveries_subscription_idx" ON "chatgpt_event_deliveries" USING btree ("subscription_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "chatgpt_event_deliveries_subscription_notification_idx" ON "chatgpt_event_deliveries" USING btree ("subscription_id","notification_id");--> statement-breakpoint
 CREATE INDEX "chatgpt_event_deliveries_notification_idx" ON "chatgpt_event_deliveries" USING btree ("notification_id");--> statement-breakpoint
 CREATE INDEX "chatgpt_event_subscriptions_event_idx" ON "chatgpt_event_subscriptions" USING btree ("event");

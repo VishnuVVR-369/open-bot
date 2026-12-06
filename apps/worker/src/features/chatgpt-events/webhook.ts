@@ -31,7 +31,11 @@ export function webhookSignature(
 
 export interface WebhookRequest {
   url: string;
-  secret: string;
+  /**
+   * The secrets to sign with: the subscription's, and during a rotation's grace window the one
+   * it replaced too, each as its own signature (Standard Webhooks multi-signature).
+   */
+  secrets: readonly string[];
   subscriptionId: string;
   /** `webhook-id`: the same on every retry of one message. */
   messageId: string;
@@ -47,6 +51,12 @@ export interface WebhookOptions {
    * keeping their path. The worker refuses to start with it in production.
    */
   standInBase?: string;
+  /**
+   * Tests only, set through `ChatgptEvents`' constructor options, which production never passes:
+   * which addresses count as public, and the CA a test's own https server is signed by, so a test
+   * can deliver through the pinned https path to a local server.
+   */
+  testTransport?: { isAllowedAddress: (address: string) => boolean; ca: string };
 }
 
 export type WebhookAnswer =
@@ -62,6 +72,36 @@ function failure(error: unknown): ChatgptDeliveryError {
   if (/CERT|SSL|TLS|ERR_SSL/i.test(code)) return "tls_error";
   if (code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT") return "timeout";
   return "connection_refused";
+}
+
+/**
+ * The category for an answer that isn't 2xx. MCP Events' fixed list has none for a redirect: the
+ * worker never follows one, so the callback is reported as refusing the delivery.
+ */
+function answerFailure(status: number): ChatgptDeliveryError {
+  if (status >= 500) return "http_5xx";
+  if (status >= 400) return "http_4xx";
+  return "connection_refused";
+}
+
+/** `promise`, or the signal's reason once it aborts first. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+/** The one address a callback's host is reached at, refused unless every address is allowed. */
+async function callbackAddress(host: string, options: WebhookOptions): Promise<string> {
+  const test = options.testTransport;
+  if (!test) return resolvePublicAddress(host, options.resolve);
+  const addresses = await (options.resolve ?? (() => Promise.resolve([])))(host);
+  if (!addresses.length || !addresses.every((entry) => test.isAllowedAddress(entry.address)))
+    throw new BlockedDestinationError(host);
+  return addresses[0]!.address;
 }
 
 /** Where a request for `url` really goes, and whether that address must be public. */
@@ -82,12 +122,13 @@ export async function postWebhook(
   options: WebhookOptions,
 ): Promise<WebhookAnswer> {
   const { target, pinned } = destination(new URL(request.url), options.standInBase);
+  // One deadline for the whole request, the DNS lookup included.
   const signal = AbortSignal.timeout(options.timeoutMs);
   let lookup: LookupFunction | undefined;
   try {
     if (pinned) {
       if (target.protocol !== "https:") throw new BlockedDestinationError(target.host);
-      const address = await resolvePublicAddress(target.hostname, options.resolve);
+      const address = await untilAborted(callbackAddress(target.hostname, options), signal);
       const family = isIP(address);
       lookup = (_host, lookupOptions, callback) => {
         if (lookupOptions.all) callback(null, [{ address, family }]);
@@ -110,18 +151,18 @@ export async function postWebhook(
             agent: false,
             lookup,
             signal,
+            ...(options.testTransport ? { ca: options.testTransport.ca } : {}),
             headers: {
               "content-type": "application/json",
               "content-length": Buffer.byteLength(request.body),
               "user-agent": "open-bot-events/1.0",
               "webhook-id": request.messageId,
               "webhook-timestamp": String(timestamp),
-              "webhook-signature": webhookSignature(
-                request.secret,
-                request.messageId,
-                timestamp,
-                request.body,
-              ),
+              "webhook-signature": request.secrets
+                .map((secret) =>
+                  webhookSignature(secret, request.messageId, timestamp, request.body),
+                )
+                .join(" "),
               "x-mcp-subscription-id": request.subscriptionId,
             },
           },
@@ -148,7 +189,7 @@ export async function postWebhook(
       },
     );
     if (status >= 200 && status < 300) return { ok: true, status, body };
-    return { ok: false, status, error: status >= 500 ? "http_5xx" : "http_4xx" };
+    return { ok: false, status, error: answerFailure(status) };
   } catch (error) {
     return { ok: false, status: null, error: failure(error) };
   }

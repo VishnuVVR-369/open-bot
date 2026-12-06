@@ -18,6 +18,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
@@ -48,6 +49,12 @@ export const chatgptEventSubscriptions = pgTable(
     callbackUrl: text("callback_url").notNull(),
     /** The `whsec_` secret deliveries are signed with, encrypted with `ENCRYPTION_KEY`. */
     secretEncrypted: text("secret_encrypted").notNull(),
+    /**
+     * The secret a refresh replaced, still signed with (alongside the new one) until
+     * `previous_secret_until`, so deliveries in flight verify under either.
+     */
+    previousSecretEncrypted: text("previous_secret_encrypted"),
+    previousSecretUntil: timestamp("previous_secret_until", { withTimezone: true }),
     refreshBefore: timestamp("refresh_before", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
     refreshedAt: timestamp("refreshed_at", { withTimezone: true }).notNull().defaultNow(),
@@ -96,7 +103,11 @@ export const chatgptEventDeliveries = pgTable(
   (table) => [
     check("chatgpt_event_deliveries_status", oneOf(table.status, CHATGPT_DELIVERY_STATUSES)),
     index("chatgpt_event_deliveries_due_idx").on(table.status, table.nextAttemptAt),
-    index("chatgpt_event_deliveries_subscription_idx").on(table.subscriptionId),
+    // One delivery per event and subscription, however it was queued (live or by a replay).
+    uniqueIndex("chatgpt_event_deliveries_subscription_notification_idx").on(
+      table.subscriptionId,
+      table.notificationId,
+    ),
     index("chatgpt_event_deliveries_notification_idx").on(table.notificationId),
   ],
 );

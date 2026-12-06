@@ -34,12 +34,35 @@ type Due = {
   event: string;
   callbackUrl: string;
   secretEncrypted: string;
+  previousSecretEncrypted: string | null;
+  previousSecretUntil: Date | null;
   createdAt: Date;
 };
+
+/**
+ * The secrets a message to this subscription is signed with: its own, and the one it replaced
+ * while the rotation's grace window lasts, so the receiver verifies it under either.
+ */
+export function signingSecrets(
+  row: Pick<Due, "secretEncrypted" | "previousSecretEncrypted" | "previousSecretUntil">,
+  key: string,
+): string[] {
+  const secrets = [decryptSecret(row.secretEncrypted, key)];
+  if (
+    row.previousSecretEncrypted &&
+    row.previousSecretUntil &&
+    row.previousSecretUntil > new Date()
+  )
+    secrets.push(decryptSecret(row.previousSecretEncrypted, key));
+  return secrets;
+}
 
 export class DeliveryQueue {
   private draining: Promise<void> | null = null;
   private again = false;
+  private stopped = false;
+  /** The attempt being sent now, and its subscription. */
+  private inFlight: { subscriptionId: string; done: Promise<void> } | null = null;
 
   constructor(
     private readonly ctx: Pick<Context, "db" | "env" | "log" | "events">,
@@ -81,19 +104,28 @@ export class DeliveryQueue {
       );
     if (!live.length) return 0;
     const data = await eventData(this.ctx.db, this.ctx.env.APP_URL, event);
-    await this.ctx.db.insert(deliveries).values(
-      live.map((subscription) => ({
-        subscriptionId: subscription.id,
-        notificationId: event.id,
-        data,
-        fallback: true,
-      })),
-    );
+    // A replay for a subscription made just now may have queued it already, as one your devices
+    // had: they haven't, so it falls back to them like any other.
+    await this.ctx.db
+      .insert(deliveries)
+      .values(
+        live.map((subscription) => ({
+          subscriptionId: subscription.id,
+          notificationId: event.id,
+          data,
+          fallback: true,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [deliveries.subscriptionId, deliveries.notificationId],
+        set: { fallback: true },
+      });
     return live.length;
   }
 
   /** Send what is due now, in the background. */
   kick(): void {
+    if (this.stopped) return;
     void this.drain().catch((error: unknown) =>
       this.ctx.log.warn("ChatGPT event delivery deferred", { error: errorMessage(error) }),
     );
@@ -101,6 +133,7 @@ export class DeliveryQueue {
 
   /** Send everything due, one at a time; resolves when nothing due is left. */
   drain(): Promise<void> {
+    if (this.stopped) return this.draining ?? Promise.resolve();
     if (this.draining) {
       this.again = true;
       return this.draining;
@@ -109,14 +142,33 @@ export class DeliveryQueue {
       try {
         do {
           this.again = false;
-          while ((await this.sendDue()) > 0);
-        } while (this.again);
+          while (!this.stopped && (await this.sendDue()) > 0);
+        } while (this.again && !this.stopped);
       } finally {
         this.draining = null;
         this.settled();
       }
     })();
     return this.draining;
+  }
+
+  /**
+   * Send nothing more: resolves once the attempt in flight, if any, has finished. One cut off
+   * by the process ending is retried after its lease, so stopping never loses an event.
+   */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    await this.draining?.catch(() => {});
+  }
+
+  /** Resolves once an attempt in flight to one of these subscriptions has finished. */
+  async settle(subscriptionIds: readonly string[]): Promise<void> {
+    const current = this.inFlight;
+    if (!current || !subscriptionIds.includes(current.subscriptionId)) return;
+    this.ctx.log.info("waiting for a ChatGPT event delivery in flight", {
+      subscription: current.subscriptionId,
+    });
+    await current.done.catch(() => {});
   }
 
   /** When the next pending delivery is due, if any. */
@@ -140,16 +192,38 @@ export class DeliveryQueue {
         event: subscriptions.event,
         callbackUrl: subscriptions.callbackUrl,
         secretEncrypted: subscriptions.secretEncrypted,
+        previousSecretEncrypted: subscriptions.previousSecretEncrypted,
+        previousSecretUntil: subscriptions.previousSecretUntil,
         createdAt: notifications.createdAt,
       })
       .from(deliveries)
       .innerJoin(subscriptions, eq(subscriptions.id, deliveries.subscriptionId))
       .innerJoin(notifications, eq(notifications.id, deliveries.notificationId))
-      .where(and(eq(deliveries.status, "pending"), lte(deliveries.nextAttemptAt, new Date())))
+      .where(
+        and(
+          eq(deliveries.status, "pending"),
+          lte(deliveries.nextAttemptAt, new Date()),
+          // A subscription that lapsed or lost consent gets nothing more: its events wait for the
+          // sweep that ends it, which gives them to your devices.
+          sql`${subscriptions.refreshBefore} > now()`,
+          consented,
+        ),
+      )
       .orderBy(asc(deliveries.nextAttemptAt))
       .limit(10);
-    for (const delivery of due) await this.attempt(delivery);
-    return due.length;
+    let sent = 0;
+    for (const delivery of due) {
+      if (this.stopped) break;
+      const done = this.attempt(delivery);
+      this.inFlight = { subscriptionId: delivery.subscriptionId, done };
+      try {
+        await done;
+      } finally {
+        this.inFlight = null;
+      }
+      sent++;
+    }
+    return sent;
   }
 
   private async attempt(delivery: Due): Promise<void> {
@@ -165,7 +239,8 @@ export class DeliveryQueue {
       name: delivery.event,
       timestamp: delivery.createdAt.toISOString(),
       data: delivery.data,
-      cursor: await watermark(this.ctx.db, delivery.subscriptionId),
+      // Where the stream stands once this event is in: a resubscribe from it won't replay it.
+      cursor: await watermark(this.ctx.db, delivery.subscriptionId, delivery.id),
     });
     if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
       this.ctx.log.warn("a ChatGPT event was too big to send", { delivery: delivery.id });
@@ -174,7 +249,7 @@ export class DeliveryQueue {
     const answer = await postWebhook(
       {
         url: delivery.callbackUrl,
-        secret: decryptSecret(delivery.secretEncrypted, this.ctx.env.ENCRYPTION_KEY),
+        secrets: signingSecrets(delivery, this.ctx.env.ENCRYPTION_KEY),
         subscriptionId: delivery.subscriptionId,
         messageId: `msg_${delivery.id.replaceAll("-", "")}`,
         body,

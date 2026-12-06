@@ -20,7 +20,7 @@ import { z } from "zod";
 import type { Context, NotificationEvent } from "../../context";
 import { errorMessage } from "../../logger";
 import { notificationEvent } from "../notifications";
-import { DeliveryQueue, RETRY_DELAYS_MS } from "./deliveries";
+import { DeliveryQueue, RETRY_DELAYS_MS, signingSecrets } from "./deliveries";
 import { consented, eventData, notificationsAfter, watermark } from "./stream";
 import { postWebhook, type WebhookOptions } from "./webhook";
 
@@ -31,7 +31,8 @@ export const EVENT_ERRORS = {
   forbidden: -32024,
   resourceExhausted: -32025,
   unsupported: -32026,
-  callbackEndpoint: -32027,
+  // What OpenAI documents for ChatGPT; SEP-3415 provisionally says -32027.
+  callbackEndpoint: -32015,
 } as const;
 
 export type Outcome<T> =
@@ -41,9 +42,18 @@ const fail = (code: number, message: string, data?: Record<string, unknown>) => 
   error: { code, message, ...(data ? { data } : {}) },
 });
 
-/** A day, when ChatGPT suggests no lifetime: it refreshes about 7 minutes before the end. */
-const DEFAULT_TTL_MS = 24 * 3600_000;
+/**
+ * An hour, when ChatGPT suggests no lifetime (it never does). ChatGPT refreshes about a quarter
+ * before the end, so a short grant costs little, and a subscription ChatGPT dropped without an
+ * unsubscribe keeps your phone quiet for at most this long.
+ */
+const DEFAULT_TTL_MS = 3600_000;
+/** The longest grant, whatever ChatGPT asks for. */
+const MAX_TTL_MS = 24 * 3600_000;
+/** A shorter suggestion is raised to this, as MCP Events allows, so refreshes can't storm. */
 const MIN_TTL_MS = 60_000;
+/** How long deliveries carry the replaced secret's signature too after ChatGPT rotates it. */
+const ROTATION_GRACE_MS = 15 * 60_000;
 /** The furthest back a replay goes, and how many events it sends at most. */
 const REPLAY_WINDOW_MS = 24 * 3600_000;
 const REPLAY_LIMIT = 20;
@@ -100,6 +110,7 @@ export class ChatgptEvents {
   private readonly webhook: WebhookOptions;
   private timer: NodeJS.Timeout | null = null;
   private stopped = true;
+  private calmUntil = 0;
 
   constructor(
     private readonly ctx: Pick<Context, "db" | "env" | "log" | "events">,
@@ -131,13 +142,16 @@ export class ChatgptEvents {
     this.ctx.events.off("notification", this.onNotification);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    await this.queue.drain().catch(() => {});
+    // Only the attempt in flight finishes; what is still due waits for the next start.
+    await this.queue.stop();
   }
 
   private async wake(): Promise<void> {
     try {
       await this.sweep();
     } catch (error) {
+      // Deliveries waiting on that sweep stay due: don't wake again at once.
+      this.calmUntil = Date.now() + 30_000;
       this.ctx.log.warn("sweeping ChatGPT event subscriptions failed", {
         error: errorMessage(error),
       });
@@ -161,6 +175,7 @@ export class ChatgptEvents {
       next = Date.now() + 30_000;
     }
     if (this.stopped) return;
+    next = Math.max(next, this.calmUntil);
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.wake(), Math.max(0, next - Date.now()));
   }
@@ -223,12 +238,22 @@ export class ChatgptEvents {
       }
     }
 
+    // At most what ChatGPT asks for, within open-bot's bounds; `null` (never ending) gets the default.
     const ttl =
       typeof input.ttlMs === "number"
-        ? Math.min(Math.max(input.ttlMs, MIN_TTL_MS), DEFAULT_TTL_MS)
+        ? Math.min(Math.max(input.ttlMs, MIN_TTL_MS), MAX_TTL_MS)
         : DEFAULT_TTL_MS;
     const refreshBefore = new Date(Date.now() + ttl);
     const secretEncrypted = encryptSecret(input.delivery.secret, this.ctx.env.ENCRYPTION_KEY);
+    // A refresh with a new secret: deliveries carry the old one's signature too for a while.
+    const rotated =
+      existing &&
+      decryptSecret(existing.secretEncrypted, this.ctx.env.ENCRYPTION_KEY) !== input.delivery.secret
+        ? {
+            previousSecretEncrypted: existing.secretEncrypted,
+            previousSecretUntil: new Date(Date.now() + ROTATION_GRACE_MS),
+          }
+        : {};
     await this.ctx.db
       .insert(subscriptions)
       .values({
@@ -246,6 +271,7 @@ export class ChatgptEvents {
         target: subscriptions.id,
         set: {
           secretEncrypted,
+          ...rotated,
           refreshBefore,
           teammateIds: teammateIds.ids,
           refreshedAt: new Date(),
@@ -264,7 +290,7 @@ export class ChatgptEvents {
       result: {
         id,
         refreshBefore: refreshBefore.toISOString(),
-        cursor: await watermark(this.ctx.db, id),
+        cursor: await watermark(this.ctx.db, id, null),
         truncated,
         ...(existing
           ? {
@@ -285,7 +311,7 @@ export class ChatgptEvents {
   /** `events/unsubscribe`: end the subscription with this key now. */
   async unsubscribe(key: SubscriptionKey): Promise<Outcome<Record<string, never>>> {
     const removed = await this.remove([subscriptionId(key)], "unsubscribed");
-    if (!removed)
+    if (!removed.length)
       return fail(EVENT_ERRORS.notFound, "No such subscription.", { kind: "subscription" });
     return { result: {} };
   }
@@ -300,11 +326,14 @@ export class ChatgptEvents {
       .from(subscriptions)
       .where(sql`not ${consented}`);
     if (!revoked.length) return 0;
-    await this.remove(
-      revoked.map((row) => row.id),
-      "access revoked",
+    const removed = new Set(
+      await this.remove(
+        revoked.map((row) => row.id),
+        "access revoked",
+      ),
     );
-    // Best effort, after they are gone: MCP Events' `terminated` envelope.
+    // Best effort, after they are gone, for the ones this prune removed (a prune running at the
+    // same time tells the others): MCP Events' `terminated` envelope.
     const body = JSON.stringify({
       type: "terminated",
       error: {
@@ -313,21 +342,29 @@ export class ChatgptEvents {
         data: { reason: "Access revoked" },
       },
     });
+    const ended = revoked.filter((row) => removed.has(row.id));
     await Promise.all(
-      revoked.map((row) =>
-        postWebhook(
-          {
-            url: row.callbackUrl,
-            secret: decryptSecret(row.secretEncrypted, this.ctx.env.ENCRYPTION_KEY),
-            subscriptionId: row.id,
-            messageId: `msg_terminated_${randomBytes(12).toString("hex")}`,
-            body,
-          },
-          this.webhook,
-        ),
-      ),
+      ended.map(async (row) => {
+        try {
+          await postWebhook(
+            {
+              url: row.callbackUrl,
+              secrets: signingSecrets(row, this.ctx.env.ENCRYPTION_KEY),
+              subscriptionId: row.id,
+              messageId: `msg_terminated_${randomBytes(12).toString("hex")}`,
+              body,
+            },
+            this.webhook,
+          );
+        } catch (error) {
+          this.ctx.log.warn("could not tell ChatGPT a subscription ended", {
+            subscription: row.id,
+            error: errorMessage(error),
+          });
+        }
+      }),
     );
-    return revoked.length;
+    return ended.length;
   }
 
   /** End lapsed subscriptions, and those that lost consent; forget old deliveries. */
@@ -352,10 +389,13 @@ export class ChatgptEvents {
 
   /**
    * Remove subscriptions and their pending deliveries; events only they were carrying go to your
-   * phone and browsers instead. Returns how many were removed.
+   * phone and browsers instead. Returns the ids it removed.
    */
-  private async remove(ids: string[], why: string): Promise<number> {
-    if (!ids.length) return 0;
+  private async remove(ids: string[], why: string): Promise<string[]> {
+    if (!ids.length) return [];
+    // A POST to one of them in flight finishes first, so its event is either delivered or left
+    // pending (and goes to your devices below), never both.
+    await this.queue.settle(ids);
     const { removed, orphans } = await this.ctx.db.transaction(async (tx) => {
       // Locked first, in the order deliveries lock them (`DeliveryQueue.finish`): a removal or a
       // delivery finishing at the same time waits, then sees what this one did, so each event
@@ -366,16 +406,17 @@ export class ChatgptEvents {
         .where(inArray(subscriptions.id, ids))
         .orderBy(asc(subscriptions.id))
         .for("update");
-      if (!held.length) return { removed: 0, orphans: [] };
+      if (!held.length) return { removed: [], orphans: [] };
       const heldIds = held.map((row) => row.id);
       const orphans = await this.queue.orphaned(tx, heldIds);
       const removed = await tx
         .delete(subscriptions)
         .where(inArray(subscriptions.id, heldIds))
         .returning({ id: subscriptions.id });
-      return { removed: removed.length, orphans };
+      return { removed: removed.map((row) => row.id), orphans };
     });
-    if (removed) this.ctx.log.info("ended ChatGPT event subscriptions", { count: removed, why });
+    if (removed.length)
+      this.ctx.log.info("ended ChatGPT event subscriptions", { count: removed.length, why });
     for (const event of orphans) this.ctx.events.emit("notifyDevices", event);
     return removed;
   }
@@ -429,7 +470,7 @@ export class ChatgptEvents {
     const answer = await postWebhook(
       {
         url: delivery.url,
-        secret: delivery.secret,
+        secrets: [delivery.secret],
         subscriptionId: id,
         messageId: `msg_verification_${randomBytes(12).toString("hex")}`,
         body: JSON.stringify({ type: "verification", challenge }),
@@ -496,7 +537,8 @@ export class ChatgptEvents {
           fallback: false,
         })),
       );
-      await this.ctx.db.insert(deliveries).values(values);
+      // The event may be queued live already, if it was made while this subscription was.
+      await this.ctx.db.insert(deliveries).values(values).onConflictDoNothing();
       this.queue.kick();
     }
     return recent.length > REPLAY_LIMIT || older.length > 0;

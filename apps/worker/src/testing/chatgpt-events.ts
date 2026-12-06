@@ -39,9 +39,17 @@ export interface Received {
 }
 
 type Answer = { status: number; body?: string; headers?: Record<string, string> };
+type Answering = (request: Received) => Answer | undefined | Promise<Answer | undefined>;
 
-/** Checks a Standard Webhooks signature the way a receiver does, independent of the worker's. */
-function verify(headers: IncomingHttpHeaders, body: string, secret: string): boolean {
+/**
+ * Checks a Standard Webhooks signature the way a receiver does, independent of the worker's: any
+ * one of the header's space-separated signatures may verify under `secret`.
+ */
+export function verifySignature(
+  headers: IncomingHttpHeaders,
+  body: string,
+  secret: string,
+): boolean {
   const id = String(headers["webhook-id"] ?? "");
   const timestamp = Number(headers["webhook-timestamp"]);
   if (!id || !Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > 300)
@@ -66,22 +74,22 @@ function verify(headers: IncomingHttpHeaders, body: string, secret: string): boo
 export function webhookReceiver() {
   const received: Received[] = [];
   const arrivals = new EventEmitter();
-  let answer: (request: Received) => Answer | undefined = () => undefined;
+  let answer: Answering = () => undefined;
   const server = http.createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => {
+    request.on("end", async () => {
       const body = Buffer.concat(chunks).toString("utf8");
       const entry: Received = {
         path: request.url ?? "",
         headers: request.headers,
         body,
         json: JSON.parse(body),
-        verified: verify(request.headers, body, SECRET),
+        verified: verifySignature(request.headers, body, SECRET),
       };
       received.push(entry);
       arrivals.emit("request", entry);
-      const chosen = answer(entry) ?? {
+      const chosen = (await answer(entry)) ?? {
         status: 200,
         body:
           entry.json.type === "verification"
@@ -97,7 +105,8 @@ export function webhookReceiver() {
     received,
     /** Events only, not challenges or control messages. */
     events: () => received.filter((entry) => entry.json.type === undefined),
-    answerWith(next: (request: Received) => Answer | undefined) {
+    /** How to answer each request from now on; a promise holds the answer until it settles. */
+    answerWith(next: Answering) {
       answer = next;
     },
     reset() {
