@@ -51,6 +51,7 @@ describe("what the write tools say", () => {
       what: "Send the newsletter",
       already: false,
       noteSent: false,
+      noteProblem: null,
     };
     expect(describeDecided(decided)).toBe(
       "Approved for Iris: Send the newsletter. Iris goes ahead now.",
@@ -60,6 +61,11 @@ describe("what the write tools say", () => {
     );
     expect(describeDecided({ ...decided, already: true })).toBe(
       "This was already approved: Send the newsletter.",
+    );
+    expect(
+      describeDecided({ ...decided, noteProblem: "The chat it was asked in is archived." }),
+    ).toBe(
+      "Approved for Iris: Send the newsletter. Iris goes ahead now. Your note didn't go to Iris: The chat it was asked in is archived.",
     );
   });
 });

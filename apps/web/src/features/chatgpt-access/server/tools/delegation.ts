@@ -86,6 +86,10 @@ export const decidedSchema = z.object({
     .boolean()
     .describe("It was already decided this way, in open-bot or by an earlier call."),
   noteSent: z.boolean().describe("The note went to the teammate as a message."),
+  noteProblem: z
+    .string()
+    .nullable()
+    .describe("Why the note didn't go to the teammate, when it didn't. The decision stands."),
 });
 export type DecidedFacts = z.infer<typeof decidedSchema>;
 
@@ -97,7 +101,10 @@ export function describeDecided(facts: DecidedFacts): string {
     : facts.decision === "approved"
       ? `Approved for ${name}: ${sentence(what)} ${name} goes ahead now.`
       : `Denied for ${name}: ${sentence(what)} ${name} won't do it.`;
-  return [outcome, facts.noteSent ? `Your note went to ${name} too.` : ""]
-    .filter(Boolean)
-    .join(" ");
+  const note = facts.noteSent
+    ? `Your note went to ${name} too.`
+    : facts.noteProblem
+      ? `Your note didn't go to ${name}: ${facts.noteProblem}`
+      : "";
+  return [outcome, note].filter(Boolean).join(" ");
 }

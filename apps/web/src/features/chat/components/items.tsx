@@ -62,6 +62,7 @@ import { CollapsibleText } from "./collapsible-text";
 import { MessageText } from "./message-text";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./markdown";
+import { ViaMark } from "./user-message";
 
 /** A collapsible step row: icon, one-line summary, optional detail. */
 function Step({
@@ -461,12 +462,13 @@ export function SteeredMessage({ item }: { item: UserMessageItem }) {
     );
   }
   return (
-    <div className="flex justify-end">
+    <div className="flex flex-col items-end gap-1.5" data-testid="steered-message">
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-subtle px-3.5 py-2 text-[14px] whitespace-pre-wrap">
         <CollapsibleText watch={item.text}>
           <MessageText text={item.text} />
         </CollapsibleText>
       </div>
+      {item.via && <ViaMark via={item.via} />}
     </div>
   );
 }

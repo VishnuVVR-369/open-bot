@@ -3,9 +3,11 @@ import {
   approvals,
   chatgptEventSubscriptions,
   messageDispatches,
+  messages,
   oauthProviderConsent,
   oauthProviderRefreshToken,
   runs,
+  teammates,
 } from "@open-bot/db";
 import type { ChatgptAccessView } from "@open-bot/api";
 import { ACTIVE_RUN_STATUSES } from "@open-bot/domain";
@@ -124,6 +126,31 @@ export async function messageRun(
   if (!dispatch?.runId) return null;
   return { runId: dispatch.runId, joined: dispatch.kind === "steer" };
 }
+
+/**
+ * The message a ChatGPT request became, if it was sent: where it went and the teammates it reached
+ * so far, first first. Null when it wasn't sent.
+ */
+export async function sentMessage(clientId: string) {
+  const [message] = await db
+    .select({
+      id: messages.id,
+      chatId: messages.chatId,
+      text: messages.text,
+      mentions: messages.mentions,
+    })
+    .from(messages)
+    .where(eq(messages.clientId, clientId));
+  if (!message) return null;
+  const reached = await db
+    .select({ id: teammates.id, name: teammates.name })
+    .from(messageDispatches)
+    .innerJoin(teammates, eq(teammates.id, messageDispatches.teammateId))
+    .where(eq(messageDispatches.messageId, message.id))
+    .orderBy(asc(messageDispatches.createdAt));
+  return { ...message, reached };
+}
+export type SentMessage = NonNullable<Awaited<ReturnType<typeof sentMessage>>>;
 
 /** One approval, as ChatGPT names and decides it, or null. */
 export async function findApproval(approvalId: string) {

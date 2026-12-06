@@ -15,6 +15,14 @@ export const chatsContract = {
     .route({ method: "POST", path: "/internal/chats/direct" })
     .input(z.object({ teammateId: id }))
     .output(z.object({ chatId: z.string() })),
+  /**
+   * The teammate's main chat, made if it has none open: its most recently active open direct
+   * chat, or a new one. Calls at once get the same chat. 404 for an archived teammate.
+   */
+  mainChat: base
+    .route({ method: "POST", path: "/internal/chats/main" })
+    .input(z.object({ teammateId: id }))
+    .output(z.object({ chatId: z.string() })),
   /** Start a group chat with two or more teammates. */
   createGroup: base
     .route({ method: "POST", path: "/internal/chats/group" })

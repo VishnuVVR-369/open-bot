@@ -6,7 +6,7 @@ import { getRuns, listChats } from "@/features/chat/server";
 import { listTeammates } from "@/features/teammates/server";
 import { worker, WorkerError } from "@/lib/server/worker";
 import { chatHref, isUuid } from "@/lib/utils";
-import { findApproval, messageRun } from "../queries";
+import { findApproval, messageRun, sentMessage, type SentMessage } from "../queries";
 import {
   decidedSchema,
   describeDecided,
@@ -14,6 +14,7 @@ import {
   describeStopped,
   requestClientId,
   requestIdInput,
+  type SentFacts,
   sentSchema,
   stoppedSchema,
 } from "./delegation";
@@ -28,8 +29,14 @@ import { defineTool, ToolRefusal } from "./tool";
  * did as done via ChatGPT. None changes a setting or what a teammate may do without asking.
  */
 
+/** What to tell ChatGPT when the worker refuses a call: a 503, and a 409 (a reused id). */
+interface Refusals {
+  unsure: string;
+  reused?: string;
+}
+
 /** The worker's refusals, told to ChatGPT; anything else is a failure. */
-async function refused<T>(call: Promise<T>, unsure: string, reused = REUSED): Promise<T> {
+async function refused<T>(call: Promise<T>, { unsure, reused = REUSED_AT_ONCE }: Refusals) {
   try {
     return await call;
   } catch (error) {
@@ -41,8 +48,13 @@ async function refused<T>(call: Promise<T>, unsure: string, reused = REUSED): Pr
   }
 }
 
-const REUSED =
+const REUSED_WORDS =
   "That requestId was already used for different words. Use a new requestId for new words; reuse one only to retry the same call.";
+
+// A retry is answered from what the first call sent, so the worker refuses a reused id only when
+// another call with it got there first, between looking and sending.
+const REUSED_AT_ONCE =
+  "Another call with that requestId was sent at the same moment, to another chat or with other words, so this one wasn't sent. Use a new requestId for each new request; reuse one only to retry the same call.";
 
 const UNSURE_SENT =
   "open-bot didn't answer in time, so it isn't sure this went through. Call again with the same requestId: it won't be sent twice.";
@@ -52,7 +64,7 @@ async function sendVia(
   tool: string,
   input: { requestId: string; chatId: string; text: string; mentions: string[] },
   teammateId: string,
-  reused = REUSED,
+  refusals: Refusals = { unsure: UNSURE_SENT },
 ) {
   const message = await refused(
     worker.chats.send({
@@ -63,8 +75,7 @@ async function sendVia(
       mentions: input.mentions,
       via: "chatgpt",
     }),
-    UNSURE_SENT,
-    reused,
+    refusals,
   );
   return messageRun(message.id, teammateId);
 }
@@ -75,13 +86,60 @@ async function readChat(chatId: string) {
   return chats.find((chat) => chat.id === chatId) ?? null;
 }
 
+/**
+ * What an earlier call with this requestId sent, if one did: a retry is answered from it, wherever
+ * it went, even when the team or the chats changed since. Other words under the same id are
+ * refused.
+ */
+async function sentBefore(tool: string, requestId: string, text: string) {
+  const message = await sentMessage(requestClientId(tool, requestId));
+  if (message && message.text !== text) throw new ToolRefusal(REUSED_WORDS);
+  return message;
+}
+
+/** The answer to a call whose message was sent before: where it went, to whom, and its run. */
+async function answerSent(
+  message: SentMessage,
+  team: TeammateSummary[],
+  speech: Speech,
+  what: "work" | "answer",
+  routedByLead: boolean,
+) {
+  const chat = await readChat(message.chatId);
+  // Not delivered yet (the worker delivers it again shortly): the teammate it is for, as the
+  // worker picks it.
+  const members = chat?.memberIds ?? [];
+  const target =
+    message.reached[0] ??
+    team.find((entry) => entry.id === chat?.teammateId) ??
+    team.find((entry) => message.mentions.includes(entry.id) && members.includes(entry.id)) ??
+    team.find((entry) => entry.isLead && members.includes(entry.id)) ??
+    team.find((entry) => members.includes(entry.id));
+  if (!target)
+    throw new ToolRefusal(
+      "That requestId was sent already, but its message hasn't reached a teammate yet. Check teammate_status in a moment.",
+    );
+  const run = await messageRun(message.id, target.id);
+  const facts: SentFacts = {
+    runId: run?.runId ?? null,
+    joinedRun: run?.joined ?? false,
+    teammate: { id: target.id, name: target.name },
+    routedByLead,
+    ...placeOf(speech, {
+      id: message.chatId,
+      name: chat ? chatName(chat) : "a chat that is archived now",
+    }),
+  };
+  return { text: describeSent(facts, what), structured: facts };
+}
+
 /** A teammate's main chat: the one it works in for the owner. Made if it has none open. */
 async function mainChatOf(teammate: TeammateSummary): Promise<string> {
   if (teammate.directChatId) return teammate.directChatId;
-  const { chatId } = await refused(
-    worker.chats.newDirect({ teammateId: teammate.id }),
-    UNSURE_SENT,
-  );
+  // The worker makes it once, however many calls ask at once.
+  const { chatId } = await refused(worker.chats.mainChat({ teammateId: teammate.id }), {
+    unsure: UNSURE_SENT,
+  });
   return chatId;
 }
 
@@ -116,6 +174,8 @@ const delegateTool = defineTool({
   idempotent: true,
   async run({ teammate: asked, brief, requestId }, speech) {
     const team = await listTeammates();
+    const earlier = await sentBefore("delegate", requestId, brief);
+    if (earlier) return answerSent(earlier, team, speech, "work", !asked);
     if (!team.length)
       throw new ToolRefusal("The owner has no teammates yet. They can create one in open-bot.");
     const lead = team.find((member) => member.isLead);
@@ -166,6 +226,8 @@ const replyTool = defineTool({
     if (!runId && !askedChat)
       throw new ToolRefusal("Say where to answer: the runId of the run that asked, or a chatId.");
     const team = await listTeammates();
+    const earlier = await sentBefore("reply_to_teammate", requestId, answer);
+    if (earlier) return answerSent(earlier, team, speech, "answer", false);
     let teammateId: string | null = null;
     let chatId = askedChat ?? "";
     if (runId) {
@@ -175,6 +237,10 @@ const replyTool = defineTool({
           `There is no run with the id ${runId}. Use teammate_status or search_history to find the run that asked.`,
         );
       teammateId = record.view.teammateId;
+      if (!team.some((entry) => entry.id === teammateId))
+        throw new ToolRefusal(
+          "The teammate that ran it is archived, so nobody is waiting on this answer. Use delegate to hand it to a teammate on the team.",
+        );
       chatId = record.chatId;
     }
     const asked = isUuid(chatId) ? await readChat(chatId) : null;
@@ -250,10 +316,10 @@ const stopRunTool = defineTool({
       throw new ToolRefusal(
         `${name}'s run ${runId} already ${ENDED[status as FinishedRunStatus]}, so there is nothing to stop.`,
       );
-    await refused(
-      worker.runs.stop({ runId }),
-      "open-bot didn't answer in time. Check with teammate_status whether the run stopped before trying again.",
-    );
+    await refused(worker.runs.stop({ runId }), {
+      unsure:
+        "open-bot didn't answer in time. Check with teammate_status whether the run stopped before trying again.",
+    });
     const facts = {
       runId,
       teammate: { id: record.view.teammateId, name },
@@ -262,6 +328,44 @@ const stopRunTool = defineTool({
     return { text: describeStopped(facts), structured: facts };
   },
 });
+
+const NOTE_FAILED =
+  "open-bot couldn't send it just now. Call decide_approval again with the same decision and note: the note is sent once, and the decision stands.";
+
+/** The owner's note on a decided approval, to the teammate in the chat it asked in, once. */
+async function sendNote(
+  approval: { id: string; chatId: string; teammateId: string },
+  note: string,
+): Promise<void> {
+  const reused =
+    "A different note for this approval was already sent; the teammate has it. Send more with reply_to_teammate.";
+  // One note per approval: a retried call finds it sent.
+  const earlier = await sentMessage(requestClientId("decide_approval", approval.id));
+  if (earlier) {
+    if (earlier.text !== note) throw new ToolRefusal(reused);
+    return;
+  }
+  const chat = await readChat(approval.chatId);
+  if (!chat)
+    throw new ToolRefusal(
+      "The chat it was asked in is archived, so it couldn't go there. Send it with reply_to_teammate.",
+    );
+  await sendVia(
+    "decide_approval",
+    {
+      requestId: approval.id,
+      chatId: chat.id,
+      text: note,
+      mentions: chat.kind === "group" ? [approval.teammateId] : [],
+    },
+    approval.teammateId,
+    {
+      unsure:
+        "open-bot didn't answer in time, so it isn't sure it arrived. Call decide_approval again with the same decision and note: the note is sent once, and the decision stands.",
+      reused,
+    },
+  );
+}
 
 const decideApprovalTool = defineTool({
   name: "decide_approval",
@@ -284,6 +388,10 @@ const decideApprovalTool = defineTool({
   }),
   output: decidedSchema,
   readOnly: false,
+  // Approving lets a teammate do what it asked, which may be paying, sending an email or deleting
+  // something, where other people see it; neither answer can be taken back.
+  destructive: true,
+  openWorld: true,
   idempotent: true,
   async run({ approvalId, decision: answer, note }) {
     const approval = isUuid(approvalId) ? await findApproval(approvalId) : null;
@@ -297,7 +405,7 @@ const decideApprovalTool = defineTool({
     const name = member?.name ?? "That teammate";
     const { status } = await refused(
       worker.approvals.decide({ approvalId, decision, alwaysAllow: null, via: "chatgpt" }),
-      "open-bot didn't answer in time. Check list_approvals before deciding again.",
+      { unsure: "open-bot didn't answer in time. Check list_approvals before deciding again." },
     );
     if (status !== decision)
       throw new ToolRefusal(
@@ -308,25 +416,18 @@ const decideApprovalTool = defineTool({
             : `${name}'s approval was already ${status}, in open-bot or by an earlier call: ${approval.title}. It can't be changed now.`,
       );
     const already = approval.status === decision;
+    // The decision is made: a note that can't go now is said, never a failure of the call.
     let noteSent = false;
-    if (note) {
-      const chat = await readChat(approval.chatId);
-      if (chat) {
-        await sendVia(
-          "decide_approval",
-          {
-            // One note per approval: a retried call sends it once.
-            requestId: approval.id,
-            chatId: chat.id,
-            text: note,
-            mentions: chat.kind === "group" ? [approval.teammateId] : [],
-          },
-          approval.teammateId,
-          "A different note for this approval was already sent; the teammate has it. Send more with reply_to_teammate.",
-        );
+    let noteProblem: string | null = null;
+    if (note)
+      try {
+        await sendNote(approval, note);
         noteSent = true;
+      } catch (error) {
+        if (!(error instanceof ToolRefusal))
+          console.error("[mcp] decide_approval note failed", error);
+        noteProblem = error instanceof ToolRefusal ? error.message : NOTE_FAILED;
       }
-    }
     const facts = {
       approvalId,
       decision,
@@ -334,6 +435,7 @@ const decideApprovalTool = defineTool({
       what: approval.title,
       already,
       noteSent,
+      noteProblem,
     } as const;
     return { text: describeDecided(facts), structured: facts };
   },

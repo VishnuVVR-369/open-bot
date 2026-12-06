@@ -99,7 +99,13 @@ export async function dispatchMessage(
           delivered = true;
         continue;
       }
-      if (await session.steer(message.id, prompt)) {
+      const display = {
+        text: prompt,
+        variant: "message" as const,
+        // A message sent from another app keeps its mark inside the turn it joined.
+        ...(message.via ? { via: message.via } : {}),
+      };
+      if (await session.steer(message.id, prompt, display)) {
         await markSteered(executor.ctx.db, message.id, session.run.id);
         await executor.ctx.db
           .update(messageDispatches)

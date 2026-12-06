@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { memoryItems, messages, runs } from "@open-bot/db";
-import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { chats, LOCKS, memoryItems, messages, runs } from "@open-bot/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
 import { REUSED_ID, VIA_MESSAGES_PER_HOUR } from "../features/chat";
 import { UploadService, type UploadFiles } from "../features/uploads";
 import { rpcEnabled, rpcHarness, failure, ID } from "../testing/rpc";
 
 describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
   const h = rpcHarness();
-  const { db, ctx, executor, services, worker, newTeammate, teammateWithRun } = h;
+  const { db, ctx, executor, services, worker, newTeammate, teammateWithRun, racedWhileLocked } = h;
 
   it("messages and runs: dispatches, retries once however often asked, and cancels", async () => {
     await worker.messages.dispatch({ messageId: ID });
@@ -159,6 +159,61 @@ describe.skipIf(!rpcEnabled)("worker internal API, end to end", () => {
       expect((await worker.chats.send(send)).id).toBe(sent.id);
       // And the owner's own messages are never limited.
       await worker.chats.send({ ...send, clientId: randomUUID(), via: null });
+    });
+
+    it("counts ChatGPT's hour by the database's clock, not the worker's", async () => {
+      const { chatId } = await newTeammate("Eve", "analyst");
+      await db.insert(messages).values(
+        Array.from({ length: VIA_MESSAGES_PER_HOUR }, (_, index) => ({
+          chatId,
+          role: "user" as const,
+          text: `Earlier ${index}`,
+          via: "chatgpt" as const,
+          dispatchStatus: "dispatched" as const,
+        })),
+      );
+      const over = {
+        clientId: randomUUID(),
+        chatId,
+        text: "Too many",
+        attachments: [],
+        mentions: [],
+        via: "chatgpt" as const,
+      };
+      // The worker's clock runs two hours ahead of the database's: the hour is still full.
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 3_600_000 });
+      try {
+        expect(await failure(worker.chats.send(over))).toMatchObject({ status: 429 });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await db.select().from(messages).where(eq(messages.clientId, over.clientId))).toEqual(
+        [],
+      );
+    });
+
+    it("gives a teammate one main chat however many ask for it at once", async () => {
+      const { id: teammateId, chatId } = await newTeammate("Flo", "analyst");
+      expect((await worker.chats.mainChat({ teammateId })).chatId).toBe(chatId);
+      // With its only chat archived, it has no main chat: the first to ask makes it.
+      await worker.chats.archive({ chatId });
+      const made = await racedWhileLocked(
+        "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+        () => [1, 2, 3].map(() => worker.chats.mainChat({ teammateId })),
+        [LOCKS.mainChat(teammateId)],
+      );
+      const open = await db
+        .select({ id: chats.id, main: chats.main })
+        .from(chats)
+        .where(and(eq(chats.teammateId, teammateId), isNull(chats.archivedAt)));
+      expect(open).toEqual([{ id: made[0]!.chatId, main: true }]);
+      expect(made.map((result) => result.chatId)).toEqual(Array(3).fill(made[0]!.chatId));
+
+      await worker.teammates.archive({ teammateId });
+      expect(await failure(worker.chats.mainChat({ teammateId }))).toEqual({
+        status: 404,
+        message: "That teammate no longer exists or is archived.",
+      });
     });
 
     it("refuses a new message to an archived chat, but still answers a retry of one saved before", async () => {

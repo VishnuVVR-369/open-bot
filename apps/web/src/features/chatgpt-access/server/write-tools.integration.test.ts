@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
-import { toMessageView } from "@open-bot/api";
 import { testDatabase, testDatabaseServer } from "@open-bot/db/testing";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mcpCaller } from "@/test/mcp";
+import { workerStandIn } from "@/test/worker-stand-in";
 import type { DecidedFacts, SentFacts, StoppedFacts } from "./tools/delegation";
 import { requestClientId } from "./tools/delegation";
 
@@ -27,125 +25,22 @@ const ids = {
 };
 
 /**
- * The tools ChatGPT acts with, over MCP as it speaks it. The worker is a stand-in that saves what
- * it is sent in the suite's database, as the real one does: the worker's own rules (one message
- * per id, the hourly limit, recording the source) are tested in the worker's suites.
+ * The tools ChatGPT acts with, over MCP as it speaks it, against a stand-in worker that keeps the
+ * real one's rules the tools depend on (`@/test/worker-stand-in`).
  */
 describe.skipIf(!url)("open-bot's MCP write tools", () => {
   const database = testDatabase(url);
   let s: typeof import("@open-bot/db");
   let tool: Awaited<ReturnType<typeof mcpCaller>>["tool"];
-  /** What the web app asked the worker, newest last. */
-  const sent: { path: string; body: Record<string, unknown> }[] = [];
-  /** A refusal the stand-in gives instead of its answer, by path prefix. */
-  const refusals = new Map<string, { status: number; error: string; code: string }>();
-
-  /** The worker's answers: what it would save and say. */
-  async function answer(path: string, body: Record<string, unknown>): Promise<unknown> {
-    const db = database.db;
-    const send = path.match(/^\/internal\/chats\/([^/]+)\/messages$/);
-    if (send) {
-      const [saved] = await db
-        .select()
-        .from(s.messages)
-        .where(eq(s.messages.clientId, body.clientId as string));
-      if (saved) {
-        if (saved.text !== body.text || saved.chatId !== send[1])
-          return { status: 409, error: "That message id was already used.", code: "CONFLICT" };
-        return toMessageView(saved);
-      }
-      const [chat] = await db.select().from(s.chats).where(eq(s.chats.id, send[1]!));
-      const mentions = body.mentions as string[];
-      const teammateId = mentions[0] ?? chat!.teammateId ?? ids.scout;
-      const [message] = await db
-        .insert(s.messages)
-        .values({
-          chatId: send[1]!,
-          role: "user",
-          text: body.text as string,
-          mentions,
-          clientId: body.clientId as string,
-          via: body.via as "chatgpt",
-          dispatchStatus: "dispatched",
-        })
-        .returning();
-      const [run] = await db
-        .insert(s.runs)
-        .values({
-          chatId: send[1]!,
-          teammateId,
-          trigger: "user",
-          prompt: body.text as string,
-          messageId: message!.id,
-        })
-        .returning();
-      await db.insert(s.messageDispatches).values({
-        messageId: message!.id,
-        teammateId,
-        kind: "run",
-        status: "done",
-        runId: run!.id,
-      });
-      return toMessageView(message!);
-    }
-    if (path === "/internal/chats/direct") {
-      const [chat] = await db
-        .insert(s.chats)
-        .values({
-          kind: "direct",
-          title: "Wren",
-          main: true,
-          teammateId: body.teammateId as string,
-        })
-        .returning();
-      return { chatId: chat!.id };
-    }
-    const stop = path.match(/^\/internal\/runs\/([^/]+)\/stop$/);
-    if (stop) {
-      await db.update(s.runs).set({ cancelRequestedAt: new Date() }).where(eq(s.runs.id, stop[1]!));
-      return { ok: true };
-    }
-    const decide = path.match(/^\/internal\/approvals\/([^/]+)\/decide$/);
-    if (decide) {
-      const [decided] = await db
-        .update(s.approvals)
-        .set({
-          status: body.decision as "approved",
-          decidedAt: new Date(),
-          decidedVia: body.via as "chatgpt",
-        })
-        .where(and(eq(s.approvals.id, decide[1]!), eq(s.approvals.status, "pending")))
-        .returning();
-      const [row] = await db.select().from(s.approvals).where(eq(s.approvals.id, decide[1]!));
-      return { decided: Boolean(decided), status: row!.status };
-    }
-    return { status: 404, error: "No such route.", code: "NOT_FOUND" };
-  }
-
-  const worker = http.createServer(async (request, response) => {
-    const path = new URL(request.url ?? "/", "http://worker").pathname;
-    let raw = "";
-    for await (const chunk of request) raw += chunk;
-    const body = raw ? JSON.parse(raw) : {};
-    sent.push({ path, body });
-    response.setHeader("content-type", "application/json");
-    const refusal = [...refusals].find(([prefix]) => path.startsWith(prefix))?.[1];
-    const result = refusal ?? (await answer(path, body));
-    if (typeof result === "object" && result && "error" in result) {
-      const { status, error, code } = result as { status: number; error: string; code: string };
-      response.statusCode = status;
-      response.end(JSON.stringify({ error, code }));
-      return;
-    }
-    response.end(JSON.stringify(result));
-  });
+  const worker = workerStandIn(database, ids.scout);
+  const { sent, refusals, mainChatOf } = worker;
 
   beforeAll(async () => {
     await database.create();
-    await new Promise<void>((resolve) => worker.listen(0, "127.0.0.1", resolve));
+    const workerUrl = await worker.start();
     vi.stubEnv("DATABASE_URL", database.url);
     vi.stubEnv("BETTER_AUTH_URL", "https://openbot.test");
-    vi.stubEnv("WORKER_URL", `http://127.0.0.1:${(worker.address() as AddressInfo).port}`);
+    vi.stubEnv("WORKER_URL", workerUrl);
     vi.stubEnv("WORKER_SECRET", "write-tools-test-secret");
     s = await import("@open-bot/db");
     const db = database.db;
@@ -226,13 +121,10 @@ describe.skipIf(!url)("open-bot's MCP write tools", () => {
     ({ tool } = await mcpCaller(registerOpenBotTools));
   });
 
-  beforeEach(() => {
-    sent.length = 0;
-    refusals.clear();
-  });
+  beforeEach(() => worker.reset());
 
   afterAll(async () => {
-    await new Promise((resolve) => worker.close(resolve));
+    await worker.stop();
     const { pool } = await import("@/lib/server/db");
     await pool.end();
     await database.drop();
@@ -306,10 +198,83 @@ describe.skipIf(!url)("open-bot's MCP write tools", () => {
     });
     expect(result.isError).toBeFalsy();
     expect(sent.map((entry) => entry.path)).toEqual([
-      "/internal/chats/direct",
+      "/internal/chats/main",
       `/internal/chats/${result.structuredContent.chat.id}/messages`,
     ]);
     expect(sent[0]!.body).toEqual({ teammateId: ids.wren });
+  });
+
+  it("delegate: a retry while the first call still runs makes one main chat and sends once", async () => {
+    // Wren has no open chat: both calls ask for its main chat.
+    await database.db
+      .update(s.chats)
+      .set({ archivedAt: new Date(), main: false })
+      .where(eq(s.chats.teammateId, ids.wren));
+    const release = worker.hold(["/internal/chats/main", "/internal/chats/direct"]);
+    const asking = () => sent.filter((entry) => worker.isHeld(entry.path)).length;
+    const args = { teammate: "Wren", brief: "Book the movers.", requestId: "req-race" };
+    const first = tool<SentFacts>("delegate", args);
+    await vi.waitFor(() => expect(asking()).toBe(1));
+    // ChatGPT gave up waiting and calls again, while the first still waits on its chat.
+    const retry = tool<SentFacts>("delegate", args);
+    await vi.waitFor(() => expect(asking()).toBe(2));
+    release();
+    const results = await Promise.all([first, retry]);
+
+    for (const result of results) expect(result.isError, result.content[0]!.text).toBeFalsy();
+    expect(results[1]!.structuredContent).toEqual(results[0]!.structuredContent);
+    const open = await database.db
+      .select({ id: s.chats.id })
+      .from(s.chats)
+      .where(and(eq(s.chats.teammateId, ids.wren), isNull(s.chats.archivedAt)));
+    expect(open).toEqual([{ id: results[0]!.structuredContent.chat.id }]);
+    expect(await messagesFrom(requestClientId("delegate", "req-race"))).toHaveLength(1);
+  });
+
+  it("delegate: a retry is answered from what was sent, even after the lead or the main chat changed", async () => {
+    const byLead = { brief: "Plan the offsite.", requestId: "req-lead-moved" };
+    const first = await tool<SentFacts>("delegate", byLead);
+    expect(first.structuredContent.teammate.name).toBe("Scout");
+    await database.db
+      .update(s.teammates)
+      .set({ isLead: false })
+      .where(eq(s.teammates.id, ids.scout));
+    await database.db.update(s.teammates).set({ isLead: true }).where(eq(s.teammates.id, ids.sage));
+    try {
+      sent.length = 0;
+      const again = await tool<SentFacts>("delegate", byLead);
+      expect(again.isError, again.content[0]!.text).toBeFalsy();
+      expect(again.structuredContent).toEqual(first.structuredContent);
+      // Nothing was sent again: the answer is what the first call did.
+      expect(sent).toEqual([]);
+    } finally {
+      await database.db
+        .update(s.teammates)
+        .set({ isLead: false })
+        .where(eq(s.teammates.id, ids.sage));
+      await database.db
+        .update(s.teammates)
+        .set({ isLead: true })
+        .where(eq(s.teammates.id, ids.scout));
+    }
+
+    const toWren = { teammate: "Wren", brief: "Pack the books.", requestId: "req-chat-moved" };
+    const before = await tool<SentFacts>("delegate", toWren);
+    // The owner archived Wren's main chat and started another.
+    await database.db
+      .update(s.chats)
+      .set({ archivedAt: new Date(), main: false })
+      .where(eq(s.chats.id, before.structuredContent.chat.id));
+    await mainChatOf(ids.wren, "if-none");
+    sent.length = 0;
+    const after = await tool<SentFacts>("delegate", toWren);
+    expect(after.isError, after.content[0]!.text).toBeFalsy();
+    expect(after.structuredContent).toMatchObject({
+      runId: before.structuredContent.runId,
+      teammate: { id: ids.wren, name: "Wren" },
+      chat: { id: before.structuredContent.chat.id, name: "a chat that is archived now" },
+    });
+    expect(sent).toEqual([]);
   });
 
   it("delegate: an unknown teammate, the hourly limit, or a worker that doesn't answer is said plainly", async () => {
@@ -368,6 +333,41 @@ describe.skipIf(!url)("open-bot's MCP write tools", () => {
       const refusal = await tool("reply_to_teammate", { ...args, answer: "Hi", requestId: "r" });
       expect(refusal.isError, JSON.stringify(args)).toBe(true);
     }
+  });
+
+  it("reply_to_teammate: won't answer a run of a teammate that was archived since", async () => {
+    const [gone] = await database.db
+      .insert(s.teammates)
+      .values({
+        name: "Odo",
+        slug: "odo",
+        role: "Bookkeeper",
+        color: "#a855f7",
+        position: 9,
+        archivedAt: new Date(),
+      })
+      .returning();
+    const [run] = await database.db
+      .insert(s.runs)
+      .values({
+        chatId: ids.group,
+        teammateId: gone!.id,
+        trigger: "user",
+        prompt: "Which receipts?",
+        status: "completed",
+        finalText: "Should I file the March receipts too?",
+      })
+      .returning();
+    const result = await tool("reply_to_teammate", {
+      runId: run!.id,
+      answer: "Yes, March too.",
+      requestId: "reply-archived",
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toBe(
+      "The teammate that ran it is archived, so nobody is waiting on this answer. Use delegate to hand it to a teammate on the team.",
+    );
+    expect(sent).toEqual([]);
   });
 
   it("stop_run: stops a run that is going, and says when there is nothing to stop", async () => {
@@ -444,5 +444,75 @@ describe.skipIf(!url)("open-bot's MCP write tools", () => {
       expect(unknown.isError).toBe(true);
       expect(unknown.content[0]!.text).toContain(`There is no approval with the id ${approvalId}.`);
     }
+  });
+
+  it("decide_approval: a note that can't go doesn't undo the decision, and says why", async () => {
+    const pending = async (title: string) => {
+      const [row] = await database.db
+        .insert(s.approvals)
+        .values({
+          runId: ids.running,
+          teammateId: ids.sage,
+          chatId: ids.sageChat,
+          kind: "action",
+          title,
+          itemId: `approval-${randomUUID()}`,
+        })
+        .returning();
+      return row!.id;
+    };
+    const statusOf = async (approvalId: string) =>
+      (await database.db.select().from(s.approvals).where(eq(s.approvals.id, approvalId)))[0]!
+        .status;
+
+    const limit =
+      "ChatGPT already sent 30 messages to teammates in the last hour, the most it can. Try again later, or send it in open-bot.";
+    refusals.set("/internal/chats/", { status: 429, error: limit, code: "TOO_MANY_REQUESTS" });
+    const limited = await pending("Pay the invoice");
+    const paid = await tool<DecidedFacts>("decide_approval", {
+      approvalId: limited,
+      decision: "approve",
+      note: "Use the company card.",
+    });
+    expect(paid.isError).toBeFalsy();
+    expect(paid.structuredContent).toMatchObject({
+      decision: "approved",
+      already: false,
+      noteSent: false,
+      noteProblem: limit,
+    });
+    expect(paid.content[0]!.text).toBe(
+      `Approved for Sage: Pay the invoice. Sage goes ahead now. Your note didn't go to Sage: ${limit}`,
+    );
+    expect(await statusOf(limited)).toBe("approved");
+
+    refusals.set("/internal/chats/", { status: 503, error: "Down.", code: "SERVICE_UNAVAILABLE" });
+    const unsure = await pending("Email the landlord");
+    const denied = await tool<DecidedFacts>("decide_approval", {
+      approvalId: unsure,
+      decision: "deny",
+      note: "I'll call them myself.",
+    });
+    expect(denied.isError).toBeFalsy();
+    expect(denied.structuredContent).toMatchObject({ decision: "denied", noteSent: false });
+    expect(denied.content[0]!.text).toBe(
+      "Denied for Sage: Email the landlord. Sage won't do it. Your note didn't go to Sage: open-bot didn't answer in time, so it isn't sure it arrived. Call decide_approval again with the same decision and note: the note is sent once, and the decision stands.",
+    );
+    expect(denied.content[0]!.text).not.toContain("requestId");
+    expect(await statusOf(unsure)).toBe("denied");
+
+    // Doing as it says: the decision stands, and the note goes now.
+    refusals.clear();
+    const retried = await tool<DecidedFacts>("decide_approval", {
+      approvalId: unsure,
+      decision: "deny",
+      note: "I'll call them myself.",
+    });
+    expect(retried.structuredContent).toMatchObject({
+      already: true,
+      noteSent: true,
+      noteProblem: null,
+    });
+    expect(await messagesFrom(requestClientId("decide_approval", unsure))).toHaveLength(1);
   });
 });

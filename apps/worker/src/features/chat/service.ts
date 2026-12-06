@@ -223,7 +223,14 @@ async function checkViaLimit(tx: Tx, via: ViaApp) {
   const [recent] = await tx
     .select({ value: count() })
     .from(messages)
-    .where(and(isNotNull(messages.via), gte(messages.createdAt, new Date(Date.now() - 3_600_000))));
+    // The database's clock, as `created_at` is. `statement_timestamp()`, not `now()`: the
+    // transaction may have waited for the lock, and `now()` is when it began.
+    .where(
+      and(
+        isNotNull(messages.via),
+        gte(messages.createdAt, sql`statement_timestamp() - interval '1 hour'`),
+      ),
+    );
   if ((recent?.value ?? 0) >= VIA_MESSAGES_PER_HOUR)
     throw new ChatError(
       429,
@@ -261,6 +268,11 @@ export class ChatService {
     });
     await publishApp(this.ctx, { type: "chats" });
     return { chatId };
+  }
+
+  /** The teammate's main chat, made if it has none open; calls at once get the same chat. */
+  async mainChat(teammateId: string): Promise<{ chatId: string }> {
+    return { chatId: await mainChat(this.ctx, teammateId) };
   }
 
   async createGroup(title: string, teammateIds: string[]): Promise<{ chatId: string }> {

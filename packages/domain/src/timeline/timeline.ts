@@ -115,6 +115,8 @@ export interface UserMessageItem extends BaseItem {
   messageId: string;
   /** `hand_back` marks the note you left when you handed the screen back. */
   variant?: "message" | "hand_back";
+  /** The app you sent it from, like ChatGPT; absent when you sent it in open-bot. */
+  via?: ViaApp;
 }
 
 /** How many helpers a swarm can have, each with its own screen. */

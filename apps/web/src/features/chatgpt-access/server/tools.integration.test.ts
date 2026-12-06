@@ -229,12 +229,14 @@ describe.skipIf(!url)("open-bot's MCP tools", () => {
       "stop_run",
       "decide_approval",
     ]);
-    const writes: Record<string, { destructiveHint: boolean }> = {
-      delegate: { destructiveHint: false },
-      reply_to_teammate: { destructiveHint: false },
+    const writes: Record<string, { destructiveHint: boolean; openWorldHint: boolean }> = {
+      // Both only post into open-bot.
+      delegate: { destructiveHint: false, openWorldHint: false },
+      reply_to_teammate: { destructiveHint: false, openWorldHint: false },
       // Stopping drops the run's unfinished work.
-      stop_run: { destructiveHint: true },
-      decide_approval: { destructiveHint: false },
+      stop_run: { destructiveHint: true, openWorldHint: false },
+      // Approving can let a teammate pay, send an email or delete, where others see it.
+      decide_approval: { destructiveHint: true, openWorldHint: true },
     };
     for (const entry of tools) {
       const write = writes[entry.name];
@@ -242,7 +244,7 @@ describe.skipIf(!url)("open-bot's MCP tools", () => {
         readOnlyHint: !write,
         destructiveHint: write?.destructiveHint ?? false,
         idempotentHint: true,
-        openWorldHint: false,
+        openWorldHint: write?.openWorldHint ?? false,
       });
       expect(entry.description).toMatch(/Use it /);
       expect(entry.outputSchema.type).toBe("object");
