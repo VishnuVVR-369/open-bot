@@ -143,6 +143,7 @@ They live in `e2e/stand-ins/`, one file per service:
 | The plan rehearsal stand-in (port 4799)         | ChatGPT and the OpenAI API, answering like an exhausted plan                                                      | `OPEN_BOT_PLAN_BASE_URL`, `OPENAI_API_BASE_URL`, `E2E_PLAN_REHEARSAL=1` |
 | `e2e/stand-ins/chatgpt.ts` (port 4797)          | ChatGPT connecting open-bot as a plugin: its client metadata documents, signing keys, OAuth client and MCP client | `CHATGPT_BASE_URL`, `E2E_CHATGPT=1`                                     |
 | `e2e/stand-ins/chatgpt-webhooks.ts` (port 4798) | ChatGPT's webhook receiver for MCP Events: echoes challenges and checks every signature                           | `CHATGPT_WEBHOOK_BASE_URL` (worker), `E2E_CHATGPT=1`                    |
+| `e2e/stand-ins/model.ts` (port 4795)            | The model a teammate's turn runs on, ending every turn at once with one reply                                     | `OPEN_BOT_PLAN_BASE_URL`, `E2E_MODEL_STAND_IN=1`                        |
 | `e2e/stand-ins/mcp.ts`                          | An MCP server                                                                                                     | Connection tests                                                        |
 | `e2e/stand-ins/job-scout.ts`                    | Job portals and a tracker                                                                                         | Job Scout and the apply guard                                           |
 | A plain-HTTP push service                       | Web Push endpoints                                                                                                | Push tests                                                              |
@@ -160,8 +161,8 @@ E2E_ACCOUNTS=1 E2E_STACK=dev E2E_EMAIL=you@example.com E2E_PASSWORD=… pnpm e2e
 ```
 
 ```sh title="ChatGPT access (on an app ChatGPT has never connected to)"
-CHATGPT_BASE_URL=http://127.0.0.1:4797 CHATGPT_WEBHOOK_BASE_URL=http://127.0.0.1:4798 pnpm dev
-E2E_CHATGPT=1 E2E_STACK=dev E2E_EMAIL=you@example.com E2E_PASSWORD=… pnpm e2e e2e/chatgpt-access.spec.ts
+CHATGPT_BASE_URL=http://127.0.0.1:4797 CHATGPT_WEBHOOK_BASE_URL=http://127.0.0.1:4798 OPEN_BOT_PLAN_BASE_URL=http://127.0.0.1:4795/model pnpm dev
+E2E_CHATGPT=1 E2E_MODEL_STAND_IN=1 E2E_STACK=dev E2E_EMAIL=you@example.com E2E_PASSWORD=… pnpm e2e e2e/chatgpt-access.spec.ts
 ```
 
 ```sh title="Plan fallback"

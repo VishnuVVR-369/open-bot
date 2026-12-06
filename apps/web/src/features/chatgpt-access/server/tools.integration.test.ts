@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { testDatabase, testDatabaseServer } from "@open-bot/db/testing";
 import type { RunEventPayload } from "@open-bot/domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mcpCaller } from "@/test/mcp";
 import type { ApprovalsFacts } from "./tools/approvals";
 import type { AutomationsFacts } from "./tools/automations";
 import type { HistoryFacts } from "./tools/history";
@@ -10,14 +11,6 @@ import type { Team } from "./tools/team";
 import type { TeammateStatusFacts } from "./tools/teammate-status";
 
 const url = testDatabaseServer();
-const MCP_VERSION = "2026-07-28";
-
-/** A tool's answer, as ChatGPT gets it. */
-interface ToolResult<T> {
-  isError?: boolean;
-  content: { type: string; text: string }[];
-  structuredContent: T;
-}
 
 interface ListedTool {
   name: string;
@@ -42,7 +35,8 @@ const ids = {
 /** The tools ChatGPT calls, over MCP as it speaks it, against a seeded database. */
 describe.skipIf(!url)("open-bot's MCP tools", () => {
   const database = testDatabase(url);
-  let call: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+  let call: Awaited<ReturnType<typeof mcpCaller>>["call"];
+  let tool: Awaited<ReturnType<typeof mcpCaller>>["tool"];
 
   beforeAll(async () => {
     await database.create();
@@ -211,55 +205,8 @@ describe.skipIf(!url)("open-bot's MCP tools", () => {
       nextRunAt: new Date(now + 3 * 60 * 60_000),
     });
 
-    const { McpServer, createMcpHandler } = await import("@modelcontextprotocol/server");
     const { registerOpenBotTools } = await import("./tools");
-    const handler = createMcpHandler(
-      () => {
-        const mcp = new McpServer({ name: "open-bot", version: "1.0.0" });
-        registerOpenBotTools(mcp);
-        return mcp;
-      },
-      { legacy: "reject" },
-    );
-    let next = 1;
-    call = async (method, params = {}) => {
-      const response = await handler.fetch(
-        new Request("https://openbot.test/api/mcp", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json, text/event-stream",
-            "mcp-protocol-version": MCP_VERSION,
-            "mcp-method": method,
-            ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
-          },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: next++,
-            method,
-            params: {
-              ...params,
-              _meta: {
-                "io.modelcontextprotocol/protocolVersion": MCP_VERSION,
-                "io.modelcontextprotocol/clientInfo": { name: "openai-mcp", version: "1.0.0" },
-                "io.modelcontextprotocol/clientCapabilities": {},
-              },
-            },
-          }),
-        }),
-      );
-      const text = await response.text();
-      const data = response.headers.get("content-type")?.includes("text/event-stream")
-        ? text
-            .split("\n")
-            .filter((line) => line.startsWith("data:"))
-            .map((line) => line.slice(5).trim())
-            .at(-1)!
-        : text;
-      const body = JSON.parse(data);
-      if (body.error) throw new Error(JSON.stringify(body.error));
-      return body.result;
-    };
+    ({ call, tool } = await mcpCaller(registerOpenBotTools));
   });
 
   afterAll(async () => {
@@ -268,10 +215,7 @@ describe.skipIf(!url)("open-bot's MCP tools", () => {
     await database.drop();
   });
 
-  const tool = <T>(name: string, args: Record<string, unknown> = {}) =>
-    call("tools/call", { name, arguments: args }) as Promise<ToolResult<T>>;
-
-  it("lists six read-only tools, each saying when to use it", async () => {
+  it("lists the read tools and the write tools, each honest about what it changes", async () => {
     const { tools } = (await call("tools/list")) as { tools: ListedTool[] };
     expect(tools.map((entry) => entry.name)).toEqual([
       "list_teammates",
@@ -280,11 +224,23 @@ describe.skipIf(!url)("open-bot's MCP tools", () => {
       "list_approvals",
       "search_history",
       "list_automations",
+      "delegate",
+      "reply_to_teammate",
+      "stop_run",
+      "decide_approval",
     ]);
+    const writes: Record<string, { destructiveHint: boolean }> = {
+      delegate: { destructiveHint: false },
+      reply_to_teammate: { destructiveHint: false },
+      // Stopping drops the run's unfinished work.
+      stop_run: { destructiveHint: true },
+      decide_approval: { destructiveHint: false },
+    };
     for (const entry of tools) {
-      expect(entry.annotations).toMatchObject({
-        readOnlyHint: true,
-        destructiveHint: false,
+      const write = writes[entry.name];
+      expect(entry.annotations, entry.name).toMatchObject({
+        readOnlyHint: !write,
+        destructiveHint: write?.destructiveHint ?? false,
         idempotentHint: true,
         openWorldHint: false,
       });

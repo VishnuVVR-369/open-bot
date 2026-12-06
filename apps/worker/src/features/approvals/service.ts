@@ -14,6 +14,7 @@ import {
   ruleAllowed,
   type RuleKind,
   rulesCover,
+  type ViaApp,
 } from "@open-bot/domain";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { publishApp, type Context } from "../../context";
@@ -384,16 +385,17 @@ export class ApprovalService {
   /**
    * Record your decision and deliver it to the teammate. Returns false if it was already decided.
    * With `alwaysAllow`, approving also saves a rule, so the teammate won't ask about this again.
+   * `via` is the app you decided it from, like ChatGPT, kept with the decision.
    */
   async decide(
     approvalId: string,
     decision: ApprovalDecision,
-    alwaysAllow?: { pattern: string },
+    { alwaysAllow, via = null }: { alwaysAllow?: { pattern: string }; via?: ViaApp | null } = {},
   ): Promise<boolean> {
     const row = await this.ctx.db.transaction(async (tx) => {
       const [decided] = await tx
         .update(approvals)
-        .set({ status: decision, decidedAt: new Date() })
+        .set({ status: decision, decidedAt: new Date(), decidedVia: via })
         .where(and(eq(approvals.id, approvalId), eq(approvals.status, "pending")))
         .returning();
       // An action on your accounts moves on with its approval, or not at all.
@@ -432,6 +434,7 @@ export class ApprovalService {
       title: row.title,
       detail: row.detail,
       decision,
+      ...(via ? { decidedVia: via } : {}),
       status: "completed",
       startedAt: row.createdAt.toISOString(),
       completedAt: new Date().toISOString(),
@@ -467,19 +470,24 @@ export class ApprovalService {
   }
 
   /**
-   * The owner's decision, from the app. Says how the approval ended: as decided here, or as it was
+   * The owner's decision, from the app or from another app they use, like ChatGPT. Says how the approval ended: as decided here, or as it was
    * decided elsewhere first, or expired.
    */
   async decideAsOwner(
     approvalId: string,
     decision: ApprovalDecision,
-    alwaysAllow?: { pattern: string } | null,
+    { alwaysAllow, via }: { alwaysAllow: { pattern: string } | null; via: ViaApp | null },
   ): Promise<{ decided: boolean; status: (typeof approvals.$inferSelect)["status"] }> {
+    // Another app answers one approval at a time: it never lets a teammate stop asking.
+    if (alwaysAllow && via) throw new ApprovalError(400, "Always allow is only set in open-bot.");
     if (alwaysAllow && decision === "approved") {
       const problem = await this.invalidRule(approvalId, alwaysAllow.pattern);
       if (problem) throw new ApprovalError(400, problem);
     }
-    const decided = await this.decide(approvalId, decision, alwaysAllow ?? undefined);
+    const decided = await this.decide(approvalId, decision, {
+      alwaysAllow: alwaysAllow ?? undefined,
+      via,
+    });
     const [row] = await this.ctx.db
       .select({ status: approvals.status })
       .from(approvals)

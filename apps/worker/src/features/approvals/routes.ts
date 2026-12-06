@@ -7,7 +7,10 @@ const ok = { ok: true } as const;
 export function approvalRoutes(approvals: ApprovalService) {
   return {
     decide: os.approvals.decide.handler(({ input }) =>
-      approvals.decideAsOwner(input.approvalId, input.decision, input.alwaysAllow),
+      approvals.decideAsOwner(input.approvalId, input.decision, {
+        alwaysAllow: input.alwaysAllow,
+        via: input.via,
+      }),
     ),
     removeRule: os.approvals.removeRule.handler(async ({ input }) => {
       await approvals.removeRule(input.ruleId);

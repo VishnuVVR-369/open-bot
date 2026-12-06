@@ -2,6 +2,7 @@ import type { ComputerAction } from "../computer/protocol";
 import type { AccountActionPreview } from "../integrations/accounts";
 import { z } from "zod";
 import type { ApprovalKind, ApprovalStatus } from "../approvals/rules";
+import type { ViaApp } from "../chats/chats";
 
 /**
  * A run's activity, as the UI renders it.
@@ -86,6 +87,8 @@ export interface ApprovalItem extends BaseItem {
   title: string;
   detail: string;
   decision: ApprovalStatus;
+  /** The app the owner decided it from, like ChatGPT; absent when decided in open-bot. */
+  decidedVia?: ViaApp;
   /** For an action on one of your accounts: what will happen, exactly, to render properly. */
   preview?: AccountActionPreview;
 }

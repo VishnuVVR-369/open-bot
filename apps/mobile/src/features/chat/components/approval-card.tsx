@@ -4,6 +4,7 @@ import {
   approvalRisk,
   type ApprovalRisk,
   approveLabel,
+  viaWords,
 } from "@open-bot/domain";
 import {
   AlertTriangle,
@@ -67,6 +68,7 @@ export function ApprovalCard({
             : item.decision === "denied"
               ? "Denied"
               : "Expired"}
+          {item.decidedVia && ` ${viaWords(item.decidedVia)}`}
         </Text>
         <ApprovalTitle
           title={item.title}

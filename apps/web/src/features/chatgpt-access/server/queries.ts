@@ -1,6 +1,8 @@
 import "server-only";
 import {
+  approvals,
   chatgptEventSubscriptions,
+  messageDispatches,
   oauthProviderConsent,
   oauthProviderRefreshToken,
   runs,
@@ -103,4 +105,37 @@ export async function teammateRunIds(
     queued: active.filter((run) => run.status === "queued").map((run) => run.id),
     last: last?.id ?? null,
   };
+}
+
+/**
+ * The run a message you sent went to, for one teammate: the run it started, or the running one it
+ * joined. Null while it is still being delivered.
+ */
+export async function messageRun(
+  messageId: string,
+  teammateId: string,
+): Promise<{ runId: string; joined: boolean } | null> {
+  const [dispatch] = await db
+    .select({ runId: messageDispatches.runId, kind: messageDispatches.kind })
+    .from(messageDispatches)
+    .where(
+      and(eq(messageDispatches.messageId, messageId), eq(messageDispatches.teammateId, teammateId)),
+    );
+  if (!dispatch?.runId) return null;
+  return { runId: dispatch.runId, joined: dispatch.kind === "steer" };
+}
+
+/** One approval, as ChatGPT names and decides it, or null. */
+export async function findApproval(approvalId: string) {
+  const [row] = await db
+    .select({
+      id: approvals.id,
+      teammateId: approvals.teammateId,
+      chatId: approvals.chatId,
+      title: approvals.title,
+      status: approvals.status,
+    })
+    .from(approvals)
+    .where(eq(approvals.id, approvalId));
+  return row ?? null;
 }

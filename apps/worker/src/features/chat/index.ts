@@ -10,6 +10,7 @@ export {
   markSteered,
   renameDirectChats,
   REUSED_ID,
+  VIA_MESSAGES_PER_HOUR,
   saveUserMessage,
   shownMainChats,
   touchChat,

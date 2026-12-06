@@ -127,7 +127,9 @@ describe.skipIf(!toolsEnabled)(toolSuiteName, () => {
     const [card] = await db.select().from(approvalRows).where(eq(approvalRows.itemId, "force"));
     expect(card!.payload.askEveryTime).toBe(true);
     // Approving it with "always allow" saves no rule.
-    expect(await actual.decide(card!.id, "approved", { pattern: "Change autonomy" })).toBe(true);
+    expect(
+      await actual.decide(card!.id, "approved", { alwaysAllow: { pattern: "Change autonomy" } }),
+    ).toBe(true);
     expect(await db.select().from(approvalRules)).toHaveLength(0);
   });
 

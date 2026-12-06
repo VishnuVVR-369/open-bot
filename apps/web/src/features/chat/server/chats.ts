@@ -57,5 +57,5 @@ export function markChatRead({ chatId }: Inputs["markRead"]) {
  * saved message.
  */
 export function sendMessage(input: Inputs["send"]): Promise<MessageView> {
-  return reusedId(worker.chats.send(input));
+  return reusedId(worker.chats.send({ ...input, via: null }));
 }

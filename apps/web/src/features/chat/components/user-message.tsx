@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
+import { viaWords } from "@open-bot/domain";
 import { useState } from "react";
 import { FileIcon, FilePreview } from "@/features/files";
 import { fileKind, fileUrl } from "@/lib/files";
@@ -56,6 +57,11 @@ export function UserMessage({ message }: { message: MessageView }) {
           <MessageText text={message.text} />
         </CollapsibleText>
       </div>
+      {message.via && (
+        <span className="pr-1 text-[12px] text-muted-foreground" data-testid="message-via">
+          {viaWords(message.via)}
+        </span>
+      )}
     </div>
   );
 }

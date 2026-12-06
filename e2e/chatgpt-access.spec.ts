@@ -9,6 +9,7 @@ import {
   type Tokens,
 } from "./stand-ins/chatgpt";
 import { ChatgptWebhooks } from "./stand-ins/chatgpt-webhooks";
+import { MODEL_STAND_IN_REPLY, ModelStandIn } from "./stand-ins/model";
 import { expect, test, type Page } from "./fixtures";
 import {
   apiFor,
@@ -32,6 +33,10 @@ import {
  *
  * then run with E2E_CHATGPT=1. The suite needs an app ChatGPT has never connected to, since it
  * ends by disconnecting ChatGPT; on one it has, it skips. One run at a time per app.
+ *
+ * Handing work to a teammate also runs the teammate's turn, on a stand-in model: start the worker
+ * with OPEN_BOT_PLAN_BASE_URL=http://127.0.0.1:4795/model and set E2E_MODEL_STAND_IN=1. Without
+ * it, that test skips rather than spend the owner's plan.
  */
 
 const db = new pg.Pool({ connectionString: e2eStack().databaseUrl, max: 2 });
@@ -125,6 +130,7 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
   const webhooks = new ChatgptWebhooks();
   /** ChatGPT's callback for this run's event subscriptions. */
   const events = webhooks.callback(callbackId("events"));
+  const model = process.env.E2E_MODEL_STAND_IN ? new ModelStandIn() : null;
   const appUrl = e2eStack().baseUrl.replace(/\/+$/, "");
   const origin = new URL(appUrl).origin;
   const chatgpt = standIn.client(appUrl);
@@ -142,6 +148,7 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     }
     await standIn.start();
     await webhooks.start();
+    await model?.start();
   });
 
   test.beforeEach(() => {
@@ -161,8 +168,24 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     ]);
     await standIn.close();
     await webhooks.close();
+    await model?.close();
     await release();
   });
+
+  /** A tool call from ChatGPT, with the current access token. */
+  const callTool = async (name: string, args: Record<string, unknown> = {}) => {
+    const response = await chatgpt.rpc(
+      "tools/call",
+      { name, arguments: args },
+      tokens.access_token!,
+    );
+    expect(response.status, name).toBe(200);
+    return response.body.result as {
+      isError?: boolean;
+      content: { type: string; text: string }[];
+      structuredContent: Record<string, unknown>;
+    };
+  };
 
   test("an unauthenticated request gets a challenge that leads to the discovery documents", async ({
     request,
@@ -348,6 +371,10 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
       "list_approvals",
       "search_history",
       "list_automations",
+      "delegate",
+      "reply_to_teammate",
+      "stop_run",
+      "decide_approval",
     ]);
     expect(listed.body.result.tools[0]).toMatchObject({
       name: "list_teammates",
@@ -517,6 +544,92 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     expect(unknown.content[0]!.text).toContain('There is no teammate called "Nobody At All".');
     const missing = await call("get_run", { runId: randomUUID() });
     expect(missing.isError).toBe(true);
+  });
+
+  test("ChatGPT hands work to a teammate, which does it, and the owner sees it came via ChatGPT", async ({
+    page,
+  }) => {
+    test.skip(
+      !model,
+      "Set E2E_MODEL_STAND_IN=1 with the worker's OPEN_BOT_PLAN_BASE_URL pointed at the stand-in model.",
+    );
+    test.setTimeout(240_000);
+    // The approval the last test left waiting: the owner says no, and ChatGPT passes it on.
+    const approvals = await callTool("list_approvals");
+    const waiting = (
+      approvals.structuredContent.approvals as { id: string; teammate: string; what: string }[]
+    ).find((approval) => approval.teammate === teammate);
+    expect(waiting).toBeTruthy();
+    const denied = await callTool("decide_approval", { approvalId: waiting!.id, decision: "deny" });
+    expect(denied.isError, denied.content[0]?.text).toBeFalsy();
+    expect(denied.content[0]!.text).toBe(
+      `Denied for ${teammate}: ${waiting!.what}. ${teammate} won't do it.`,
+    );
+    const changed = await callTool("decide_approval", {
+      approvalId: waiting!.id,
+      decision: "approve",
+    });
+    expect(changed.isError).toBe(true);
+    await page.goto("/approvals");
+    await expect(page.getByTestId("approval-row").filter({ hasText: waiting!.what })).toContainText(
+      "Denied via ChatGPT",
+    );
+    // That run was written by hand, so no worker ends it; end it, so the teammate's chat is free.
+    await db.query(
+      "update runs set status = 'interrupted', waiting_for = null, completed_at = now() where id = (select run_id from approvals where id = $1)",
+      [waiting!.id],
+    );
+
+    const word = `Ibis${runTag()}`;
+    const brief = `Write a two line note about the ${word} and reply with it. Don't publish anything.`;
+    const requestId = randomUUID();
+    const delegated = await callTool("delegate", { teammate, brief, requestId });
+    expect(delegated.isError, delegated.content[0]?.text).toBeFalsy();
+    const { runId, chat } = delegated.structuredContent as {
+      runId: string;
+      chat: { id: string };
+    };
+    expect(runId).toBeTruthy();
+    expect(delegated.content[0]!.text).toBe(`Sent to ${teammate}. Run id ${runId}.`);
+
+    // ChatGPT retries the call: the same message and run, not a second one.
+    const again = await callTool("delegate", { teammate, brief, requestId });
+    expect(again.structuredContent.runId).toBe(runId);
+    const { rows: sent } = await db.query<{ via: string | null }>(
+      "select via from messages where chat_id = $1 and text = $2",
+      [chat.id, brief],
+    );
+    expect(sent).toEqual([{ via: "chatgpt" }]);
+
+    // The owner's chat shows the brief as the owner's own message, sent via ChatGPT.
+    await page.goto(`/chats/${chat.id}`);
+    const message = page.getByTestId("user-message").filter({ hasText: word });
+    await expect(message).toBeVisible();
+    await expect(message.getByTestId("message-via")).toHaveText("via ChatGPT");
+
+    // The teammate does the work, the chat shows the reply, and ChatGPT reads the result.
+    await expect
+      .poll(async () => (await callTool("get_run", { runId })).structuredContent.status, {
+        timeout: 180_000,
+      })
+      .toBe("completed");
+    const result = await callTool("get_run", { runId });
+    expect(result.structuredContent).toMatchObject({
+      id: runId,
+      teammate,
+      reply: MODEL_STAND_IN_REPLY,
+      url: `${appUrl}/chats/${chat.id}#run-${runId}`,
+    });
+    expect(result.content[0]!.text).toContain(`Reply: ${MODEL_STAND_IN_REPLY}`);
+    await expect(page.getByText(MODEL_STAND_IN_REPLY).last()).toBeVisible();
+    expect(model!.requests).toBeGreaterThan(0);
+
+    // A finished run has nothing left to stop.
+    const stop = await callTool("stop_run", { runId });
+    expect(stop.isError).toBe(true);
+    expect(stop.content[0]!.text).toBe(
+      `${teammate}'s run ${runId} already finished, so there is nothing to stop.`,
+    );
   });
 
   test("ChatGPT subscribes to events through a callback it proves, and Settings says so", async ({

@@ -76,12 +76,15 @@ The issuer is the site's origin, not `/api/auth`, because ChatGPT reads the disc
 | ChatGPT calls tools          | `/api/mcp` takes MCP 2026-07-28 (discovery, listing tools and calling them) over POST only and refuses older protocol versions. Each request's JWT is checked locally against the signing keys, and then the client's consent in the database.                                                                                                                                                                       |
 | ChatGPT subscribes to events | `events/list`, `events/subscribe` and `events/unsubscribe` (MCP Events, `src/features/chatgpt-access/server/events.ts`) pass the token's client and user to the worker's `/internal/chatgpt-events/*`, which checks the callback and delivers ([Events for ChatGPT](/docs/reference/http-api#events-for-chatgpt)).                                                                                                   |
 
-The tools are read-only for now: who is on the team, one teammate's progress, a run's result, pending approvals, chat search and automations ([the list](/docs/reference/http-api#the-mcp-tools)).
+The read tools give who is on the team, one teammate's progress, a run's result, pending approvals, chat search and automations; the write tools hand work to a teammate, answer one, stop a run and decide an approval ([the list](/docs/reference/http-api#the-mcp-tools)).
 Each one is defined in `src/features/chatgpt-access/server/tools/` and reads through the features' own queries, the same the web app and the phone show: `listTeammates()`, `getRuns()` and `searchMessages()` from chat, `listApprovals()`, `listSchedules()` and `listTriggers()`.
 It answers in short sentences that read well aloud, in a text message or in Slack, with every list bounded, and gives the same data as structured content, described by an output schema.
 A teammate can be named by its id or its name in any case; a name or run id that fits nothing gets an error result that says what does exist, never a server error.
 Links in answers are the web app's own pages (a chat at a run, a page, a file download), which open only for you, signed in.
-`src/features/chatgpt-access/server/tools/tool.ts` turns each definition into an MCP tool with honest annotations, so the write tools to come are defined the same way.
+`src/features/chatgpt-access/server/tools/tool.ts` turns each definition into an MCP tool with honest annotations.
+The write tools (`write-tools.ts`) write through the worker's internal API, like the web app's own actions: `chats.send` with `via: "chatgpt"`, `chats.newDirect`, `runs.stop` and `approvals.decide` with `via: "chatgpt"`.
+A message's `clientId` comes from ChatGPT's `requestId`, so a retry is the same message, and the run a message went to is read back from `message_dispatches`.
+The worker keeps the source on the message (`messages.via`) and on the approval (`approvals.decided_via`), and limits how many messages ChatGPT sends an hour.
 Settings shows whether ChatGPT is connected, under Connections, and **Disconnect** deletes ChatGPT's clients, which takes their consent and tokens with them, and the authorization codes ChatGPT hasn't exchanged yet.
 It then asks the worker to end ChatGPT's event subscriptions; should that fail, the worker sends no event to a client without consent, checked on every send, and ends its subscriptions on its next sweep.
 While ChatGPT is subscribed, the card says alerts go to ChatGPT, and to your phone if it can't be reached.

@@ -5,6 +5,8 @@ import {
   type MessageRole,
   type RunLane,
   type UploadStatus,
+  VIA_APPS,
+  type ViaApp,
 } from "@open-bot/domain";
 import {
   bigint,
@@ -21,7 +23,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { createdAt, updatedAt } from "./columns";
+import { createdAt, oneOf, updatedAt } from "./columns";
 import { teammates } from "./teammates";
 
 export const chats = pgTable(
@@ -136,6 +138,8 @@ export const messages = pgTable(
     feedbackRequest: jsonb("feedback_request").$type<{ text: string; remember: boolean }>(),
     /** The sender's id for this message, so a retried send never saves it twice. */
     clientId: uuid("client_id"),
+    /** The app the owner sent it from, like ChatGPT; null when sent in open-bot. */
+    via: text("via").$type<ViaApp>(),
     /**
      * `pending` until every teammate it's for got it (a run or a steer). The worker dispatches
      * pending messages again, so a crash between saving and dispatching loses nothing.
@@ -154,6 +158,11 @@ export const messages = pgTable(
     index("messages_pending_dispatch_idx")
       .on(table.createdAt)
       .where(sql`${table.dispatchStatus} = 'pending'`),
+    check("messages_via_check", oneOf(table.via, VIA_APPS)),
+    // ChatGPT's messages in the last hour are counted for its rate limit.
+    index("messages_via_idx")
+      .on(table.createdAt)
+      .where(sql`${table.via} is not null`),
   ],
 );
 

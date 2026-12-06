@@ -16,6 +16,7 @@ import {
   type ToolItem,
   type UserMessageItem,
   type WebSearchItem,
+  viaWords,
 } from "@open-bot/domain";
 import {
   ArrowRightLeft,
@@ -359,6 +360,7 @@ export function ApprovalCard({ item, teammateName }: { item: ApprovalItem; teamm
             : item.decision === "denied"
               ? "You denied"
               : "Expired"}
+          {item.decidedVia && ` ${viaWords(item.decidedVia)}`}
           : <ApprovalTitle approval={approval} showCommand />
         </span>
       </div>

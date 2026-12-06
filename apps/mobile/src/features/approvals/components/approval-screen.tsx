@@ -1,4 +1,10 @@
-import { type ApprovalDecision, approvalRisk, approveLabel, commandParts } from "@open-bot/domain";
+import {
+  type ApprovalDecision,
+  approvalRisk,
+  approveLabel,
+  commandParts,
+  viaWords,
+} from "@open-bot/domain";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import {
@@ -226,7 +232,7 @@ export default function ApprovalScreen() {
               <Text>
                 {approval.status === "expired"
                   ? "This expired before it was decided."
-                  : `You ${approval.status} this.`}
+                  : `You ${approval.status} this${approval.decidedVia ? ` ${viaWords(approval.decidedVia)}` : ""}.`}
               </Text>
               {approval.decidedAt && approval.status !== "expired" && (
                 <Text variant="caption" muted>

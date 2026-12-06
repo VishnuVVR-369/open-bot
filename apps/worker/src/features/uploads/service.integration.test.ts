@@ -351,6 +351,7 @@ describe.skipIf(!url)("uploads with Postgres", () => {
       text: "Here",
       attachments: [uploaded.attachment!],
       mentions: [],
+      via: null,
     });
     const rejected = expect(send).rejects.toMatchObject({
       status: 400,

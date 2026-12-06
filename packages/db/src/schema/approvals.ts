@@ -1,8 +1,23 @@
 // Approvals and the owner's standing approval rules.
-import { type ApprovalKind, type ApprovalStatus, type RuleKind } from "@open-bot/domain";
-import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  type ApprovalKind,
+  type ApprovalStatus,
+  type RuleKind,
+  VIA_APPS,
+  type ViaApp,
+} from "@open-bot/domain";
+import {
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { chats } from "./chats";
-import { createdAt } from "./columns";
+import { createdAt, oneOf } from "./columns";
 import { runs } from "./runs";
 import { teammates } from "./teammates";
 
@@ -28,8 +43,13 @@ export const approvals = pgTable(
     itemId: text("item_id").notNull(),
     createdAt: createdAt(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** The app the owner decided it from, like ChatGPT; null when decided in open-bot. */
+    decidedVia: text("decided_via").$type<ViaApp>(),
   },
-  (table) => [index("approvals_status_idx").on(table.status, table.createdAt)],
+  (table) => [
+    index("approvals_status_idx").on(table.status, table.createdAt),
+    check("approvals_decided_via_check", oneOf(table.decidedVia, VIA_APPS)),
+  ],
 );
 
 /**

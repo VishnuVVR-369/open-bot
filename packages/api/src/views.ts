@@ -11,10 +11,12 @@ import {
   runLaneSchema,
   runStatusSchema,
   type RunTimelineState,
+  type ViaApp,
   runTriggerSchema,
   runWaitSchema,
   swarmTaskStateSchema,
   uploadStatusSchema,
+  viaAppSchema,
 } from "@open-bot/domain";
 import { z } from "zod";
 
@@ -92,13 +94,15 @@ export const messageViewSchema = z.object({
   steeredRunId: z.string().nullable(),
   /** Your feedback on this reply, asking the teammate to do it again. */
   redoOfRunId: z.string().nullable(),
+  /** The app you sent it from, like ChatGPT; absent when you sent it in open-bot. */
+  via: viaAppSchema.optional(),
   createdAt: isoDate,
 });
 export type MessageView = z.infer<typeof messageViewSchema>;
 
 /** A saved message as the apps show it. */
 export function toMessageView(
-  row: Omit<MessageView, "createdAt"> & { createdAt: Date },
+  row: Omit<MessageView, "createdAt" | "via"> & { createdAt: Date; via: ViaApp | null },
 ): MessageView {
   return {
     id: row.id,
@@ -109,6 +113,7 @@ export function toMessageView(
     mentions: row.mentions,
     steeredRunId: row.steeredRunId,
     redoOfRunId: row.redoOfRunId,
+    ...(row.via ? { via: row.via } : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -203,6 +208,8 @@ export const approvalViewSchema = z.object({
   status: approvalStatusSchema,
   createdAt: isoDate,
   decidedAt: isoDate.nullable(),
+  /** The app you decided it from, like ChatGPT; absent when decided in open-bot or undecided. */
+  decidedVia: viaAppSchema.optional(),
 });
 export type ApprovalView = z.infer<typeof approvalViewSchema>;
 
