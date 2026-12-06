@@ -211,8 +211,18 @@
   .doc pre code span {
     color: var(--shiki-light, inherit);
   }
-  .doc .code-copy {
+  .doc .code-copy-group {
+    display: flex;
     flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .doc .code-copy-status {
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--doc-graphite);
+  }
+  .doc .code-copy {
     height: 1.75rem;
     padding: 0 0.75rem;
     border-radius: 999px;
@@ -230,13 +240,31 @@
     background: var(--doc-wash);
     color: var(--doc-ink);
   }
-  /* Text to paste wraps instead of scrolling sideways, so it reads whole on a phone. */
+  /*
+   * Text to read or paste (`text`) wraps instead of scrolling sideways, so it reads whole on a
+   * phone, and a wrapped line hangs under its first so each line still starts at the margin.
+   * Diagrams and trees are `plaintext` and keep their columns.
+   */
   .doc pre[data-language="text"] code {
     min-width: 0;
   }
   .doc pre[data-language="text"] [data-line] {
+    padding-left: calc(1.125rem + 2ch);
+    text-indent: -2ch;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  @media (max-width: 30rem) {
+    .doc pre[data-language="text"] [data-line] {
+      padding-right: 0.875rem;
+      padding-left: calc(0.875rem + 2ch);
+    }
+  }
+  /* The narrowest phones (360px) still fit the server URL on one line. */
+  @media (max-width: 23rem) {
+    .doc pre[data-language="text"] {
+      font-size: 0.78125rem;
+    }
   }
 
   /* Tables scroll sideways on narrow screens instead of squeezing their columns. */
@@ -274,6 +302,10 @@
     min-width: 7.5rem;
   }
   .doc td code {
+    white-space: nowrap;
+  }
+  /* A table whose last column holds short fixed choices keeps each one on a line. */
+  .doc .choices td:last-child {
     white-space: nowrap;
   }
 

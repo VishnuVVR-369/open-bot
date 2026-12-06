@@ -120,6 +120,9 @@ test("mcp.json is production's open-bot, over Streamable HTTP with ChatGPT's CIM
   assert.equal(server.type, "streamable-http");
   assert.equal(server.url, `${PRODUCTION}/api/mcp`);
   // ChatGPT signs in with its client metadata document; no client id or secret is shipped.
+  // The Agent Plugins schema allows only type, url and headers here, so a strict validator rejects
+  // this extension; OpenAI documents it, and ChatGPT reads it. Without it ChatGPT may fall back to
+  // dynamic client registration, which open-bot doesn't offer. Keep it: see the plugin's README.
   assert.deepEqual(server.extensions["com.openai"].auth, {
     type: "oauth",
     client: { mode: "cimd" },
@@ -169,9 +172,11 @@ test("the setup guide shows the custom instructions and custom rules the package
   const instructions = read(`${PLUGIN}custom-instructions.txt`);
   // Short enough for any instructions box; the dot's has no documented limit.
   assert.ok(instructions.length <= 1500, `${instructions.length} characters`);
+  // The whole text, line for line: the guide's block is what the owner copies.
   const block = /```text title="Custom instructions"\n([\s\S]*?)```/.exec(guide);
   assert.ok(block, "the guide has a text block titled Custom instructions");
-  assert.equal(block[1], instructions);
+  assert.deepEqual(block[1].split("\n"), instructions.split("\n"));
+  // The skills say it in their own words and don't quote it, so there is no third copy to keep.
 
   const rules = customRules(read(`${PLUGIN}skills/setup/SKILL.md`));
   assert.equal(rules.length, 4);

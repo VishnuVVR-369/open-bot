@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  Bell,
-  Loader2,
-  MessageSquare,
-  RefreshCw,
-  Send,
-  ShieldAlert,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
+import { Bell, Loader2, MessageSquare, RefreshCw, Send, ShieldAlert, Users } from "lucide-react";
 import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -20,29 +11,24 @@ const GRANTS = [
   {
     icon: Users,
     title: "See your team and its work",
-    body: "Your teammates and what each one is doing, their results and links, what waits for your approval, your automations, and your chats with them.",
+    body: "Your teammates, their work, results and links, approvals, automations and chats.",
   },
   {
     icon: Send,
     title: "Act for you",
-    body: "Hand work to your teammates, send them your answers, stop their work, and approve or deny what they ask. Each shows as via ChatGPT.",
+    body: "Hand work to your teammates, send your answers, stop their work, and approve or deny what they ask. Each is marked “via ChatGPT”. It can’t change your settings or teammates.",
   },
   {
     icon: Bell,
     title: "Get your alerts",
-    body: "When you ask it to keep you posted, alerts go to ChatGPT, and to your phone only if ChatGPT can't be reached.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Not your settings",
-    body: "It can't change settings or teammates, or let a teammate skip asking you first.",
+    body: "When you ask, alerts go to ChatGPT, and to your phone only if ChatGPT can’t be reached.",
   },
 ] as const;
 
 const STAY_CONNECTED = {
   icon: RefreshCw,
   title: "Stay connected",
-  body: "It keeps access until you disconnect it, so you only see this page when you connect.",
+  body: "It stays connected until you disconnect it, or after 30 days without use.",
 } as const;
 
 /**
@@ -86,9 +72,10 @@ export function ConsentForm({
 
   const grants = request.stayConnected ? [...GRANTS, STAY_CONNECTED] : GRANTS;
   return (
-    <div className="flex flex-col gap-7" data-testid="chatgpt-consent">
+    // Allow and Deny stay in the first screen: on a phone the marks give way to the wordmark above.
+    <div className="flex flex-col gap-5 sm:gap-7" data-testid="chatgpt-consent">
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2" aria-hidden>
+        <div className="hidden items-center gap-2 sm:flex" aria-hidden>
           <ChatgptMark />
           <span className="h-px w-5 bg-border" />
           <Logo className="size-10" />
@@ -102,7 +89,7 @@ export function ConsentForm({
           </p>
         </div>
       </div>
-      <ul className="flex flex-col gap-4 rounded-xl border bg-subtle/40 px-4 py-4">
+      <ul className="flex flex-col gap-3.5 rounded-xl border bg-subtle/40 p-4">
         {grants.map(({ icon: Icon, title, body }) => (
           <li key={title} className="flex gap-3">
             <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

@@ -21,6 +21,14 @@ The setup guide is the docs page "Use it from ChatGPT" (`apps/site/src/app/docs/
 The MCP URL is the owner's production deployment.
 A different deployment changes `url` in `mcp.json` to its own `/api/mcp`.
 
+### Why `mcp.json` doesn't validate against its `$schema`
+
+`mcp.json` names the Agent Plugins 1.0.0 schema, whose Streamable HTTP server allows only `type`, `url` and `headers`.
+OpenAI documents its OAuth settings as `extensions["com.openai"].auth` on that same server, which the schema rejects as an extra property.
+The file follows OpenAI, because ChatGPT is the one that reads it: without `auth.client.mode: "cimd"`, ChatGPT may try dynamic client registration (DCR), which open-bot doesn't offer, and the sign-in fails.
+Don't remove the extension to make a validator pass; `scripts/check/chatgpt-plugin.test.mjs` requires it.
+If ChatGPT still can't register, the setup guide's troubleshooting table says what to do.
+
 ## Install
 
 On a plan that can upload plugins, zip this folder and upload it in ChatGPT's Plugins.

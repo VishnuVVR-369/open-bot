@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { allDocs } from "../src/lib/docs";
+
+/** What the guide's Custom instructions block must copy: the plugin package's own file. */
+const INSTRUCTIONS = readFileSync(
+  join(__dirname, "../../../integrations/chatgpt-plugin/custom-instructions.txt"),
+  "utf8",
+);
 
 /** Collects console errors and page errors, including content security policy violations. */
 function watchForProblems(page: Page) {
@@ -132,7 +140,7 @@ test("the landing page links to the docs, and the sitemap lists them", async ({
   for (const doc of allDocs) expect(sitemap).toContain(`${doc.href}</loc>`);
 });
 
-test("a titled code block copies its text, and text to paste wraps on phones", async ({
+test("a titled text block copies its text, and text to paste wraps on phones", async ({
   page,
   context,
   browserName,
@@ -147,15 +155,33 @@ test("a titled code block copies its text, and text to paste wraps on phones", a
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
+  // Only text blocks get a copy button: diagrams and code keep a plain title.
+  await page.goto("/docs/architecture/chatgpt");
+  await expect(page.locator("figure", { hasText: "Who talks to whom" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy" })).toHaveCount(0);
+  await page.goto("/docs/chatgpt");
+
+  const copy = block.getByRole("button", { name: "Copy" });
+  const status = block.getByRole("status");
   test.skip(browserName !== "chromium", "Clipboard permissions are Chromium only");
+  // Without clipboard permission the copy fails, and says so.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+    });
+  });
+  await copy.click();
+  await expect(status).toHaveText("Copy failed");
+  await expect(copy).toHaveText("Copy");
+
+  await page.reload();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await block.getByRole("button", { name: "Copy" }).click();
-  await expect(block.getByRole("button", { name: "Copied" })).toBeVisible();
+  await copy.click();
+  await expect(status).toHaveText("Copied");
+  // The label stays, so the button keeps its width; the status clears on its own.
+  await expect(copy).toHaveText("Copy");
+  await expect(status).toHaveText("");
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  const lines = copied.split("\n");
-  expect(lines[0]).toBe(
-    "Be my chief of staff for open-bot. My open-bot teammates do the work; you route it, follow it and tell me what needs me.",
-  );
-  expect(lines).toHaveLength(8);
-  expect(copied.endsWith("look for open-bot elsewhere.")).toBe(true);
+  expect(copied).toBe(INSTRUCTIONS.replace(/\n$/, ""));
 });

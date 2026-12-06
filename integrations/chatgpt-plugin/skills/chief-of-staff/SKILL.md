@@ -127,7 +127,8 @@ When an event arrives:
 
 If a tool fails, times out, or asks you to sign in again, tell the owner plainly, for example: "I can't reach open-bot right now, so I haven't sent this."
 Don't improvise: don't do the work yourself instead, don't browse open-bot's website, and don't guess what the teammates are doing.
-If a write call timed out, retry it once with the same `requestId`; it won't be sent twice.
+If `delegate` or `reply_to_teammate` timed out, retry once with the same `requestId`; it won't be sent twice.
+If `stop_run` or `decide_approval` timed out, check `teammate_status` or `list_approvals` before trying again.
 If open-bot says the hourly message limit is reached, tell the owner and stop; don't retry in a loop.
 
 ## How to talk to the owner

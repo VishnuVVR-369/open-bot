@@ -273,6 +273,12 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     await expect(page.getByText("See your team and its work")).toBeVisible();
     await expect(page.getByText("Act for you")).toBeVisible();
     await expect(page.getByText("Stay connected")).toBeVisible();
+    await expect(
+      page.getByText("It stays connected until you disconnect it, or after 30 days without use."),
+    ).toBeVisible();
+    // Both answers are in the first screen, without scrolling.
+    for (const name of ["Allow", "Deny"])
+      await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
     // From the stand-in, or from the web app's copy of the last 5 minutes (it is cacheable).
     expect(await chatgptClients()).toBe(1);
     await page.getByRole("button", { name: "Allow", exact: true }).click();

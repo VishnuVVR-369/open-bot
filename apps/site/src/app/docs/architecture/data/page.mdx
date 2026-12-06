@@ -346,7 +346,7 @@ Your Gmail, Google Calendar and Notion are three tables and two kinds of `connec
 `account_actions` is the queue and the record of every change teammates make.
 A row is inserted with its approval, already linked, holding the exact provider request, the effect class, the connection's revision when it was asked for, and the labels its timeline item shows.
 
-```text title="An action's states"
+```plaintext title="An action's states"
 pending ──► approved ──► executing ──► done
    │           │           │   ▲       failed
    │           │           │   │       unknown    the answer was lost, and the account can't tell

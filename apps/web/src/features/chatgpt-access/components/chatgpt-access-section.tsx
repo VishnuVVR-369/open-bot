@@ -56,32 +56,34 @@ export function ChatgptAccessSection() {
   }
 
   return (
+    // On a phone Disconnect goes under the text, so the text keeps the card's width.
     <div
-      className="flex items-center gap-3 rounded-xl border px-4 py-3"
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 rounded-xl border px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
       data-testid="chatgpt-access"
       data-connected={data.connected}
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-subtle text-foreground/75">
         <MessageSquare className="size-4" />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-col">
         <span className="text-[14px] font-medium">ChatGPT</span>
         <span className="text-[13px] text-muted-foreground">
           {data.connected ? (
-            // Each phrase stays whole, so a narrow card wraps between them, never inside a date,
-            // and the dot stays with the first one.
+            // Each phrase stays whole, so a narrow card wraps between them, never inside a date;
+            // the dot stays with the first one, and the comma with the phrase before it.
             [
               "Connected",
               data.connectedAt && `since ${dayText(data.connectedAt)}`,
-              data.lastActiveAt && `· last active ${dayText(data.lastActiveAt)}`,
+              data.lastActiveAt && `last active ${dayText(data.lastActiveAt)}`,
             ]
               .filter(Boolean)
-              .map((phrase, i) => (
+              .map((phrase, i, phrases) => (
                 <Fragment key={i}>
                   {i > 0 && " "}
                   <span className="whitespace-nowrap">
                     {i === 0 && <StatusDot connected />}
                     {phrase}
+                    {phrases[i + 1]?.startsWith("last active") && ","}
                   </span>
                 </Fragment>
               ))
@@ -101,7 +103,12 @@ export function ChatgptAccessSection() {
       {data.connected && (
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="outline" size="sm" disabled={disconnecting}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disconnecting}
+              className="col-start-2 justify-self-start sm:col-start-auto"
+            >
               {disconnecting && <Loader2 className="animate-spin" />}
               Disconnect
             </Button>

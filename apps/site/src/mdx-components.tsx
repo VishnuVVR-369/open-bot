@@ -28,9 +28,15 @@ const components: MDXComponents = {
   // Links between docs pages navigate on the client.
   a: ({ href = "", ...props }) =>
     href.startsWith("/") ? <Link href={href} {...props} /> : <a href={href} {...props} />,
-  // A titled code block's title bar gets a copy button.
+  // A titled `text` block is text to read or paste, so its title bar gets a copy button; code,
+  // diagrams (`plaintext`) and commands keep a plain title.
   figcaption: (props) =>
-    "data-rehype-pretty-code-title" in props ? <CodeTitle {...props} /> : <figcaption {...props} />,
+    "data-rehype-pretty-code-title" in props &&
+    (props as Record<string, unknown>)["data-language"] === "text" ? (
+      <CodeTitle {...props} />
+    ) : (
+      <figcaption {...props} />
+    ),
   table: (props) => (
     <div className="table-wrap">
       <table {...props} />

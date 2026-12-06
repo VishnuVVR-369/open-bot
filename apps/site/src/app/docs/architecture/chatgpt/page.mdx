@@ -17,17 +17,20 @@ you  <->  ChatGPT or your dot (chat, voice, Slack, text)
          web app  /api/mcp  ---- internal API ---->  worker (runs, approvals, notifications)
 ```
 
-| Piece                         | Where                                                    | What it does                                                                                      |
-| ----------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Authorization server          | The web app, Better Auth's `jwt()`, `mcp()` and `cimd()` | Signs ChatGPT in with OAuth 2.1 once you allow it, and issues tokens bound to `/api/mcp`          |
-| MCP server                    | `apps/web/src/features/chatgpt-access/server/`           | Serves the tools and MCP Events at `POST /api/mcp`, protocol 2026-07-28                           |
-| Event subscriptions, delivery | `apps/worker/src/features/chatgpt-events/`               | Keeps ChatGPT's subscriptions, sends each alert as a signed webhook, and falls back to your phone |
-| Plugin package and skills     | `integrations/chatgpt-plugin/`                           | The manifest, the server's address, and the chief-of-staff and setup skills                       |
+- **Authorization server**, in the web app, with Better Auth's `jwt()`, `mcp()` and `cimd()`.
+  It signs ChatGPT in with OAuth 2.1 once you allow it, and issues tokens bound to `/api/mcp`.
+- **MCP server**, in `apps/web/src/features/chatgpt-access/server/`.
+  It serves the tools and MCP Events at `POST /api/mcp`, protocol 2026-07-28.
+- **Event subscriptions and delivery**, in `apps/worker/src/features/chatgpt-events/`.
+  It keeps ChatGPT's subscriptions, sends each alert as a signed webhook, and falls back to your phone.
+- **Plugin package and skills**, in `integrations/chatgpt-plugin/`.
+  The manifest, the server's address, and the chief-of-staff and setup skills.
 
 ## Signing in
 
 ChatGPT finds open-bot's sign-in from the 401 that `/api/mcp` answers without a token, names itself with its client metadata document (CIMD), and gets your consent on open-bot's own Allow page, every time it connects.
 Only ChatGPT's client ids are accepted, nothing registers, and a token is good only for `/api/mcp`, for an hour, with a refresh token that rotates on each use.
+So ChatGPT stays connected until you disconnect it, or after 30 days without use, when the refresh token lapses.
 Each step is in [ChatGPT access](/docs/architecture/web-app#chatgpt-access); the tokens and keys are in [Security](/docs/security#chatgpt).
 
 ## Tools
