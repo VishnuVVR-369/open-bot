@@ -66,40 +66,44 @@ export function workerStandIn(database: TestDatabase, anyone: string) {
         row.text === values.text &&
         s.sameJson(row.attachments, values.attachments) &&
         s.sameJson(row.mentions, values.mentions);
-      const [message] = await db
-        .insert(s.messages)
-        .values(values)
-        .onConflictDoNothing({ target: s.messages.clientId })
-        .returning();
-      if (!message) {
-        const [saved] = await db
-          .select()
-          .from(s.messages)
-          .where(eq(s.messages.clientId, values.clientId));
-        if (!same(saved!))
-          return { status: 409, error: "That message id was already used.", code: "CONFLICT" };
-        return toMessageView(saved!);
-      }
-      const [chat] = await db.select().from(s.chats).where(eq(s.chats.id, send[1]!));
-      const teammateId = values.mentions[0] ?? chat!.teammateId ?? anyone;
-      const [run] = await db
-        .insert(s.runs)
-        .values({
-          chatId: send[1]!,
-          teammateId,
-          trigger: "user",
-          prompt: values.text,
+      // One transaction, as the worker's send: a retry arriving at once waits on the first one's
+      // insert and finds its message with the run it started, never before the run exists.
+      return database.db.transaction(async (tx) => {
+        const [message] = await tx
+          .insert(s.messages)
+          .values(values)
+          .onConflictDoNothing({ target: s.messages.clientId })
+          .returning();
+        if (!message) {
+          const [saved] = await tx
+            .select()
+            .from(s.messages)
+            .where(eq(s.messages.clientId, values.clientId));
+          if (!same(saved!))
+            return { status: 409, error: "That message id was already used.", code: "CONFLICT" };
+          return toMessageView(saved!);
+        }
+        const [chat] = await tx.select().from(s.chats).where(eq(s.chats.id, send[1]!));
+        const teammateId = values.mentions[0] ?? chat!.teammateId ?? anyone;
+        const [run] = await tx
+          .insert(s.runs)
+          .values({
+            chatId: send[1]!,
+            teammateId,
+            trigger: "user",
+            prompt: values.text,
+            messageId: message.id,
+          })
+          .returning();
+        await tx.insert(s.messageDispatches).values({
           messageId: message.id,
-        })
-        .returning();
-      await db.insert(s.messageDispatches).values({
-        messageId: message.id,
-        teammateId,
-        kind: "run",
-        status: "done",
-        runId: run!.id,
+          teammateId,
+          kind: "run",
+          status: "done",
+          runId: run!.id,
+        });
+        return toMessageView(message);
       });
-      return toMessageView(message);
     }
     // A new direct chat every time, as the worker's `newDirect` does.
     if (path === "/internal/chats/direct")
