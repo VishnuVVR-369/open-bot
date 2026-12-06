@@ -285,7 +285,8 @@ function ConnectionRow({
 
   return (
     <li className="flex flex-col gap-2.5 px-4 py-3" data-testid="connection">
-      <div className="flex items-center gap-3">
+      {/* On a phone the actions go under the name, so the name and what it reaches stay readable. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <span
           className={cn(
             "flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-subtle text-muted-foreground",
@@ -298,7 +299,7 @@ function ConnectionRow({
             <SquareTerminal className="size-4" />
           )}
         </span>
-        <div className={cn("flex min-w-0 flex-1 flex-col", !connection.enabled && "opacity-60")}>
+        <div className={cn("flex min-w-0 flex-col", !connection.enabled && "opacity-60")}>
           <span className="truncate text-[14px] font-medium">{connection.label}</span>
           <span className="flex min-w-0 gap-2 text-[12.5px] text-muted-foreground">
             <span className="truncate font-mono text-[12px]">{where(connection)}</span>
@@ -306,60 +307,62 @@ function ConnectionRow({
             {!connection.enabled && <span className="shrink-0">· Off</span>}
           </span>
         </div>
-        <Button variant="outline" size="sm" onClick={onTest} disabled={testing}>
-          {testing && <Loader2 className="animate-spin" />}
-          Test
-        </Button>
-        <ConnectionDialog
-          connection={connection}
-          onSaved={onTest}
-          trigger={
-            <Button variant="ghost" size="icon-sm" aria-label={`Edit ${connection.label}`}>
-              <Pencil />
-            </Button>
-          }
-        />
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={`Remove ${connection.label}`}>
-              <Trash2 />
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Remove {connection.label}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Teammates lose its tools from their next message.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={async () => {
-                  const removed = await attempt(
-                    api.connections.remove({ connectionId: connection.id }),
-                  );
-                  if (!removed.ok) toast.error(removed.error);
-                  await refresh();
-                }}
-              >
-                Remove
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        <Switch
-          checked={connection.enabled}
-          aria-label={`Use ${connection.label}`}
-          onCheckedChange={async (checked) => {
-            const changed = await attempt(
-              api.connections.setEnabled({ connectionId: connection.id, enabled: checked }),
-            );
-            if (!changed.ok) toast.error(changed.error);
-            await refresh();
-          }}
-        />
+        <div className="col-start-2 flex items-center gap-3 sm:col-start-auto">
+          <Button variant="outline" size="sm" onClick={onTest} disabled={testing}>
+            {testing && <Loader2 className="animate-spin" />}
+            Test
+          </Button>
+          <ConnectionDialog
+            connection={connection}
+            onSaved={onTest}
+            trigger={
+              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${connection.label}`}>
+                <Pencil />
+              </Button>
+            }
+          />
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${connection.label}`}>
+                <Trash2 />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove {connection.label}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Teammates lose its tools from their next message.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={async () => {
+                    const removed = await attempt(
+                      api.connections.remove({ connectionId: connection.id }),
+                    );
+                    if (!removed.ok) toast.error(removed.error);
+                    await refresh();
+                  }}
+                >
+                  Remove
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <Switch
+            checked={connection.enabled}
+            aria-label={`Use ${connection.label}`}
+            onCheckedChange={async (checked) => {
+              const changed = await attempt(
+                api.connections.setEnabled({ connectionId: connection.id, enabled: checked }),
+              );
+              if (!changed.ok) toast.error(changed.error);
+              await refresh();
+            }}
+          />
+        </div>
       </div>
       {testing ? (
         <p className="flex items-center gap-2 pl-12 text-[13px] text-muted-foreground">

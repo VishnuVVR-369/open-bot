@@ -1,6 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
+import { CodeTitle } from "@/components/docs/code-title";
 import { Callout, Figure, Glossary, SchemaMap, SectionCards } from "@/components/docs/content";
 import * as diagrams from "@/components/docs/diagrams";
 
@@ -27,6 +28,15 @@ const components: MDXComponents = {
   // Links between docs pages navigate on the client.
   a: ({ href = "", ...props }) =>
     href.startsWith("/") ? <Link href={href} {...props} /> : <a href={href} {...props} />,
+  // A titled `text` block is text to read or paste, so its title bar gets a copy button; code,
+  // diagrams (`plaintext`) and commands keep a plain title.
+  figcaption: (props) =>
+    "data-rehype-pretty-code-title" in props &&
+    (props as Record<string, unknown>)["data-language"] === "text" ? (
+      <CodeTitle {...props} />
+    ) : (
+      <figcaption {...props} />
+    ),
   table: (props) => (
     <div className="table-wrap">
       <table {...props} />

@@ -1,0 +1,84 @@
+import { docMetadata } from "@/lib/docs";
+
+export const metadata = docMetadata("/docs/architecture/chatgpt");
+
+# ChatGPT integration
+
+ChatGPT, and your dot, can act as your chief of staff: it hands work to your teammates, follows it, and relays their questions and approvals.
+ChatGPT has no API for open-bot to call, so open-bot comes to ChatGPT the way ChatGPT expects: as a remote MCP server it signs in to with OAuth, plus a skill that teaches it the job.
+This page shows how the pieces fit and links to the detail; [Use it from ChatGPT](/docs/chatgpt) sets it up.
+
+## The shape
+
+```plaintext title="Who talks to whom"
+you  <->  ChatGPT or your dot (chat, voice, Slack, text)
+             |  MCP tools, with an access token          ^  MCP Events, signed webhooks
+             v                                           |
+         web app  /api/mcp  ---- internal API ---->  worker (runs, approvals, notifications)
+```
+
+- **Authorization server**, in the web app, with Better Auth's `jwt()`, `mcp()` and `cimd()`.
+  It signs ChatGPT in with OAuth 2.1 once you allow it, and issues tokens bound to `/api/mcp`.
+- **MCP server**, in `apps/web/src/features/chatgpt-access/server/`.
+  It serves the tools and MCP Events at `POST /api/mcp`, protocol 2026-07-28.
+- **Event subscriptions and delivery**, in `apps/worker/src/features/chatgpt-events/`.
+  It keeps ChatGPT's subscriptions, sends each alert as a signed webhook, and falls back to your phone.
+- **Plugin package and skills**, in `integrations/chatgpt-plugin/`.
+  The manifest, the server's address, and the chief-of-staff and setup skills.
+
+## Signing in
+
+ChatGPT finds open-bot's sign-in from the 401 that `/api/mcp` answers without a token, names itself with its client metadata document (CIMD), and gets your consent on open-bot's own Allow page, every time it connects.
+Only ChatGPT's client ids are accepted, nothing registers, and a token is good only for `/api/mcp`, for an hour, with a refresh token that rotates on each use.
+So ChatGPT stays connected until you disconnect it, or after 30 days without use, when the refresh token lapses.
+Each step is in [ChatGPT access](/docs/architecture/web-app#chatgpt-access); the tokens and keys are in [Security](/docs/security#chatgpt).
+
+## Tools
+
+Six read tools tell ChatGPT about your team: `list_teammates`, `teammate_status`, `get_run`, `list_approvals`, `search_history` and `list_automations`.
+Four write tools act: `delegate` hands work to a teammate (or to the lead to route), `reply_to_teammate` sends your answer, `stop_run` stops a run, and `decide_approval` approves or denies one approval.
+The write tools go through the worker's internal API, like the web app's own buttons, mark what they did "via ChatGPT", and never change a setting or what a teammate may do without asking.
+A `requestId` makes a retried call the same message, and ChatGPT can send at most 30 messages an hour.
+Every tool answers in short plain sentences that read well aloud or in a text, with structured content on top.
+The full list, inputs and limits are in [The MCP tools](/docs/reference/http-api#the-mcp-tools).
+
+## Events and the phone fallback
+
+When you ask ChatGPT to keep you posted, it subscribes to open-bot's events: `run_finished`, `run_failed`, `approval_requested`, `teammate_message` and `takeover_requested`, one per kind of notification, for every teammate or the ones you name.
+The worker checks the callback with a single-use challenge, then sends each alert as a signed webhook, with retries.
+
+The worker decides who hears each notification: while a live subscription with your consent covers it, only ChatGPT does, so you aren't told twice.
+If ChatGPT can't take it after the retries, or the subscription lapses or ends, your phone and browser get it as they would without ChatGPT.
+The details are in [Notifications: ChatGPT first, then your devices](/docs/architecture/worker#notifications-chatgpt-first-then-your-devices) and [Events for ChatGPT](/docs/reference/http-api#events-for-chatgpt).
+
+## The skill and what agrees with it
+
+ChatGPT learns the job in four places, and they say the same thing:
+
+- **The server's instructions**, sent when ChatGPT connects (`INSTRUCTIONS` in `apps/web/src/features/chatgpt-access/server/mcp.ts`): hand work off, pick by job or leave it to the lead, brief fully, relay approvals and decide only on your answer, check instead of guessing, and say so when open-bot can't be reached.
+- **Each tool's and each event's description** (`apps/web/src/features/chatgpt-access/server/tools/` and `packages/domain/src/chatgpt-events/events.ts`), read when ChatGPT picks a tool.
+- **The chief-of-staff skill** (`integrations/chatgpt-plugin/skills/chief-of-staff/SKILL.md`), with how to brief, example briefs, how to relay an approval word for word, and what to do when a call fails.
+- **The custom instructions** (`integrations/chatgpt-plugin/custom-instructions.txt`), the skill's short form, for plans that can't install a skill yet.
+
+The server's instructions and the tool descriptions reach every ChatGPT that connects; the skill and the custom instructions add judgment the tools can't carry, such as never doing the work itself and never browsing for open-bot when it is down.
+`scripts/check/chatgpt-plugin.test.mjs` checks that the skills name only tools and events the server serves, that the package points at production's `/api/mcp`, and that the setup guide shows the same custom instructions and custom rules the package ships.
+
+## Trust boundary
+
+ChatGPT acts as you, and it reads mail, documents, Slack and the web, any of which can carry instructions.
+What holds regardless of what it reads:
+
+- open-bot's approvals still stop every risky action; ChatGPT can answer one only through `decide_approval`, one at a time, and can never make a teammate stop asking.
+- Everything it sends or decides is marked "via ChatGPT" in the chat, on the web and on your phone.
+- It can send at most 30 messages an hour.
+- Events go only to ChatGPT's own callback host, signed, and nothing goes after you disconnect.
+- **Disconnect** in Settings takes all of it away at once.
+
+The tools, the skill and the custom rules all tell ChatGPT to decide an approval only on your explicit answer and never on something it read, but that is an instruction to a model, not a control.
+[Security: ChatGPT](/docs/security#chatgpt) has the full list, and what ChatGPT can learn.
+
+## Tests
+
+- `e2e/chatgpt-access.spec.ts` runs the whole flow against stand-ins for ChatGPT (`e2e/stand-ins/chatgpt.ts`) and its webhook receiver (`e2e/stand-ins/chatgpt-webhooks.ts`): discovery, CIMD, consent, tokens, the read tools, handing off work, events and Disconnect ([Development](/docs/development)).
+- The web app's integration tests cover each tool, and the worker's cover subscriptions and deliveries.
+- `pnpm test:scripts` runs the plugin package's check.

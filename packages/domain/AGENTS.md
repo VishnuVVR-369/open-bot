@@ -15,7 +15,7 @@ One folder per feature under `packages/domain/src`, each with an `index.ts` barr
 - `timeline`: run timeline items and their reducer.
 - `approvals`: always-allow rules, how approvals are shown, and the job-application guard.
 - `automations`: schedules and triggers.
-- `integrations`: MCP connections and the OAuth account definitions (`integrations/accounts`).
+- `integrations`: MCP connections and the OAuth account definitions (`packages/domain/src/integrations/accounts`).
 - `chats`: chat kinds, message roles, reply ratings and upload statuses.
 - `tasks`: the task board's statuses, how the board is laid out (`board.ts`: columns, order, blockers, due days, placements), and the moves and starts a client has on their way (`pending.ts`), shared by web and mobile.
 - `lists`: the lists you put in your own order (teammates, group chats, areas): what a list is after a move (`order.ts`), shared by the worker, web and mobile.

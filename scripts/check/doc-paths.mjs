@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fails when a Markdown or MDX file names a repo path that does not exist: inline code spans that
-// start with a top-level code folder (apps/, packages/, e2e/, scripts/, ...), and relative link,
-// image and link reference definition targets.
+// start with a top-level folder (apps/, packages/, e2e/, scripts/, integrations/, ...), and
+// relative link, image and link reference definition targets.
 // Code-span globs (`packages/*`) and placeholders (`apps/worker/src/features/<feature>/tools.ts`)
 // must match at least one path. Build output that .gitignore covers (`apps/worker/dist/worker.mjs`)
 // counts as existing when the folder it is built in exists. Documents are parsed the way the site
@@ -20,7 +20,16 @@ import { mdxjs } from "micromark-extension-mdxjs";
  * Repo-root paths in code spans start with one of these. A path inside an app is written from the
  * repo root too (`apps/mobile/scripts/build-viewer.mjs`), so `scripts/x.mjs` means the root's.
  */
-const ROOTS = ["apps/", "packages/", "e2e/", "scripts/", "images/", "tools/", ".railway/"];
+const ROOTS = [
+  "apps/",
+  "packages/",
+  "e2e/",
+  "scripts/",
+  "images/",
+  "tools/",
+  "integrations/",
+  ".railway/",
+];
 
 /** The syntax tree of a document: GFM always, MDX for .mdx files. Throws on invalid MDX. */
 function parse(text, { mdx = false } = {}) {

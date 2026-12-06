@@ -113,7 +113,7 @@ function GroupContent({ group, hash }: { group: GroupId; hash: string }) {
           <Section
             id="chatgpt-access"
             title="ChatGPT access"
-            description="Ask ChatGPT about your team. Once you allow it, ChatGPT can see your teammates and what each one is doing."
+            description="Run your team from ChatGPT. Once you allow it, ChatGPT can see your teammates and their work, hand them work, relay your answers and approvals, and get your alerts. It stays connected until you disconnect it, or after 30 days without use."
           >
             <ChatgptAccessSection />
           </Section>

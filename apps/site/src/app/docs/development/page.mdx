@@ -9,7 +9,7 @@ This page maps the repository, lists the checks and test suites, and collects th
 
 ## Repository layout
 
-```text
+```plaintext
 open-bot/
 ├── apps/
 │   ├── web/          Next.js app: pages, the API (oRPC) for browser and phone, the SSE stream
@@ -32,6 +32,7 @@ open-bot/
 ├── images/computer/  The computer's Dockerfile and its filesystem overlay
 ├── e2e/              Playwright end-to-end tests for the whole stack, and stand-ins
 ├── tools/showcase/   Typed demo data and screenshots for UI review
+├── integrations/     The ChatGPT plugin package (chatgpt-plugin/): manifests and skills
 ├── scripts/          test/ runners, check/ repository checks, ops/ and dev/ tools
 └── docker-compose.yml  Postgres and the computer for local development
 ```
