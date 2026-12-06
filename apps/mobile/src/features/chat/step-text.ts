@@ -1,5 +1,5 @@
 import { diffStats } from "@open-bot/chat-core";
-import { shellScript, type TimelineItem } from "@open-bot/domain";
+import { shellScript, viaWords, type TimelineItem, type ViaApp } from "@open-bot/domain";
 
 type Item<K extends TimelineItem["kind"]> = Extract<TimelineItem, { kind: K }>;
 
@@ -17,7 +17,7 @@ export function reasoningSummary(text: string): string {
  * A command as one line: the script, its exit code when it failed, and whether you approved it
  * just before it ran.
  */
-export function commandStep(item: Item<"command">, approved: boolean) {
+export function commandStep(item: Item<"command">, approved: boolean, via: ViaApp | null = null) {
   const command = shellScript(item.command);
   const failed = item.status === "failed" || (item.exitCode !== null && item.exitCode !== 0);
   return {
@@ -26,7 +26,7 @@ export function commandStep(item: Item<"command">, approved: boolean) {
     summary: [
       command,
       failed && item.exitCode !== null && `exit ${item.exitCode}`,
-      approved && "you approved",
+      approved && (via ? `you approved ${viaWords(via)}` : "you approved"),
     ]
       .filter(Boolean)
       .join("  · "),

@@ -79,7 +79,15 @@ describe("turnParts", () => {
     ];
     const { parts, approved } = turnParts(items);
     expect(parts.map((part) => part.id)).toEqual(["x1"]);
-    expect([...approved]).toEqual(["x1"]);
+    expect([...approved]).toEqual([["x1", null]]);
+  });
+
+  it("keeps the app an approved command was approved through", () => {
+    const items = [
+      { ...approval("a1", "approved", "git push", "command"), decidedVia: "chatgpt" as const },
+      command("x1", "git push"),
+    ];
+    expect(turnParts(items).approved.get("x1")).toBe("chatgpt");
   });
 });
 

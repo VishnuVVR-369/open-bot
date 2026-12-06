@@ -42,6 +42,9 @@ describe("step text", () => {
       failed: true,
       summary: "pnpm test  · exit 1  · you approved",
     });
+    expect(commandStep(command({ exitCode: 0 }), true, "chatgpt").summary).toBe(
+      "pnpm test  · you approved via ChatGPT",
+    );
     // Still running: not failed yet, even with a nonzero exit code, and the summary keeps it.
     expect(commandStep(command({ status: "running", exitCode: 1 }), true)).toEqual({
       command: "pnpm test",

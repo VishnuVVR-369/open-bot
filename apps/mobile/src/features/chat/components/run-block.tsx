@@ -225,6 +225,7 @@ export const RunBlock = memo(function RunBlock({
                 chatId={chatId}
                 teammateName={name}
                 approved={approved.has(part.id)}
+                approvedVia={approved.get(part.id) ?? null}
               />
             </View>
           );

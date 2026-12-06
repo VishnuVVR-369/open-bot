@@ -1,4 +1,4 @@
-import { splitComputerPaths, type TimelineItem } from "@open-bot/domain";
+import { splitComputerPaths, type TimelineItem, type ViaApp } from "@open-bot/domain";
 import { ArrowRightLeft, CircleDashed, FilePen, Search, SquareTerminal } from "lucide-react-native";
 import { useMemo, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -26,6 +26,7 @@ export function TimelineItemView({
   chatId,
   teammateName,
   approved = false,
+  approvedVia = null,
 }: {
   teammateId: string;
   item: TimelineItem;
@@ -33,6 +34,8 @@ export function TimelineItemView({
   teammateName: string;
   /** A command you approved just before it ran: it says so instead of a separate approval line. */
   approved?: boolean;
+  /** The app that approval came through, when it wasn't open-bot itself. */
+  approvedVia?: ViaApp | null;
 }): ReactNode {
   switch (item.kind) {
     case "message":
@@ -55,7 +58,7 @@ export function TimelineItemView({
         />
       );
     case "command": {
-      const step = commandStep(item, approved);
+      const step = commandStep(item, approved, approvedVia);
       return (
         <Step
           icon={SquareTerminal}
