@@ -131,3 +131,31 @@ test("the landing page links to the docs, and the sitemap lists them", async ({
   const sitemap = await (await request.get("/sitemap.xml")).text();
   for (const doc of allDocs) expect(sitemap).toContain(`${doc.href}</loc>`);
 });
+
+test("a titled code block copies its text, and text to paste wraps on phones", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await page.goto("/docs/chatgpt");
+  const block = page.locator("figure", { hasText: "Custom instructions" }).filter({
+    has: page.locator("pre"),
+  });
+  // The paste text wraps instead of making the reader scroll sideways.
+  const pre = block.locator("pre");
+  expect(await pre.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  test.skip(browserName !== "chromium", "Clipboard permissions are Chromium only");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await block.getByRole("button", { name: "Copy" }).click();
+  await expect(block.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const lines = copied.split("\n");
+  expect(lines[0]).toBe(
+    "Be my chief of staff for open-bot. My open-bot teammates do the work; you route it, follow it and tell me what needs me.",
+  );
+  expect(lines).toHaveLength(8);
+  expect(copied.endsWith("look for open-bot elsewhere.")).toBe(true);
+});

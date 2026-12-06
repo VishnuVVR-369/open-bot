@@ -1,22 +1,41 @@
 "use client";
 
-import { Ban, Loader2, MessageSquare, RefreshCw, ShieldAlert, Users } from "lucide-react";
+import {
+  Bell,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
-/** What ChatGPT gets when you allow it, said plainly. */
+/** What ChatGPT gets when you allow it, said plainly: what its tools and events can do. */
 const GRANTS = [
   {
     icon: Users,
-    title: "See your teammates",
-    body: "Their names, jobs and areas, and whether each one is working or needs you.",
+    title: "See your team and its work",
+    body: "Your teammates and what each one is doing, their results and links, what waits for your approval, your automations, and your chats with them.",
   },
   {
-    icon: Ban,
-    title: "Nothing else for now",
-    body: "It can't change anything, start work, or read your chats and files.",
+    icon: Send,
+    title: "Act for you",
+    body: "Hand work to your teammates, send them your answers, stop their work, and approve or deny what they ask. Each shows as via ChatGPT.",
+  },
+  {
+    icon: Bell,
+    title: "Get your alerts",
+    body: "When you ask it to keep you posted, alerts go to ChatGPT, and to your phone only if ChatGPT can't be reached.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Not your settings",
+    body: "It can't change settings or teammates, or let a teammate skip asking you first.",
   },
 ] as const;
 

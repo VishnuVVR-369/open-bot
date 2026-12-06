@@ -270,7 +270,8 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     await page.goto(first.url);
     await expect(page.getByRole("heading", { name: "Allow ChatGPT?" })).toBeVisible();
     await expect(page.getByText("ChatGPT (chatgpt.com) wants to use open-bot")).toBeVisible();
-    await expect(page.getByText("See your teammates")).toBeVisible();
+    await expect(page.getByText("See your team and its work")).toBeVisible();
+    await expect(page.getByText("Act for you")).toBeVisible();
     await expect(page.getByText("Stay connected")).toBeVisible();
     // From the stand-in, or from the web app's copy of the last 5 minutes (it is cacheable).
     expect(await chatgptClients()).toBe(1);

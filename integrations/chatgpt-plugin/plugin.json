@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "open-bot",
+  "version": "1.0.0",
+  "description": "Your open-bot teammates, run from ChatGPT: hand them work, follow it, and answer their questions and approvals, with a chief-of-staff skill for your dot.",
+  "author": {
+    "name": "open-bot",
+    "url": "https://github.com/VishnuVVR-369/open-bot"
+  },
+  "homepage": "https://github.com/VishnuVVR-369/open-bot",
+  "repository": "https://github.com/VishnuVVR-369/open-bot",
+  "license": "MIT",
+  "keywords": ["open-bot", "teammates", "delegation", "chief-of-staff", "dots"],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/setup/SKILL.md",
+      "interface": {
+        "displayName": "open-bot",
+        "shortDescription": "Hand work to your AI teammates",
+        "longDescription": "open-bot is your own team of AI teammates, each with a job, working on a shared computer. With this plugin ChatGPT, and your dot, acts as your chief of staff: it hands work to the teammate whose job fits, checks how the work is going, tells you what a teammate asks or wants approved, and sends your answers back. The teammates do the work; ChatGPT only routes, follows up and relays. It decides an approval only on your explicit answer, and everything it does is marked via ChatGPT in open-bot.",
+        "developerName": "open-bot",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://github.com/VishnuVVR-369/open-bot",
+        "defaultPrompt": [
+          "What are my teammates working on?",
+          "Hand this to the right teammate and tell me when it's done.",
+          "Does anything in open-bot need my approval?"
+        ],
+        "brandColor": "#14161B",
+        "brandColorDark": "#F3F4F6",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}

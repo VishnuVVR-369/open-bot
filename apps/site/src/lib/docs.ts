@@ -38,6 +38,12 @@ export const docs: DocSection[] = [
         description:
           "Start Postgres, the computer, the worker and the web app on your own machine.",
       },
+      {
+        href: "/docs/chatgpt",
+        title: "Use it from ChatGPT",
+        description:
+          "Make ChatGPT or your dot the chief of staff that hands work to your teammates: connect, allow, instructions, rules and alerts.",
+      },
     ],
   },
   {
@@ -108,6 +114,12 @@ export const docs: DocSection[] = [
         title: "Android app",
         description:
           "The Expo client: its parts, session and lock, live stream, push, WebView viewers and phone connection.",
+      },
+      {
+        href: "/docs/architecture/chatgpt",
+        title: "ChatGPT integration",
+        description:
+          "How ChatGPT signs in, the MCP tools and events it uses, the phone fallback, the chief-of-staff skill and the trust boundary.",
       },
     ],
   },
