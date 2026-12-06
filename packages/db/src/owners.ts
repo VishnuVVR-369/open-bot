@@ -123,6 +123,8 @@ export const TABLE_OWNERS = {
   push_subscriptions: { owner: `${WORKER}features/notifications/push.ts` },
   native_push_devices: { owner: `${WORKER}features/notifications/fcm.ts` },
   run_progress_notifications: { owner: `${WORKER}features/notifications/run-progress-store.ts` },
+  chatgpt_event_subscriptions: { owner: `${WORKER}features/chatgpt-events/` },
+  chatgpt_event_deliveries: { owner: `${WORKER}features/chatgpt-events/` },
   email_settings: { owner: `${WORKER}features/email/service.ts` },
   emails: { owner: `${WORKER}features/email/service.ts` },
 

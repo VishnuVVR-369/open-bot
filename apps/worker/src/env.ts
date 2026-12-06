@@ -50,6 +50,12 @@ export const envSchema = z.object({
   GOOGLE_BASE_URL: optionalUrl,
   /** Notion's hosted MCP server and, through it, its sign-in. Tests point it at a stand-in. */
   NOTION_MCP_URL: optionalUrl,
+  /**
+   * Tests only: ChatGPT's webhook callbacks (`https://connectors.api.openai.com/...`) are POSTed
+   * to this stand-in instead, keeping their path. The worker refuses to start with it in
+   * production, since it would let a stand-in receive events meant for ChatGPT.
+   */
+  CHATGPT_WEBHOOK_BASE_URL: optionalUrl,
   /** Firebase Cloud Messaging's API. Tests point it at a stand-in. */
   FCM_API_BASE_URL: z.string().url().default("https://fcm.googleapis.com"),
   MAX_CONCURRENT_RUNS: z.coerce.number().default(4),
@@ -90,7 +96,19 @@ export const envSchema = z.object({
   MEMORY_AI_DAILY_REQUEST_LIMIT: z.string().optional(),
 });
 
+/** Settings that only tests may use, refused in production. */
+export function assertTestOnlyUnset(
+  values: Pick<z.infer<typeof envSchema>, "CHATGPT_WEBHOOK_BASE_URL">,
+  nodeEnv: string | undefined,
+): void {
+  if (nodeEnv === "production" && values.CHATGPT_WEBHOOK_BASE_URL)
+    throw new Error(
+      "Unset CHATGPT_WEBHOOK_BASE_URL in production: it sends ChatGPT's events to a stand-in, for tests only.",
+    );
+}
+
 export const env = envSchema.parse(process.env);
+assertTestOnlyUnset(env, process.env.NODE_ENV);
 assertNoDevSecrets(
   {
     WORKER_SECRET: env.WORKER_SECRET,

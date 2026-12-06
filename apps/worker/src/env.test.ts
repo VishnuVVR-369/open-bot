@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { envSchema } from "./env";
+import { assertTestOnlyUnset, envSchema } from "./env";
 
 describe("the worker's provider overrides", () => {
   const read = (overrides: Record<string, string>) => envSchema.safeParse(overrides);
@@ -20,4 +20,21 @@ describe("the worker's provider overrides", () => {
       expect(read({ [name]: "not a url" }).success).toBe(false);
     },
   );
+});
+
+describe("the ChatGPT webhook stand-in", () => {
+  const standIn = { CHATGPT_WEBHOOK_BASE_URL: "http://127.0.0.1:4798" };
+
+  it("is refused in production", () => {
+    expect(() => assertTestOnlyUnset(standIn, "production")).toThrow(
+      /Unset CHATGPT_WEBHOOK_BASE_URL/,
+    );
+    expect(() => assertTestOnlyUnset({}, "production")).not.toThrow();
+  });
+
+  it("is allowed in development and tests", () => {
+    expect(() => assertTestOnlyUnset(standIn, "development")).not.toThrow();
+    expect(() => assertTestOnlyUnset(standIn, "test")).not.toThrow();
+    expect(() => assertTestOnlyUnset(standIn, undefined)).not.toThrow();
+  });
 });

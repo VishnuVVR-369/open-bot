@@ -1,8 +1,13 @@
 import "server-only";
-import { oauthProviderConsent, oauthProviderRefreshToken, runs } from "@open-bot/db";
+import {
+  chatgptEventSubscriptions,
+  oauthProviderConsent,
+  oauthProviderRefreshToken,
+  runs,
+} from "@open-bot/db";
 import type { ChatgptAccessView } from "@open-bot/api";
 import { ACTIVE_RUN_STATUSES } from "@open-bot/domain";
-import { and, asc, desc, eq, inArray, max, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, max, notInArray } from "drizzle-orm";
 import { db } from "@/lib/server/db";
 import { isChatgptClientId } from "@/lib/server/oauth-provider";
 
@@ -13,10 +18,15 @@ import { isChatgptClientId } from "@/lib/server/oauth-provider";
  */
 export async function getChatgptAccess(): Promise<ChatgptAccessView> {
   const consents = await db
-    .select({ clientId: oauthProviderConsent.clientId, createdAt: oauthProviderConsent.createdAt })
+    .select({
+      clientId: oauthProviderConsent.clientId,
+      userId: oauthProviderConsent.userId,
+      createdAt: oauthProviderConsent.createdAt,
+    })
     .from(oauthProviderConsent);
   const chatgpt = consents.filter((consent) => isChatgptClientId(consent.clientId));
-  if (!chatgpt.length) return { connected: false, connectedAt: null, lastActiveAt: null };
+  if (!chatgpt.length)
+    return { connected: false, connectedAt: null, lastActiveAt: null, alertsToChatgpt: false };
   // A refresh token is made on connecting and on every refresh, about hourly while ChatGPT works.
   const [tokens] = await db
     .select({ last: max(oauthProviderRefreshToken.createdAt) })
@@ -27,6 +37,20 @@ export async function getChatgptAccess(): Promise<ChatgptAccessView> {
         chatgpt.map((consent) => consent.clientId),
       ),
     );
+  // The worker sends events only to a live subscription whose client still holds consent.
+  const listening = await db
+    .select({
+      clientId: chatgptEventSubscriptions.clientId,
+      userId: chatgptEventSubscriptions.userId,
+    })
+    .from(chatgptEventSubscriptions)
+    .where(gt(chatgptEventSubscriptions.refreshBefore, new Date()));
+  const alertsToChatgpt = listening.some((subscription) =>
+    chatgpt.some(
+      (consent) =>
+        consent.clientId === subscription.clientId && consent.userId === subscription.userId,
+    ),
+  );
   const connectedAt = chatgpt
     .map((consent) => consent.createdAt)
     .filter((at): at is Date => at !== null)
@@ -35,6 +59,7 @@ export async function getChatgptAccess(): Promise<ChatgptAccessView> {
     connected: true,
     connectedAt: connectedAt?.toISOString() ?? null,
     lastActiveAt: tokens?.last?.toISOString() ?? null,
+    alertsToChatgpt,
   };
 }
 

@@ -20,6 +20,7 @@ import { EgressRelay } from "./egress/relay";
 import { WakeController } from "./egress/wake";
 import { env } from "./env";
 import { createHttpServer } from "./http";
+import { ChatgptEvents, chatgptEventsFeature } from "./features/chatgpt-events";
 import { CodexAccountService } from "./features/codex-account";
 import { FileService } from "./features/files";
 import { RetryService } from "./runs/retries";
@@ -155,6 +156,9 @@ const runProgress = new RunProgressService(
   runProgressStore(ctx.db),
 );
 const notifications = notificationsFeature({ push, fcm, runProgress });
+// Decides who hears about each notification: ChatGPT when it listens, your devices otherwise.
+const chatgptEvents = new ChatgptEvents(ctx);
+const chatgptEventJobs = chatgptEventsFeature(chatgptEvents);
 const vault = new VaultService(ctx, approvals);
 const swarms = new SwarmService(ctx, sessions);
 // Files you attach, and files that arrive by email.
@@ -368,6 +372,7 @@ if (lifecycle.enabled) egress.pauseComputer();
 // restart interrupted take their progress notifications off your phones (the progress service
 // also sends the ends still owed by runs that were over before the restart).
 await notifications.start(runtime);
+await chatgptEventJobs.start(runtime);
 await executor.recover();
 await executor.recoverSteers();
 
@@ -507,6 +512,7 @@ const server = createHttpServer({
     modelLogRetentionChanged: () => modelLogRetention.kick(),
   }),
   vault,
+  chatgptEvents,
   modelProxy,
 });
 server.listen(env.WORKER_PORT, () => log.info(`worker listening on :${env.WORKER_PORT}`));

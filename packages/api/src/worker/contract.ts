@@ -14,6 +14,7 @@ import { vaultContract } from "./contracts/vault";
 import { settingsContract, codexContract } from "./contracts/settings";
 import { egressContract } from "./contracts/egress";
 import { skillsContract } from "./contracts/skills";
+import { chatgptEventsContract } from "./contracts/chatgpt-events";
 
 export type { WorkerMeta } from "./base";
 // The owner's inputs, shared with the app's API; still exported here for the worker.
@@ -63,6 +64,8 @@ export const workerContract = {
   skills: skillsContract,
   codex: codexContract,
   egress: egressContract,
+  chatgptEvents: chatgptEventsContract,
 };
 
 export type WorkerContract = typeof workerContract;
+export { subscribeResultSchema, type SubscribeResult } from "./contracts/chatgpt-events";

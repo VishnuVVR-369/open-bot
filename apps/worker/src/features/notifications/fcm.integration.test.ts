@@ -184,7 +184,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
   it("sends approvals to every phone as urgent data messages the app renders itself", async () => {
     await register("phone-1", "Pixel 9");
     await register("phone-2", "Pixel 8");
-    events.emit("notification", approval);
+    events.emit("notifyDevices", approval);
     await until(() => sent.length === 2);
 
     expect(sent.map((message) => message.token).sort()).toEqual(["phone-1", "phone-2"]);
@@ -205,7 +205,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
     });
     // The access token is fetched once and reused.
     const before = tokenRequests;
-    events.emit("notification", { ...approval, id: "n2" });
+    events.emit("notifyDevices", { ...approval, id: "n2" });
     await until(() => sent.length === 4);
     expect(tokenRequests).toBe(before);
   });
@@ -220,7 +220,7 @@ describe.skipIf(!url)("FCM fan-out", () => {
     "sends %s at high priority so Android can display it from the background",
     async (kind) => {
       await register("phone-1", "Pixel 9");
-      events.emit("notification", {
+      events.emit("notifyDevices", {
         id: "n3",
         kind,
         title: "Rex replied",

@@ -8,23 +8,27 @@ import {
   type ChatgptClient,
   type Tokens,
 } from "./stand-ins/chatgpt";
+import { ChatgptWebhooks } from "./stand-ins/chatgpt-webhooks";
 import { expect, test, type Page } from "./fixtures";
 import {
+  apiFor,
   createTeammate,
   e2eStack,
   owner,
   runTag,
+  sendMessage,
   suiteLock,
   testLabel,
   uniqueName,
+  waitForLastRun,
 } from "./helpers";
 
 /**
  * ChatGPT connecting open-bot as a plugin: discovery, its client metadata document, sign-in and
- * consent, tokens, the MCP endpoint, and Disconnect. ChatGPT is a stand-in; start the web app
- * pointed at it first:
+ * consent, tokens, the MCP endpoint, event subscriptions, and Disconnect. ChatGPT is a stand-in,
+ * and so is its webhook receiver; start the web app and the worker pointed at them first:
  *
- *   CHATGPT_BASE_URL=http://127.0.0.1:4797 pnpm dev
+ *   CHATGPT_BASE_URL=http://127.0.0.1:4797 CHATGPT_WEBHOOK_BASE_URL=http://127.0.0.1:4798 pnpm dev
  *
  * then run with E2E_CHATGPT=1. The suite needs an app ChatGPT has never connected to, since it
  * ends by disconnecting ChatGPT; on one it has, it skips. One run at a time per app.
@@ -113,11 +117,14 @@ function codeFrom(redirect: URL, client: ChatgptClient, authorization: Authoriza
 test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
   test.skip(
     !process.env.E2E_CHATGPT,
-    "Set E2E_CHATGPT=1 with the web app's CHATGPT_BASE_URL pointed at the stand-in.",
+    "Set E2E_CHATGPT=1 with the web app's CHATGPT_BASE_URL and the worker's CHATGPT_WEBHOOK_BASE_URL pointed at the stand-ins.",
   );
   test.describe.configure({ mode: "serial" });
 
   const standIn = new ChatgptStandIn();
+  const webhooks = new ChatgptWebhooks();
+  /** ChatGPT's callback for this run's event subscriptions. */
+  const events = webhooks.callback(callbackId("events"));
   const appUrl = e2eStack().baseUrl.replace(/\/+$/, "");
   const origin = new URL(appUrl).origin;
   const chatgpt = standIn.client(appUrl);
@@ -134,6 +141,7 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
       return;
     }
     await standIn.start();
+    await webhooks.start();
   });
 
   test.beforeEach(() => {
@@ -148,7 +156,11 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     // The last test disconnects ChatGPT and connects it again; this leaves it disconnected, as
     // it found it, also after a run that failed early.
     await db.query("delete from oauth_provider_client where client_id like $1", [CHATGPT_CLIENTS]);
+    await db.query("delete from chatgpt_event_subscriptions where client_id like $1", [
+      CHATGPT_CLIENTS,
+    ]);
     await standIn.close();
+    await webhooks.close();
     await release();
   });
 
@@ -507,6 +519,89 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     expect(missing.isError).toBe(true);
   });
 
+  test("ChatGPT subscribes to events through a callback it proves, and Settings says so", async ({
+    page,
+  }) => {
+    const token = tokens.access_token!;
+    const discovered = await chatgpt.rpc("server/discover", {}, token);
+    expect(Object.keys(discovered.body.result.capabilities.extensions)).toContain(
+      "io.modelcontextprotocol/events",
+    );
+    const listed = await chatgpt.rpc("events/list", {}, token);
+    expect(listed.body.result.events.map((event: { name: string }) => event.name)).toEqual([
+      "run_finished",
+      "run_failed",
+      "approval_requested",
+      "teammate_message",
+      "takeover_requested",
+    ]);
+
+    // As ChatGPT subscribes: no lifetime, no cursor, its own callback and secret.
+    const subscribe = (name: string, teammates = [teammate], url = events.url) =>
+      chatgpt.rpc(
+        "events/subscribe",
+        {
+          name,
+          arguments: { teammates },
+          delivery: { mode: "webhook", url, secret: events.secret },
+          cursor: null,
+        },
+        token,
+      );
+    const subscribed = await subscribe("run_finished");
+    expect(subscribed.body.error).toBeUndefined();
+    const { id, refreshBefore, cursor } = subscribed.body.result;
+    expect(id).toMatch(/^sub_[0-9a-f]{32}$/);
+    // ChatGPT suggests no lifetime: an hour.
+    expect(Date.parse(refreshBefore)).toBeGreaterThan(Date.now() + 55 * 60_000);
+    expect(Date.parse(refreshBefore)).toBeLessThanOrEqual(Date.now() + 3600_000);
+    expect(cursor).toMatch(/^n1_/);
+    // open-bot proved the callback is ChatGPT's first, signing its challenge with the secret.
+    const challenge = await webhooks.next(
+      (delivery) => delivery.path === events.path && delivery.body.type === "verification",
+    );
+    expect(challenge.verified).toBe(true);
+    expect(challenge.headers["x-mcp-subscription-id"]).toBe(id);
+
+    // A refresh is the same subscription; another event on the proven callback needs no challenge.
+    const refreshed = await subscribe("run_finished");
+    expect(refreshed.body.result.id).toBe(id);
+    expect(refreshed.body.result.deliveryStatus).toMatchObject({ active: true });
+    expect((await subscribe("approval_requested")).body.error).toBeUndefined();
+    expect(webhooks.received.filter((delivery) => delivery.path === events.path)).toHaveLength(1);
+
+    // Only ChatGPT's own callback host, and only teammates that exist.
+    const elsewhere = await subscribe("run_finished", [teammate], "https://example.com/hook");
+    expect(elsewhere.body.error.code).toBe(-32602);
+    const nobody = await subscribe("run_finished", [`${teammate}x`]);
+    expect(nobody.body.error.code).toBe(-32602);
+
+    await page.goto("/settings#chatgpt-access");
+    await expect(page.getByTestId("chatgpt-alerts")).toHaveText(
+      "Alerts go to ChatGPT, and to your phone if it can't be reached.",
+    );
+  });
+
+  test("@agent ChatGPT hears, signed, when the teammate replies", async ({ page }) => {
+    test.setTimeout(6 * 60_000);
+    const member = (await apiFor(page).app.state()).teammates.find(
+      (entry) => entry.name === teammate,
+    )!;
+    await page.goto(`/chats/${member.directChatId}`);
+    await sendMessage(page, "Reply with just the word DONE.");
+    await waitForLastRun(page, ["completed"]);
+    const delivery = await webhooks.next(
+      (entry) => entry.path === events.path && entry.body.name === "run_finished",
+    );
+    expect(delivery.verified).toBe(true);
+    expect(delivery.body.data).toMatchObject({
+      title: `${teammate} replied`,
+      teammateId: member.id,
+      teammateName: teammate,
+      chatId: member.directChatId,
+    });
+  });
+
   test("a denied request goes back to ChatGPT with access_denied", async ({ page }) => {
     const redirects = await backToChatgpt(page);
     const client = standIn.client(appUrl, callbackId("deny"));
@@ -609,11 +704,27 @@ test.describe("ChatGPT access, against a stand-in for ChatGPT", () => {
     const card = page.getByTestId("chatgpt-access");
     await expect(card).toHaveAttribute("data-connected", "true");
     await expect(card).toContainText("Connected since");
+    await expect(page.getByTestId("chatgpt-alerts")).toBeVisible();
     await card.getByRole("button", { name: "Disconnect" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Alerts go back to your phone.");
+    await dialog.getByRole("button", { name: "Disconnect" }).click();
     await expect(card).toHaveAttribute("data-connected", "false");
     await expect(card).toContainText("Not connected");
+    await expect(page.getByTestId("chatgpt-alerts")).toHaveCount(0);
     expect(await chatgptClients()).toBe(0);
+
+    // Its event subscriptions ended with it, and ChatGPT was told, signed with their secret.
+    const { rows: subscriptions } = await db.query<{ count: string }>(
+      "select count(*) from chatgpt_event_subscriptions where client_id like $1",
+      [CHATGPT_CLIENTS],
+    );
+    expect(Number(subscriptions[0]?.count)).toBe(0);
+    const terminated = await webhooks.next(
+      (delivery) => delivery.path === events.path && delivery.body.type === "terminated",
+    );
+    expect(terminated.verified).toBe(true);
+    expect(terminated.body.error).toMatchObject({ code: -32024 });
 
     // The access token's signature is still good, but open-bot no longer accepts it.
     const refused = await chatgpt.rpc("tools/list", {}, tokens.access_token!);

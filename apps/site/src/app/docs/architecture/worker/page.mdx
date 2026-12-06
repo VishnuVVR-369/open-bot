@@ -22,7 +22,7 @@ It runs every teammate turn, serves every tool call, and owns every timer and lo
 5. Build every service, then `ToolHandlers`, then the `RunExecutor`.
 6. **Recover**: mark every run still in `starting`, `running` or `waiting` as `interrupted`, with the error "Interrupted when the computer restarted." A Codex turn can't be resumed after its driver went away, so this is honest rather than optimistic.
 7. Connect to botd's `/events` socket. When it opens, connect to Codex and start claiming runs. When Codex first reports a connection, write every saved skill to the computer.
-8. Start the egress relay, push and phone notifications, the account action executor, the scheduler, page watches, Gmail and Calendar triggers, and the email outbox sweep.
+8. Start the egress relay, push and phone notifications, ChatGPT event deliveries, the account action executor, the scheduler, page watches, Gmail and Calendar triggers, and the email outbox sweep.
 9. `LISTEN openbot_worker` on a dedicated connection (`src/signal-listener.ts`, which listens again on a new one if the database ends it), and start the HTTP server on `WORKER_PORT` (4001).
 
 Whatever starts a timer, a listener, a socket or a background loop registers how to stop it with the `Runtime` (`src/core/runtime.ts`).
@@ -172,31 +172,41 @@ The live session registry and retries are run plumbing in `src/runs/`; there is 
 
 Feature services live in `src/features/<feature>/`, alongside their tools and internal API routes. Code outside a feature imports only its `index.ts`.
 Each service is a class built with the shared `Context`.
-Services talk to each other through constructor injection and the typed `ctx.events` emitter (`runStarted`, `runFinished`, `approvalDecided`, `notification`).
+Services talk to each other through constructor injection and the typed `ctx.events` emitter (`runStarted`, `runFinished`, `approvalDecided`, `notification`, `notifyDevices`).
 
-| Service          | File                                       | Responsibility                                                                                                              |
-| ---------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| Teammates        | `features/teammates/`                      | Creating and editing teammates, with revisions, for the web app and teammates' tools                                        |
-| Chat             | `features/chat/`                           | Direct and group chats and their messages                                                                                   |
-| Approvals        | `features/approvals/`                      | Creating approvals, waiting for decisions, Always allow rules, expiring native approvals                                    |
-| Screens          | `features/screens/`                        | The screen tools, takeovers and teammates' requests for help, hand-back notes, codes you type on a screen                   |
-| Schedules        | `features/automations/schedules.ts`        | Cron routines and reminders, the 10 s scheduler tick                                                                        |
-| Triggers         | `features/automations/triggers.ts`         | Page watches (diff, fire) and webhooks (rate limit, fire); `page-fetch.ts` fetches the pages                                |
-| Skills           | `features/skills/`                         | Writing skills to the computer as `SKILL.md`, expanding `/name`                                                             |
-| Tasks            | `features/tasks/`                          | The shared task board                                                                                                       |
-| Memory           | `features/memory/`                         | Preparing workspaces, recall, the memory packet, generations                                                                |
-| Vault            | `features/vault/`                          | Filling secrets, budgets, purchases                                                                                         |
-| Swarms           | `features/teamwork/`                       | Starting helpers, collecting results, merging back                                                                          |
-| Connections      | `features/connections/`                    | MCP server config per teammate, connection tests                                                                            |
-| Accounts         | `features/integrations/`                   | Your Gmail, Calendar and Notion: access, tokens, tools and the action executor (below)                                      |
-| Account triggers | `features/automations/account-triggers.ts` | Gmail and Calendar triggers: polling, firing once, the hourly limit                                                         |
-| Email            | `features/email/`                          | Inbound mail from Postmark, the outbox, sending, the email tools                                                            |
-| Notifications    | `features/notifications/`                  | Saving notifications, VAPID keys and Web Push, FCM to your phones, long runs' progress on phones, the devices that get them |
-| Files            | `features/files/`                          | Reading, writing, naming and removing files on the computer                                                                 |
-| Uploads          | `features/uploads/`                        | Streamed attachments, retry verification and cleanup                                                                        |
-| Model access     | `features/model-access/service.ts`         | Plan or API key, the cap, plan limits                                                                                       |
-| Settings         | `features/settings/service.ts`             | Your settings row: time zone, the API key and its monthly cap, when the plan ran out                                        |
-| Credentials      | `features/credentials/service.ts`          | Secrets, encrypted, one per kind; the only writer of `credentials`                                                          |
+| Service          | File                                       | Responsibility                                                                                                                       |
+| ---------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Teammates        | `features/teammates/`                      | Creating and editing teammates, with revisions, for the web app and teammates' tools                                                 |
+| Chat             | `features/chat/`                           | Direct and group chats and their messages                                                                                            |
+| Approvals        | `features/approvals/`                      | Creating approvals, waiting for decisions, Always allow rules, expiring native approvals                                             |
+| Screens          | `features/screens/`                        | The screen tools, takeovers and teammates' requests for help, hand-back notes, codes you type on a screen                            |
+| Schedules        | `features/automations/schedules.ts`        | Cron routines and reminders, the 10 s scheduler tick                                                                                 |
+| Triggers         | `features/automations/triggers.ts`         | Page watches (diff, fire) and webhooks (rate limit, fire); `page-fetch.ts` fetches the pages                                         |
+| Skills           | `features/skills/`                         | Writing skills to the computer as `SKILL.md`, expanding `/name`                                                                      |
+| Tasks            | `features/tasks/`                          | The shared task board                                                                                                                |
+| Memory           | `features/memory/`                         | Preparing workspaces, recall, the memory packet, generations                                                                         |
+| Vault            | `features/vault/`                          | Filling secrets, budgets, purchases                                                                                                  |
+| Swarms           | `features/teamwork/`                       | Starting helpers, collecting results, merging back                                                                                   |
+| Connections      | `features/connections/`                    | MCP server config per teammate, connection tests                                                                                     |
+| Accounts         | `features/integrations/`                   | Your Gmail, Calendar and Notion: access, tokens, tools and the action executor (below)                                               |
+| Account triggers | `features/automations/account-triggers.ts` | Gmail and Calendar triggers: polling, firing once, the hourly limit                                                                  |
+| Email            | `features/email/`                          | Inbound mail from Postmark, the outbox, sending, the email tools                                                                     |
+| Notifications    | `features/notifications/`                  | Saving notifications, VAPID keys and Web Push, FCM to your phones, long runs' progress on phones, the devices that get them          |
+| ChatGPT events   | `features/chatgpt-events/`                 | ChatGPT's event subscriptions, signed webhook deliveries with retries, and whether a notification goes to ChatGPT or to your devices |
+| Files            | `features/files/`                          | Reading, writing, naming and removing files on the computer                                                                          |
+| Uploads          | `features/uploads/`                        | Streamed attachments, retry verification and cleanup                                                                                 |
+| Model access     | `features/model-access/service.ts`         | Plan or API key, the cap, plan limits                                                                                                |
+| Settings         | `features/settings/service.ts`             | Your settings row: time zone, the API key and its monthly cap, when the plan ran out                                                 |
+| Credentials      | `features/credentials/service.ts`          | Secrets, encrypted, one per kind; the only writer of `credentials`                                                                   |
+
+### Notifications: ChatGPT first, then your devices
+
+`createNotification` saves a notification and emits `notification`; in-app notifications are unchanged.
+The ChatGPT events feature decides who else hears: when a live subscription whose client still holds your consent covers the event (its kind and teammate), it writes a delivery row per subscription and sends them; otherwise it emits `notifyDevices`, which Web Push and FCM listen to.
+A delivery that fails for good (its retries spent, or a `410` or `413`) emits `notifyDevices` too, unless another subscription delivered the event or still may, and so do pending deliveries of a subscription that ends (lapsed, unsubscribed, or revoked).
+Deliveries live in `chatgpt_event_deliveries`, so a restart resumes them, and one timer wakes the feature for the next due retry or the next subscription to lapse.
+A lapsed subscription is logged as a warning and removed.
+The POST resolves the callback host once, refuses it if any address is not public (the egress agents' IP policy), connects to that address with no proxy and no pooled connection, and follows no redirect.
 
 ## Accounts
 

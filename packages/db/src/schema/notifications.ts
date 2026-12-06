@@ -1,4 +1,5 @@
 // Notifications, and the phones and browsers they are pushed to.
+import type { ApprovalKind } from "@open-bot/domain";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { session } from "./auth";
 import { chats } from "./chats";
@@ -29,6 +30,15 @@ export const notifications = pgTable(
     runId: uuid("run_id").references(() => runs.id, { onDelete: "cascade" }),
     /** A page the teammate published for this, which the notification opens. */
     pageId: uuid("page_id").references(() => pages.id, { onDelete: "set null" }),
+    /**
+     * For approvals: the approval and its kind, so the notification can be sent again whole (to
+     * your phone when ChatGPT can't be reached, or to ChatGPT on a replay). No foreign key: the
+     * approval may still be in its own transaction when the notification is made.
+     */
+    approvalId: uuid("approval_id"),
+    approvalKind: text("approval_kind").$type<ApprovalKind>(),
+    /** For takeover requests: the request, as `approval_id` is for approvals. */
+    takeoverId: uuid("takeover_id"),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: createdAt(),
   },

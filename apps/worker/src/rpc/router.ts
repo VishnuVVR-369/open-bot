@@ -33,6 +33,7 @@ import {
 } from "../features/automations";
 import type { EgressDevices } from "../egress/devices";
 import { vaultRoutes, type VaultService } from "../features/vault";
+import { chatgptEventRoutes, type ChatgptEvents } from "../features/chatgpt-events";
 
 /** The services the worker's internal API calls. */
 export interface WorkerServices {
@@ -63,6 +64,7 @@ export interface WorkerServices {
   codexAccount: CodexAccountService;
   settings: SettingsService;
   vault: VaultService;
+  chatgptEvents: ChatgptEvents;
   egress: EgressRelay;
   egressDevices: EgressDevices;
   wake: WakeController;
@@ -130,6 +132,7 @@ export function createWorkerRouter(services: WorkerServices) {
     tasks: taskRoutes(s.tasks),
     email: emailRoutes(s.email),
     vault: vaultRoutes(s.vault),
+    chatgptEvents: chatgptEventRoutes(s.chatgptEvents),
     settings: settingsRoutes(s.settings),
     connections: connectionsRoutes(s.connections),
     swarms: swarmRoutes(s.swarms),

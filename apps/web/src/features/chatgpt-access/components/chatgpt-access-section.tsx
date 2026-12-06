@@ -27,8 +27,8 @@ function dayText(iso: string): string {
 }
 
 /**
- * ChatGPT's access to open-bot: whether you allowed it, and Disconnect, which takes it away at
- * once. Connecting starts in ChatGPT, which sends you to sign in and allow it.
+ * ChatGPT's access to open-bot: whether you allowed it, whether alerts go to it, and Disconnect,
+ * which takes it away at once. Connecting starts in ChatGPT, which sends you to sign in and allow it.
  */
 export function ChatgptAccessSection() {
   const queryClient = useQueryClient();
@@ -92,6 +92,11 @@ export function ChatgptAccessSection() {
             </>
           )}
         </span>
+        {data.connected && data.alertsToChatgpt && (
+          <span className="text-[13px] text-muted-foreground" data-testid="chatgpt-alerts">
+            Alerts go to ChatGPT, and to your phone if it can&apos;t be reached.
+          </span>
+        )}
       </div>
       {data.connected && (
         <AlertDialog>
@@ -107,6 +112,7 @@ export function ChatgptAccessSection() {
               <AlertDialogDescription>
                 ChatGPT loses access to open-bot right away. To use open-bot from ChatGPT later, add
                 it in ChatGPT and allow it again.
+                {data.alertsToChatgpt && " Alerts go back to your phone."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

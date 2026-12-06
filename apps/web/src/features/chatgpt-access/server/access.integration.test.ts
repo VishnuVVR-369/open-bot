@@ -102,7 +102,37 @@ describe.skipIf(!url)("ChatGPT access", () => {
       connected: true,
       connectedAt: "2026-12-01T09:00:00.000Z",
       lastActiveAt: "2026-12-05T07:00:00.000Z",
+      alertsToChatgpt: false,
     });
+  });
+
+  it("says alerts go to ChatGPT only while a ChatGPT client with consent is subscribed", async () => {
+    const { db } = await import("@/lib/server/db");
+    const { chatgptEventSubscriptions } = await import("@open-bot/db/schema");
+    const { getChatgptAccess } = await import("./queries");
+    const subscription = (id: string, clientId: string, refreshBefore: Date) => ({
+      id,
+      clientId,
+      userId: OWNER,
+      event: "run_finished" as const,
+      arguments: {},
+      callbackUrl: "https://connectors.api.openai.com/webhook/mcp-events/x",
+      secretEncrypted: "sealed",
+      refreshBefore,
+    });
+    const alerts = async () => (await getChatgptAccess()).alertsToChatgpt;
+    // Lapsed, or another client's: neither listens for the owner.
+    await db
+      .insert(chatgptEventSubscriptions)
+      .values([
+        subscription("sub_lapsed", STABLE, at("2026-12-01T00:00:00Z")),
+        subscription("sub_other", OTHER, new Date(Date.now() + 60 * 60_000)),
+      ]);
+    expect(await alerts()).toBe(false);
+    await db
+      .insert(chatgptEventSubscriptions)
+      .values(subscription("sub_live", CALLBACK, new Date(Date.now() + 60 * 60_000)));
+    expect(await alerts()).toBe(true);
   });
 
   it("honors a token only for a ChatGPT client that holds the owner's consent", async () => {
@@ -140,6 +170,7 @@ describe.skipIf(!url)("ChatGPT access", () => {
       connected: false,
       connectedAt: null,
       lastActiveAt: null,
+      alertsToChatgpt: false,
     });
     expect(await hasChatgptConsent(STABLE, OWNER)).toBe(false);
     expect(await revokeChatgptClients()).toBe(0);
