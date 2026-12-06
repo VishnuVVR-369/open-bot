@@ -18,6 +18,7 @@ import { egressContract } from "./contracts/egress";
 import { pushContract } from "./contracts/push";
 import { approvalsContract } from "./contracts/approvals";
 import { modelLogsContract } from "./contracts/model-logs";
+import { chatgptAccessContract } from "./contracts/chatgpt-access";
 
 export { API_ERRORS } from "./base";
 export { MAX_TEAMMATE_FILE } from "./contracts/teammates";
@@ -66,6 +67,7 @@ export const contract = {
   accounts: accountsContract,
   email: emailContract,
   chatgpt: chatgptContract,
+  chatgptAccess: chatgptAccessContract,
   settings: settingsContract,
   chats: chatsContract,
   runs: runsContract,

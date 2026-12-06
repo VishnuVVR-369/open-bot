@@ -20,7 +20,12 @@ export const GROUPS: { id: GroupId; label: string; icon: typeof UserRound; secti
     { id: "memory", label: "Memory", icon: Brain, sections: ["about"] },
     { id: "appearance", label: "Appearance", icon: SunMoon, sections: [] },
     { id: "notifications", label: "Notifications", icon: Bell, sections: [] },
-    { id: "connections", label: "Connections", icon: Plug, sections: ["email", "browsing"] },
+    {
+      id: "connections",
+      label: "Connections",
+      icon: Plug,
+      sections: ["chatgpt-access", "email", "browsing"],
+    },
     {
       id: "security",
       label: "Security",

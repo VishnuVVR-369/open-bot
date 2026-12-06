@@ -8,6 +8,7 @@ export * from "./tasks";
 export * from "./vault";
 export * from "./settings";
 export * from "./integrations";
+export * from "./chatgpt-access";
 export * from "./memory";
 export * from "./model-logs";
 export * from "./events";

@@ -24,11 +24,16 @@ export const serverEnv = {
   googleBaseUrl: process.env.GOOGLE_BASE_URL,
   /** Notion's MCP server, for a stand-in in tests. Set the same in the worker. */
   notionMcpUrl: process.env.NOTION_MCP_URL,
+  /**
+   * Where ChatGPT's client metadata documents (`https://chatgpt.com/oauth/.../client.json`) are
+   * fetched from, for a stand-in in tests. Production refuses to start with it set.
+   */
+  chatgptBaseUrl: process.env.CHATGPT_BASE_URL?.replace(/\/+$/, "") || undefined,
 };
 
 /**
- * Refuses to serve in production with a public development secret, or a pages secret the pages
- * service would refuse. Runs at server start.
+ * Refuses to serve in production with a public development secret, a pages secret the pages
+ * service would refuse, or a stand-in for ChatGPT. Runs at server start.
  */
 export function checkProductionSecrets(nodeEnv = process.env.NODE_ENV): void {
   assertNoDevSecrets(
@@ -43,5 +48,9 @@ export function checkProductionSecrets(nodeEnv = process.env.NODE_ENV): void {
   if (nodeEnv === "production" && serverEnv.pagesSecret.length < 32)
     throw new Error(
       "Set PAGES_SECRET to at least 32 characters, the same value as the pages service's.",
+    );
+  if (nodeEnv === "production" && serverEnv.chatgptBaseUrl)
+    throw new Error(
+      "Unset CHATGPT_BASE_URL in production: it lets a stand-in speak for ChatGPT, for tests only.",
     );
 }

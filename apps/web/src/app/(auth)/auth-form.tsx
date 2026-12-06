@@ -90,6 +90,15 @@ function ForgotPassword({
   );
 }
 
+/**
+ * Whether a sign-in answered for an OAuth request (ChatGPT asking for access): the server says
+ * where the flow goes next, the consent page or back to ChatGPT, and Better Auth's client goes
+ * there itself. Navigating to `next` as well would race it.
+ */
+function continuesOAuth(data: unknown): boolean {
+  return typeof data === "object" && data !== null && "redirect" in data && data.redirect === true;
+}
+
 /** `next` is where a sign-in lands: the page you asked for, already checked by `safeNext()`. */
 export function AuthForm({ mode, next }: { mode: "login" | "setup"; next: string }) {
   const router = useRouter();
@@ -115,6 +124,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "setup"; next: string
       setPending(null);
       return;
     }
+    if (continuesOAuth(result.data)) return;
     router.replace(next);
     router.refresh();
   }
@@ -129,6 +139,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "setup"; next: string
       setPending(null);
       return;
     }
+    if (continuesOAuth(result?.data)) return;
     router.replace(to);
     router.refresh();
   }

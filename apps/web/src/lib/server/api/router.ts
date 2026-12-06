@@ -4,6 +4,7 @@ import { notificationRoutes } from "@/features/notifications/server";
 import { approvalRoutes } from "@/features/approvals/server";
 import { automationRoutes } from "@/features/automations/server";
 import { chatRoutes } from "@/features/chat/server";
+import { chatgptAccessRoutes } from "@/features/chatgpt-access/server";
 import { computerRoutes } from "@/features/computer/server";
 import { fileRoutes } from "@/features/files/server";
 import { homeRoutes } from "@/features/home/server";
@@ -26,6 +27,7 @@ export const router = os.router({
   ...teammateRoutes(),
   ...settingsRoutes(),
   ...integrationRoutes(),
+  ...chatgptAccessRoutes(),
   ...chatRoutes(),
   ...automationRoutes(),
   skills: skillRoutes(),

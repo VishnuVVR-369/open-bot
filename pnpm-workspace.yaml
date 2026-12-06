@@ -15,7 +15,12 @@ patchedDependencies:
 # One version for every dependency that two or more workspaces declare; they declare `catalog:`.
 # `pnpm check:catalog` fails when a shared dependency is declared outside it.
 catalog:
-  "@better-auth/expo": "1.7.7"
+  # Exact, and the same as better-auth: the @better-auth packages are released together.
+  "@better-auth/cimd": "1.7.29"
+  "@better-auth/expo": "1.7.29"
+  "@better-auth/mcp": "1.7.29"
+  "@better-auth/oauth-provider": "1.7.29"
+  "@better-auth/passkey": "1.7.29"
   "@modelcontextprotocol/sdk": "1.32.1"
   "@novnc/novnc": "1.7.0"
   "@orpc/client": "^1.16.1"
@@ -32,8 +37,8 @@ catalog:
   "@types/react": "~19.3.0"
   "@types/react-dom": "^19"
   "@types/ws": "^8.18.2"
-  # Exact, and the same as @better-auth/expo: the two are released together.
-  better-auth: "1.7.7"
+  # Exact, and the same as the @better-auth packages above: they are released together.
+  better-auth: "1.7.29"
   cron-parser: "^5.10.2"
   drizzle-orm: "^0.45.4"
   esbuild: "^0.28.2"
