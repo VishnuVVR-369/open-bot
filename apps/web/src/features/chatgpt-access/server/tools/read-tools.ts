@@ -148,7 +148,7 @@ const searchHistoryTool = defineTool({
   name: "search_history",
   title: "Search chats",
   description:
-    "Searches the owner's chats with their teammates for words: what the owner asked and what teammates replied, newest first, each with who said it, the chat, when, and a short excerpt. Use it when the owner asks what was said or found about something, or to find a run whose id you don't have.",
+    "Searches the owner's chats with their teammates for words: what the owner asked and what teammates replied, newest first, each with who said it, the chat, when, and a short excerpt. Use it when the owner asks what was said or found about something, or to find a run whose id you don't have. Archived chats aren't searched.",
   input: z.object({
     query: z.string().trim().min(2).max(200).describe("Words to look for, like a name or a topic."),
     limit: z

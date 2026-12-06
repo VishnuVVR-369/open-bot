@@ -21,8 +21,9 @@ export const historySchema = z.object({
       url: z.string(),
     }),
   ),
-  /** More matched than were given: ask with more specific words. */
-  moreMayMatch: z.boolean(),
+  moreMayMatch: z
+    .boolean()
+    .describe("More matched than were given: search again with more specific words."),
 });
 export type HistoryFacts = z.infer<typeof historySchema>;
 
@@ -61,7 +62,7 @@ export function historyOf(
 
 /** What the search found, newest first, as text to say. */
 export function describeHistory(facts: HistoryFacts, speech: Speech): string {
-  if (!facts.results.length) return `Nothing in the chats mentions "${facts.query}".`;
+  if (!facts.results.length) return `Nothing in the open chats mentions "${facts.query}".`;
   const lines = facts.results.map((result) => {
     const who = result.from === "the owner" ? "The owner" : result.from;
     const run = result.runId ? ` Run id ${result.runId}.` : "";

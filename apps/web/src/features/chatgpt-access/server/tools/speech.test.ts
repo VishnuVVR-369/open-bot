@@ -40,7 +40,21 @@ describe("words", () => {
 
   it("drops markup and line breaks a voice would read out", () => {
     expect(oneLine("## Done\n\n**Three** flights, see [the page](https://x.test).\n- `a`")).toBe(
-      "Done. Three flights, see the page. a",
+      "Done. Three flights, see the page (https://x.test). a",
+    );
+  });
+
+  it("keeps what the owner may need passed on: links, code, words with # and __", () => {
+    expect(oneLine("Cheapest: [TAP 9:40](https://f.test/tap) or https://f.test/ryr")).toBe(
+      "Cheapest: TAP 9:40 (https://f.test/tap) or https://f.test/ryr",
+    );
+    expect(oneLine("[https://f.test](https://f.test)")).toBe("https://f.test");
+    expect(oneLine("```text\nHi Sam,\nSee you Monday.\n```")).toBe("Hi Sam, See you Monday.");
+    expect(oneLine("Ported it to C# and fixed __init__ in issue #12.")).toBe(
+      "Ported it to C# and fixed __init__ in issue #12.",
+    );
+    expect(oneLine("| Airline | Price |\n|---|--:|\n| TAP | 210 |\n\n---\nDone")).toBe(
+      "Airline, Price. TAP, 210. Done",
     );
   });
 

@@ -136,7 +136,7 @@ describe("search_history's words", () => {
     expect(describeHistory(facts, speech)).toContain("search with more specific words");
     expect(
       describeHistory(historyOf("Oslo", [], 8, { teammates: TEAMMATES, chats }, speech), speech),
-    ).toBe('Nothing in the chats mentions "Oslo".');
+    ).toBe('Nothing in the open chats mentions "Oslo".');
   });
 });
 
@@ -258,5 +258,19 @@ describe("list_automations's words", () => {
     );
     const none = automationsOf([], [], TEAMMATES, null, speech);
     expect(describeAutomations(none, speech, null)).toBe("Your teammates have no automations.");
+  });
+
+  it("says an overdue run is due, and a zone that reads like yours as yours", () => {
+    const owner = { ...speech, timeZone: "Asia/Kolkata" };
+    const facts = automationsOf(
+      [schedule({ timezone: "Asia/Calcutta", nextRunAt: "2026-12-06T08:55:00Z" })],
+      [],
+      TEAMMATES,
+      null,
+      owner,
+    );
+    expect(describeAutomations(facts, owner, null)).toContain(
+      "Sage: Morning news. Every day at 8:00 AM. Next run due now.",
+    );
   });
 });

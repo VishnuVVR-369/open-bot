@@ -56,7 +56,23 @@ function scheduleWhen(schedule: ScheduleView, speech: Pick<Speech, "now" | "time
   if (schedule.kind === "once")
     return schedule.runAt ? `Once, ${when(schedule.runAt, speech)}` : "Once";
   const words = schedule.cron ? describeCron(schedule.cron) : "On a schedule";
-  return schedule.timezone === speech.timeZone ? words : `${words}, ${schedule.timezone} time`;
+  return sameClock(schedule.timezone, speech.timeZone, speech.now)
+    ? words
+    : `${words}, ${schedule.timezone} time`;
+}
+
+/** Whether two time zones read the same now ("Asia/Calcutta" and "Asia/Kolkata" do). */
+function sameClock(a: string, b: string, now: Date): boolean {
+  if (a === b) return true;
+  try {
+    const offset = (timeZone: string) =>
+      new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+        .formatToParts(now)
+        .find((part) => part.type === "timeZoneName")?.value;
+    return offset(a) === offset(b);
+  } catch {
+    return false;
+  }
 }
 
 /** What wakes a trigger's teammate, in words. A webhook's URL is a secret, so it isn't said. */
@@ -149,7 +165,9 @@ export function describeAutomations(
   const lines = facts.automations.map((automation) => {
     const off = automation.enabled ? "" : " (turned off)";
     const next = automation.nextAt
-      ? ` Next ${automation.kind === "watch" ? "check" : "run"} ${when(automation.nextAt, speech)}.`
+      ? ` Next ${automation.kind === "watch" ? "check" : "run"} ${
+          new Date(automation.nextAt) <= speech.now ? "due now" : when(automation.nextAt, speech)
+        }.`
       : "";
     const last = automation.lastAt ? ` Last started ${when(automation.lastAt, speech)}.` : "";
     const problem = automation.problem

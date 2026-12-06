@@ -44,8 +44,10 @@ export const runSchema = z.object({
   asked: z.string().describe("What the teammate was asked to do, shortened."),
   status: z.enum(RUN_STATUSES),
   waitingFor: z.enum(RUN_WAITS).nullable(),
-  /** What it is waiting on you for, when it waits: the approval's title or the takeover's reason. */
-  waitingOn: z.string().nullable(),
+  waitingOn: z
+    .string()
+    .nullable()
+    .describe("What it waits on the owner for: the approval's title or the takeover's reason."),
   activity: z.string().nullable().describe("What it is doing right now, while it works."),
   plan: z
     .object({ done: z.number(), total: z.number(), current: z.string().nullable() })

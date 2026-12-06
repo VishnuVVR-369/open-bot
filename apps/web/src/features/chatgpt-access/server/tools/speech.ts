@@ -27,27 +27,39 @@ export function sentence(text: string): string {
   return /[?!…]$/.test(capital) ? capital : `${capital}.`;
 }
 
+/** A markdown link as you'd pass it on: "text (url)", or the bare url when the text is the url. */
+function plainLink(_: string, label: string, url: string): string {
+  const text = label.trim();
+  return !text || text === url ? url : `${text} (${url})`;
+}
+
 /**
  * Text on one line, without the markup a voice would read out: each line of the original ends as
- * a sentence, and headings, list markers, emphasis, code fences and link targets go.
+ * a sentence; heading and list markers, `**` bold, inline code ticks and table pipes go. Links keep
+ * their address and code fences keep their contents, so the owner can still be given both.
  */
 export function oneLine(text: string): string {
-  return text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .split(/\n+/)
-    .map((line) =>
-      line
-        .replace(/^\s*(?:#+|[-*+>]|\d+[.)])\s+/, "")
-        .replace(/\*\*|__|[`#|]/g, "")
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
-    .filter(Boolean)
-    .map((line, index, lines) =>
-      index < lines.length - 1 && !/[.!?:;,…]$/.test(line) ? `${line}.` : line,
-    )
-    .join(" ");
+  return (
+    text
+      .replace(/^\s*```[^\n]*$/gm, "")
+      .replace(/!?\[([^\]]*)\]\(([^)\s]+)\)/g, plainLink)
+      .split(/\n+/)
+      // Rules and table separators ("---", "|---|:--|") carry no words.
+      .filter((line) => !/^[\s|:-]*-[\s|:-]*$/.test(line))
+      .map((line) =>
+        line
+          .replace(/^\s*(?:#+|[-*+>]|\d+[.)])\s+/, "")
+          .replace(/^\s*\|(.*?)\|?\s*$/, (_, row: string) => row.replace(/\s*\|\s*/g, ", "))
+          .replace(/\*\*|`/g, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
+      .filter(Boolean)
+      .map((line, index, lines) =>
+        index < lines.length - 1 && !/[.!?:;,…]$/.test(line) ? `${line}.` : line,
+      )
+      .join(" ")
+  );
 }
 
 /** Text cut to about `max` characters at a word, with "…" when something was cut. */

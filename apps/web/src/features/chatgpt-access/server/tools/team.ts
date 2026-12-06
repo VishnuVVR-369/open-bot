@@ -28,11 +28,18 @@ export type TeammateState = (typeof TEAMMATE_STATES)[number];
 export const COMPUTER_STATES = ["online", "asleep", "offline"] as const;
 export type ComputerState = (typeof COMPUTER_STATES)[number];
 
-/** The computer's state from the worker's status, or `offline` when the worker didn't answer. */
+/**
+ * The computer's state from the worker's status, or `offline` when the worker didn't answer. A
+ * computer that failed to wake, or that should be awake but can't be reached, is offline, not
+ * asleep: work waiting for it won't start on its own.
+ */
 export function computerState(status: WorkerStatus | null): ComputerState {
   if (!status) return "offline";
   if (status.computer.online) return "online";
-  return status.computer.lifecycle?.enabled ? "asleep" : "offline";
+  const lifecycle = status.computer.lifecycle;
+  return lifecycle?.enabled && !lifecycle.error && lifecycle.phase !== "awake"
+    ? "asleep"
+    : "offline";
 }
 
 const STATE_WORDS: Record<TeammateState, string> = {

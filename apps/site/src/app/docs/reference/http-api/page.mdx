@@ -29,7 +29,7 @@ This page lists them, so you can find where any request is handled.
 ### The MCP tools
 
 `POST /api/mcp` offers ChatGPT these tools (`apps/web/src/features/chatgpt-access/server/tools/read-tools.ts`).
-Each one only reads, and says so (`readOnlyHint`, `idempotentHint`, no `destructiveHint`, no `openWorldHint`).
+Each one only reads, and says so (`readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false`, `openWorldHint: false`).
 Each answers in plain sentences, with every list bounded and "and N more" for the rest, and gives the same data as `structuredContent` with an `outputSchema`.
 Where a tool takes a teammate, its name in any case works as well as its id.
 An unknown teammate or run is an error result (`isError`) that says what exists, not a protocol error.

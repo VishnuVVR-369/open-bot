@@ -201,6 +201,7 @@ For now ChatGPT can only read, and its tools change nothing: your teammates and 
 What the tools hand ChatGPT is bounded, and some of it is held back:
 
 - Teammates' replies can carry text from outside, like an email or a web page they read. ChatGPT gets it as data in a tool result, the way a teammate gets a webhook's body, and the tools can't act on it.
+- What a teammate is doing right now and what an approval asks can include the command it runs, so a secret typed into a command (rather than kept in the vault) reaches ChatGPT too.
 - A webhook's address is its secret, so `list_automations` never gives it, only that the webhook exists.
 - Links point at the web app's own pages (a chat, a page, `/api/files/download`), which open only with your sign-in, so a link that leaks from a conversation opens nothing. No signed link that works without a sign-in is made.
 - Files are named only inside the computer's home folders, and never Codex's own folder.

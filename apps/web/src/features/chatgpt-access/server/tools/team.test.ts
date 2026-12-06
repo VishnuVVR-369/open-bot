@@ -61,6 +61,15 @@ describe("computerState", () => {
     expect(computerState(status(false, false))).toBe("offline");
     expect(computerState(null)).toBe("offline");
   });
+
+  it("is offline when the computer failed to wake or should be awake but can't be reached", () => {
+    const failed = status(false, true);
+    failed.computer.lifecycle = { ...failed.computer.lifecycle!, error: "botd didn't start" };
+    expect(computerState(failed)).toBe("offline");
+    const unreachable = status(false, true);
+    unreachable.computer.lifecycle = { ...unreachable.computer.lifecycle!, phase: "awake" };
+    expect(computerState(unreachable)).toBe("offline");
+  });
 });
 
 describe("teamOf and describeTeam", () => {
