@@ -1,9 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import {
-  chatgptEventDeliveries as deliveries,
-  chatgptEventSubscriptions as subscriptions,
-  teammates,
-} from "@open-bot/db";
+import { chatgptEventSubscriptions as subscriptions, teammates } from "@open-bot/db";
 import {
   callbackUrlProblem,
   canonicalJson,
@@ -15,7 +11,7 @@ import {
 } from "@open-bot/domain";
 import { decryptSecret, encryptSecret } from "@open-bot/domain/server";
 import type { SubscribeResult } from "@open-bot/api/worker";
-import { and, asc, count, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Context, NotificationEvent } from "../../context";
 import { errorMessage } from "../../logger";
@@ -60,6 +56,16 @@ const REPLAY_LIMIT = 20;
 const SUBSCRIPTIONS_PER_PRINCIPAL = 50;
 /** The longest the worker sleeps between looks at its subscriptions. */
 const MAX_SLEEP_MS = 3600_000;
+/**
+ * How long the worker waits before looking again when the last look found something already due
+ * that it couldn't move (a removal still committing, say), so it never spins.
+ */
+const STUCK_SLEEP_MS = 5_000;
+/**
+ * How long a `terminated` message waits for an answer: it is best effort, and Disconnect waits
+ * for it.
+ */
+const TERMINATED_TIMEOUT_MS = 3_000;
 
 const argumentsSchema = z
   .object({ teammates: z.array(z.string().min(1).max(200)).min(1).max(50).optional() })
@@ -111,6 +117,8 @@ export class ChatgptEvents {
   private timer: NodeJS.Timeout | null = null;
   private stopped = true;
   private calmUntil = 0;
+  /** The last plan found something already due. */
+  private late = false;
 
   constructor(
     private readonly ctx: Pick<Context, "db" | "env" | "log" | "events">,
@@ -159,25 +167,36 @@ export class ChatgptEvents {
     this.queue.kick();
   }
 
-  /** Sleep until the next delivery is due or the next subscription lapses. */
+  /**
+   * Sleep until the next delivery is due or the next subscription lapses, both measured by the
+   * database's clock, which is the one that decides them.
+   */
   private async schedule(): Promise<void> {
     if (this.stopped) return;
-    let next = Date.now() + MAX_SLEEP_MS;
+    let wait = MAX_SLEEP_MS;
     try {
-      const due = await this.queue.nextDue();
+      const due = await this.queue.nextDueInMs();
       const [lapse] = await this.ctx.db
-        .select({ at: sql<Date | null>`min(${subscriptions.refreshBefore})` })
+        .select({
+          ms: sql<
+            string | null
+          >`extract(epoch from (min(${subscriptions.refreshBefore}) - now())) * 1000`,
+        })
         .from(subscriptions);
-      for (const at of [due, lapse?.at ? new Date(lapse.at) : null])
-        if (at) next = Math.min(next, at.getTime());
+      for (const ms of [due, lapse?.ms == null ? null : Number(lapse.ms)])
+        if (ms !== null) wait = Math.min(wait, ms);
     } catch (error) {
       this.ctx.log.warn("could not plan ChatGPT event deliveries", { error: errorMessage(error) });
-      next = Date.now() + 30_000;
+      wait = 30_000;
     }
     if (this.stopped) return;
-    next = Math.max(next, this.calmUntil);
+    // Due already: look now, once. Still due at the next plan means that look couldn't move it.
+    const late = wait <= 0;
+    if (late && this.late) wait = STUCK_SLEEP_MS;
+    this.late = late;
+    wait = Math.max(wait, this.calmUntil - Date.now(), 0);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.wake(), Math.max(0, next - Date.now()));
+    this.timer = setTimeout(() => void this.wake(), wait);
   }
 
   /** `events/subscribe`: create a subscription once its callback answers the challenge, or refresh one. */
@@ -212,8 +231,14 @@ export class ChatgptEvents {
       return fail(EVENT_ERRORS.invalidParams, `No teammate is called "${teammateIds.missing}".`);
 
     const id = subscriptionId(input);
-    let [existing] = await this.ctx.db.select().from(subscriptions).where(eq(subscriptions.id, id));
-    if (existing && existing.refreshBefore <= new Date()) {
+    let [existing] = await this.ctx.db
+      .select({
+        ...getTableColumns(subscriptions),
+        lapsed: sql<boolean>`${subscriptions.refreshBefore} <= now()`,
+      })
+      .from(subscriptions)
+      .where(eq(subscriptions.id, id));
+    if (existing?.lapsed) {
       await this.remove([existing.id], "lapsed before its refresh");
       existing = undefined;
     }
@@ -243,7 +268,8 @@ export class ChatgptEvents {
       typeof input.ttlMs === "number"
         ? Math.min(Math.max(input.ttlMs, MIN_TTL_MS), MAX_TTL_MS)
         : DEFAULT_TTL_MS;
-    const refreshBefore = new Date(Date.now() + ttl);
+    // By the database's clock, which decides when it lapses.
+    const refreshBefore = sql<Date>`now() + ${ttl} * interval '1 millisecond'`;
     const secretEncrypted = encryptSecret(input.delivery.secret, this.ctx.env.ENCRYPTION_KEY);
     // A refresh with a new secret: deliveries carry the old one's signature too for a while.
     const rotated =
@@ -254,7 +280,7 @@ export class ChatgptEvents {
             previousSecretUntil: new Date(Date.now() + ROTATION_GRACE_MS),
           }
         : {};
-    await this.ctx.db
+    const [saved] = await this.ctx.db
       .insert(subscriptions)
       .values({
         id,
@@ -276,7 +302,8 @@ export class ChatgptEvents {
           teammateIds: teammateIds.ids,
           refreshedAt: new Date(),
         },
-      });
+      })
+      .returning({ refreshBefore: subscriptions.refreshBefore });
     if (existing)
       this.ctx.log.info("ChatGPT refreshed an event subscription", { subscription: id, name });
     else this.ctx.log.info("ChatGPT subscribed to an event", { subscription: id, name });
@@ -289,7 +316,7 @@ export class ChatgptEvents {
     return {
       result: {
         id,
-        refreshBefore: refreshBefore.toISOString(),
+        refreshBefore: saved!.refreshBefore.toISOString(),
         cursor: await watermark(this.ctx.db, id, null),
         truncated,
         ...(existing
@@ -354,7 +381,7 @@ export class ChatgptEvents {
               messageId: `msg_terminated_${randomBytes(12).toString("hex")}`,
               body,
             },
-            this.webhook,
+            { ...this.webhook, timeoutMs: Math.min(this.webhook.timeoutMs, TERMINATED_TIMEOUT_MS) },
           );
         } catch (error) {
           this.ctx.log.warn("could not tell ChatGPT a subscription ended", {
@@ -369,10 +396,12 @@ export class ChatgptEvents {
 
   /** End lapsed subscriptions, and those that lost consent; forget old deliveries. */
   async sweep(): Promise<void> {
+    // By the database's clock, as sending decides a lapse: a worker clock behind it would leave
+    // a subscription neither sent to nor ended.
     const lapsed = await this.ctx.db
       .select()
       .from(subscriptions)
-      .where(lte(subscriptions.refreshBefore, new Date()));
+      .where(sql`${subscriptions.refreshBefore} <= now()`);
     for (const row of lapsed)
       this.ctx.log.warn("a ChatGPT event subscription lapsed without a refresh", {
         subscription: row.id,
@@ -393,28 +422,34 @@ export class ChatgptEvents {
    */
   private async remove(ids: string[], why: string): Promise<string[]> {
     if (!ids.length) return [];
-    // A POST to one of them in flight finishes first, so its event is either delivered or left
-    // pending (and goes to your devices below), never both.
-    await this.queue.settle(ids);
-    const { removed, orphans } = await this.ctx.db.transaction(async (tx) => {
-      // Locked first, in the order deliveries lock them (`DeliveryQueue.finish`): a removal or a
-      // delivery finishing at the same time waits, then sees what this one did, so each event
-      // reaches your devices once, and never zero times.
-      const held = await tx
-        .select({ id: subscriptions.id })
-        .from(subscriptions)
-        .where(inArray(subscriptions.id, ids))
-        .orderBy(asc(subscriptions.id))
-        .for("update");
-      if (!held.length) return { removed: [], orphans: [] };
-      const heldIds = held.map((row) => row.id);
-      const orphans = await this.queue.orphaned(tx, heldIds);
-      const removed = await tx
-        .delete(subscriptions)
-        .where(inArray(subscriptions.id, heldIds))
-        .returning({ id: subscriptions.id });
-      return { removed: removed.map((row) => row.id), orphans };
-    });
+    // A POST to one of them in flight finishes first, and none starts until this commits, so each
+    // event is either delivered or left pending (and goes to your devices below), never both.
+    const release = await this.queue.settle(ids);
+    let ended: { removed: string[]; orphans: NotificationEvent[] };
+    try {
+      ended = await this.ctx.db.transaction(async (tx) => {
+        // Locked first, in the order deliveries lock them (`DeliveryQueue.finish`): a removal or a
+        // delivery finishing at the same time waits, then sees what this one did, so each event
+        // reaches your devices once, and never zero times.
+        const held = await tx
+          .select({ id: subscriptions.id })
+          .from(subscriptions)
+          .where(inArray(subscriptions.id, ids))
+          .orderBy(asc(subscriptions.id))
+          .for("update");
+        if (!held.length) return { removed: [], orphans: [] };
+        const heldIds = held.map((row) => row.id);
+        const orphans = await this.queue.orphaned(tx, heldIds);
+        const removed = await tx
+          .delete(subscriptions)
+          .where(inArray(subscriptions.id, heldIds))
+          .returning({ id: subscriptions.id });
+        return { removed: removed.map((row) => row.id), orphans };
+      });
+    } finally {
+      release();
+    }
+    const { removed, orphans } = ended;
     if (removed.length)
       this.ctx.log.info("ended ChatGPT event subscriptions", { count: removed.length, why });
     for (const event of orphans) this.ctx.events.emit("notifyDevices", event);
@@ -528,19 +563,15 @@ export class ChatgptEvents {
     });
     // The newest ones, sent oldest first.
     const sent = recent.slice(0, REPLAY_LIMIT).reverse();
-    if (sent.length) {
-      const values = await Promise.all(
+    await this.queue.replay(
+      id,
+      await Promise.all(
         sent.map(async (row) => ({
-          subscriptionId: id,
           notificationId: row.id,
           data: await eventData(this.ctx.db, this.ctx.env.APP_URL, notificationEvent(row)),
-          fallback: false,
         })),
-      );
-      // The event may be queued live already, if it was made while this subscription was.
-      await this.ctx.db.insert(deliveries).values(values).onConflictDoNothing();
-      this.queue.kick();
-    }
+      ),
+    );
     return recent.length > REPLAY_LIMIT || older.length > 0;
   }
 }

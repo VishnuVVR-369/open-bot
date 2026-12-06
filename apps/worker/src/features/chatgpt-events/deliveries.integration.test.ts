@@ -339,6 +339,82 @@ describe.skipIf(!url)("ChatGPT event deliveries", () => {
     ]);
   });
 
+  it.each(["unsubscribes", "loses the owner's consent", "loses consent before any prune"])(
+    "sends nothing more of what the send loop already picked up once the subscription %s",
+    async (how) => {
+      const events = await harness.service();
+      await events.subscribe(subscription());
+      const holds = new Map<string, () => void>();
+      const held = (title: string) => new Promise<void>((resolve) => holds.set(title, resolve));
+      const releaseC = held("C");
+      const releaseA = held("A");
+      receiver.answerWith(async (request) => {
+        const title = isEvent(request) ? (request.json.data as { title: string }).title : "";
+        if (title === "C") await releaseC;
+        if (title === "A") await releaseA;
+        return undefined;
+      });
+      const titled = (title: string) =>
+        receiver.next(
+          (request) => isEvent(request) && (request.json.data as { title: string }).title === title,
+        );
+      const route = async (title: string) => {
+        const [made] = await db
+          .insert(notifications)
+          .values({ kind: "run_finished", title, body: "" })
+          .returning();
+        await events.queue.route(notificationEvent(made!));
+      };
+
+      // C is in flight, so A and B queue behind it and the next look picks up both.
+      const sentC = titled("C");
+      await route("C");
+      await sentC;
+      await route("A");
+      await route("B");
+      const sentA = titled("A");
+      holds.get("C")!();
+      await sentA;
+
+      if (how === "loses consent before any prune") {
+        await db.delete(oauthProviderConsent);
+        holds.get("A")!();
+        await events.queue.drain();
+        // B waits for the prune that ends the subscription, which gives it to your devices.
+        expect(devices).toEqual([]);
+        await events.prune();
+        expect(
+          receiver.events().map((request) => (request.json.data as { title: string }).title),
+        ).toEqual(["C", "A"]);
+        expect(devices.map((event) => event.title)).toEqual(["B"]);
+        return;
+      }
+      const waiting = new Promise<void>((resolve) =>
+        harness.log.info.mockImplementation((message: string) => {
+          if (message === "waiting for a ChatGPT event delivery in flight") resolve();
+        }),
+      );
+      let ended: Promise<unknown>;
+      if (how === "unsubscribes")
+        ended = events.unsubscribe({ ...subscription(), delivery: { url: callback() } });
+      else {
+        await db.delete(oauthProviderConsent);
+        ended = events.prune();
+      }
+      await waiting;
+      holds.get("A")!();
+      await ended;
+      await events.queue.drain();
+      harness.log.info.mockImplementation(() => undefined);
+
+      // A was on its way before the end: ChatGPT has it. B goes to your devices only.
+      expect(
+        receiver.events().map((request) => (request.json.data as { title: string }).title),
+      ).toEqual(["C", "A"]);
+      expect(devices.map((event) => event.title)).toEqual(["B"]);
+    },
+  );
+
   it("queues an event once when it is made while its subscription is being made", async () => {
     const events = await harness.service();
     const [made] = await db

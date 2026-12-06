@@ -8,7 +8,7 @@ import {
 } from "@open-bot/db";
 import { chatgptEventFor, type ChatgptDeliveryError } from "@open-bot/domain";
 import { decryptSecret } from "@open-bot/domain/server";
-import { and, asc, eq, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, lte, ne, sql } from "drizzle-orm";
 import type { Context, NotificationEvent } from "../../context";
 import { errorMessage } from "../../logger";
 import { notificationEvent } from "../notifications";
@@ -23,6 +23,12 @@ export interface DeliveryOptions {
 
 /** Five attempts over about nine minutes, as MCP Events suggests (3 to 5 within 10 to 15). */
 export const RETRY_DELAYS_MS = [10_000, 60_000, 180_000, 300_000] as const;
+
+/** The database's time `ms` from now: every due and lapse time is the database's, never the worker's. */
+const fromNow = (ms: number) => sql<Date>`now() + ${ms} * interval '1 millisecond'`;
+
+/** The subscription hasn't lapsed, by the database's clock. */
+const live = sql`${subscriptions.refreshBefore} > now()`;
 
 type Due = {
   id: string;
@@ -62,7 +68,14 @@ export class DeliveryQueue {
   private again = false;
   private stopped = false;
   /** The attempt being sent now, and its subscription. */
-  private inFlight: { subscriptionId: string; done: Promise<void> } | null = null;
+  private inFlight: { subscriptionId: string; done: Promise<unknown> } | null = null;
+  /**
+   * Subscriptions being removed, with how many removals hold each: nothing more is sent to them,
+   * even what the send loop already read, until the removal's transaction has committed.
+   */
+  private readonly ending = new Map<string, number>();
+  /** A delivery was skipped for a removal that may yet fail: look again once it ends. */
+  private skipped = false;
 
   constructor(
     private readonly ctx: Pick<Context, "db" | "env" | "log" | "events">,
@@ -91,36 +104,61 @@ export class DeliveryQueue {
   private async queue(event: NotificationEvent): Promise<number> {
     const name = chatgptEventFor(event.kind);
     if (!name) return 0;
-    const live = await this.ctx.db
-      .select({ id: subscriptions.id })
-      .from(subscriptions)
-      .where(
-        and(
-          eq(subscriptions.event, name),
-          sql`${subscriptions.refreshBefore} > now()`,
-          hears(event.teammateId),
-          consented,
-        ),
-      );
-    if (!live.length) return 0;
-    const data = await eventData(this.ctx.db, this.ctx.env.APP_URL, event);
-    // A replay for a subscription made just now may have queued it already, as one your devices
-    // had: they haven't, so it falls back to them like any other.
-    await this.ctx.db
-      .insert(deliveries)
-      .values(
-        live.map((subscription) => ({
-          subscriptionId: subscription.id,
-          notificationId: event.id,
-          data,
-          fallback: true,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [deliveries.subscriptionId, deliveries.notificationId],
-        set: { fallback: true },
-      });
-    return live.length;
+    return this.ctx.db.transaction(async (tx) => {
+      // Held, in id order, before the insert's foreign keys take the notification: everything
+      // that locks both takes subscriptions first, in id order, so none of them deadlock. One
+      // being removed is waited for and then left out.
+      const listening = await tx
+        .select({ id: subscriptions.id })
+        .from(subscriptions)
+        .where(and(eq(subscriptions.event, name), live, hears(event.teammateId), consented))
+        .orderBy(asc(subscriptions.id))
+        .for("key share");
+      if (!listening.length) return 0;
+      const data = await eventData(tx, this.ctx.env.APP_URL, event);
+      // A replay for a subscription made just now may have queued it already, as one your
+      // devices had: they haven't, so it falls back to them like any other.
+      await tx
+        .insert(deliveries)
+        .values(
+          listening.map((subscription) => ({
+            subscriptionId: subscription.id,
+            notificationId: event.id,
+            data,
+            fallback: true,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [deliveries.subscriptionId, deliveries.notificationId],
+          set: { fallback: true },
+        });
+      return listening.length;
+    });
+  }
+
+  /**
+   * Queue events a new subscription missed, which your devices had already; one queued live
+   * meanwhile stays as it is. Nothing when the subscription is gone.
+   */
+  async replay(
+    subscriptionId: string,
+    values: { notificationId: string; data: typeof deliveries.$inferInsert.data }[],
+  ): Promise<void> {
+    if (!values.length) return;
+    await this.ctx.db.transaction(async (tx) => {
+      // The subscription before the notifications, as everything else locks them.
+      const [held] = await tx
+        .select({ id: subscriptions.id })
+        .from(subscriptions)
+        .where(eq(subscriptions.id, subscriptionId))
+        .for("key share");
+      if (!held) return;
+      await tx
+        .insert(deliveries)
+        .values(values.map((value) => ({ ...value, subscriptionId, fallback: false })))
+        .onConflictDoNothing();
+    });
+    this.kick();
   }
 
   /** Send what is due now, in the background. */
@@ -161,23 +199,48 @@ export class DeliveryQueue {
     await this.draining?.catch(() => {});
   }
 
-  /** Resolves once an attempt in flight to one of these subscriptions has finished. */
-  async settle(subscriptionIds: readonly string[]): Promise<void> {
+  /**
+   * These subscriptions are about to be removed: nothing more is sent to them, and this resolves
+   * once an attempt in flight to one of them has finished. Call the returned function once the
+   * removal has committed, or failed.
+   */
+  async settle(subscriptionIds: readonly string[]): Promise<() => void> {
+    // Marked before anything is awaited: the send loop checks the mark right before it starts an
+    // attempt, so it starts none for them after this.
+    for (const id of subscriptionIds) this.ending.set(id, (this.ending.get(id) ?? 0) + 1);
+    const release = () => {
+      for (const id of subscriptionIds) {
+        const holds = (this.ending.get(id) ?? 1) - 1;
+        if (holds > 0) this.ending.set(id, holds);
+        else this.ending.delete(id);
+      }
+      // What was skipped is gone if the removal committed; if it failed, it is due again.
+      if (this.skipped) {
+        this.skipped = false;
+        this.kick();
+      }
+    };
     const current = this.inFlight;
-    if (!current || !subscriptionIds.includes(current.subscriptionId)) return;
-    this.ctx.log.info("waiting for a ChatGPT event delivery in flight", {
-      subscription: current.subscriptionId,
-    });
-    await current.done.catch(() => {});
+    if (current && subscriptionIds.includes(current.subscriptionId)) {
+      this.ctx.log.info("waiting for a ChatGPT event delivery in flight", {
+        subscription: current.subscriptionId,
+      });
+      await current.done.catch(() => {});
+    }
+    return release;
   }
 
-  /** When the next pending delivery is due, if any. */
-  async nextDue(): Promise<Date | null> {
+  /** In how many milliseconds, by the database's clock, the next pending delivery is due. */
+  async nextDueInMs(): Promise<number | null> {
     const [row] = await this.ctx.db
-      .select({ at: sql<Date | null>`min(${deliveries.nextAttemptAt})` })
+      .select({
+        ms: sql<
+          string | null
+        >`extract(epoch from (min(${deliveries.nextAttemptAt}) - now())) * 1000`,
+      })
       .from(deliveries)
       .where(eq(deliveries.status, "pending"));
-    return row?.at ? new Date(row.at) : null;
+    return row?.ms == null ? null : Number(row.ms);
   }
 
   private async sendDue(): Promise<number> {
@@ -202,10 +265,10 @@ export class DeliveryQueue {
       .where(
         and(
           eq(deliveries.status, "pending"),
-          lte(deliveries.nextAttemptAt, new Date()),
+          lte(deliveries.nextAttemptAt, sql`now()`),
           // A subscription that lapsed or lost consent gets nothing more: its events wait for the
           // sweep that ends it, which gives them to your devices.
-          sql`${subscriptions.refreshBefore} > now()`,
+          live,
           consented,
         ),
       )
@@ -214,26 +277,45 @@ export class DeliveryQueue {
     let sent = 0;
     for (const delivery of due) {
       if (this.stopped) break;
+      // Being removed since it was read: the removal gives it to your devices. Checked with no
+      // `await` before `inFlight` is set, so a removal either sees this attempt or stops it.
+      if (this.ending.has(delivery.subscriptionId)) {
+        this.skipped = true;
+        continue;
+      }
       const done = this.attempt(delivery);
       this.inFlight = { subscriptionId: delivery.subscriptionId, done };
       try {
-        await done;
+        if (await done) sent++;
       } finally {
         this.inFlight = null;
       }
-      sent++;
     }
     return sent;
   }
 
-  private async attempt(delivery: Due): Promise<void> {
-    // Held while it is sent: a crash mid-send retries it after this, not never.
-    await this.ctx.db
+  /** Sends one delivery; false when it was no longer the worker's to send. */
+  private async attempt(delivery: Due): Promise<boolean> {
+    // Claimed while it is sent, and held: a crash mid-send retries it after the lease, not never.
+    // Only while it is still pending and its subscription is live and consented, so one that
+    // lapsed or lost consent since it was read gets nothing.
+    const [claimed] = await this.ctx.db
       .update(deliveries)
-      .set({
-        nextAttemptAt: new Date(Date.now() + this.options.webhook.timeoutMs + 30_000),
-      })
-      .where(eq(deliveries.id, delivery.id));
+      .set({ nextAttemptAt: fromNow(this.options.webhook.timeoutMs + 30_000) })
+      .where(
+        and(
+          eq(deliveries.id, delivery.id),
+          eq(deliveries.status, "pending"),
+          exists(
+            this.ctx.db
+              .select({ id: subscriptions.id })
+              .from(subscriptions)
+              .where(and(eq(subscriptions.id, deliveries.subscriptionId), live, consented)),
+          ),
+        ),
+      )
+      .returning({ id: deliveries.id });
+    if (!claimed) return false;
     const body = JSON.stringify({
       eventId: delivery.notificationId,
       name: delivery.event,
@@ -244,7 +326,8 @@ export class DeliveryQueue {
     });
     if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
       this.ctx.log.warn("a ChatGPT event was too big to send", { delivery: delivery.id });
-      return this.finish(delivery, "http_4xx");
+      await this.finish(delivery, "http_4xx");
+      return true;
     }
     const answer = await postWebhook(
       {
@@ -256,7 +339,10 @@ export class DeliveryQueue {
       },
       this.options.webhook,
     );
-    if (answer.ok) return this.finish(delivery, null);
+    if (answer.ok) {
+      await this.finish(delivery, null);
+      return true;
+    }
     const attempts = delivery.attempts + 1;
     // 410: the receiver doesn't want this one; 413: it never will. Neither is retried.
     const final =
@@ -271,17 +357,18 @@ export class DeliveryQueue {
       attempts,
       final,
     });
-    if (final) return this.finish(delivery, answer.error);
+    if (final) {
+      await this.finish(delivery, answer.error);
+      return true;
+    }
     await this.ctx.db.transaction(async (tx) => {
       await tx
         .update(deliveries)
-        .set({
-          attempts,
-          nextAttemptAt: new Date(Date.now() + this.options.retryDelaysMs[attempts - 1]!),
-        })
+        .set({ attempts, nextAttemptAt: fromNow(this.options.retryDelaysMs[attempts - 1]!) })
         .where(eq(deliveries.id, delivery.id));
       await this.recordFailure(tx, delivery.subscriptionId, answer.error);
     });
+    return true;
   }
 
   private async recordFailure(
@@ -298,8 +385,6 @@ export class DeliveryQueue {
   /** A delivery is done: sent (`error` null) or given up on, which may tell your devices. */
   private async finish(delivery: Due, error: ChatgptDeliveryError | null): Promise<void> {
     const devices = await this.ctx.db.transaction(async (tx) => {
-      // Locked in the order a removal locks them (subscription, then notification), so this and
-      // a removal of any subscription carrying the event never both leave it to the other.
       const [held] = await tx
         .select({ id: subscriptions.id })
         .from(subscriptions)
@@ -307,11 +392,15 @@ export class DeliveryQueue {
         .for("update");
       // Removed meanwhile: the removal gave its pending events to your devices.
       if (!held) return null;
-      await tx
-        .select({ id: notifications.id })
-        .from(notifications)
-        .where(eq(notifications.id, delivery.notificationId))
-        .for("update");
+      // Whether your devices get it hangs on the event's other deliveries: locked after the
+      // subscription, as a removal locks them, so this and a removal of any subscription carrying
+      // the event never both leave it to the other. Nothing to decide otherwise, so no lock.
+      if (error && delivery.fallback)
+        await tx
+          .select({ id: notifications.id })
+          .from(notifications)
+          .where(eq(notifications.id, delivery.notificationId))
+          .for("update");
       const [moved] = await tx
         .update(deliveries)
         .set({ status: error ? "failed" : "delivered", finishedAt: new Date() })

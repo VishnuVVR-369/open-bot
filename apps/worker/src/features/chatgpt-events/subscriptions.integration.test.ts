@@ -7,7 +7,7 @@ import { testDatabaseServer } from "@open-bot/db/testing";
 import { decodeCursor } from "@open-bot/domain";
 import { decryptSecret } from "@open-bot/domain/server";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENT_ERRORS, subscriptionId } from "./service";
 import {
   callback,
@@ -260,6 +260,26 @@ describe.skipIf(!url)("ChatGPT event subscriptions", () => {
     );
     expect(await rows()).toEqual([]);
     expect(devices.map((event) => event.title)).toEqual(["Rex finished"]);
+  });
+
+  it("ends a lapsed subscription by the database's clock, with the worker's clock behind it", async () => {
+    const events = await harness.service({ retryDelaysMs: [HOUR] });
+    await events.subscribe(subscription());
+    receiver.answerWith(() => ({ status: 503 }));
+    const failed = receiver.next((request) => request.json.type === undefined);
+    await harness.notify("run_finished", { title: "Lapsed meanwhile" });
+    await failed;
+    await events.queue.drain();
+
+    await db.update(chatgptEventSubscriptions).set({ refreshBefore: sql`now() - interval '1 s'` });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() - HOUR });
+    try {
+      await events.sweep();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await rows()).toEqual([]);
+    expect(devices.map((event) => event.title)).toEqual(["Lapsed meanwhile"]);
   });
 
   it("stops at once when ChatGPT loses access, and ends its subscriptions on prune", async () => {

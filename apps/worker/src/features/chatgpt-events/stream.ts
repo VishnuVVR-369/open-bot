@@ -96,8 +96,11 @@ export async function eventData(
  * The subscription's safe-to-keep cursor: every notification at or before it was delivered to
  * it, given up on, or never meant for it. With nothing pending it is the newest notification;
  * otherwise the one just before the oldest still pending, so a replay from it misses nothing.
- * `sending` is the delivery whose body carries the cursor, counted as done: a resubscribe from
- * the cursor ChatGPT received with an event never replays that event.
+ * `sending` is the delivery whose body carries the cursor, counted as done: with no older event
+ * still pending, a resubscribe from the cursor ChatGPT received with an event doesn't replay it.
+ * With an older one waiting for a retry, the cursor stays before that one, and so before the
+ * event it comes with: a replay from it sends both again, and the receiver drops the repeat by
+ * its event id. No single position can be past the newer event without skipping the older one.
  */
 export async function watermark(
   db: Queryable,
