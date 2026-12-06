@@ -10,5 +10,10 @@ export const chatgptAccessViewSchema = z.object({
   connectedAt: z.string().nullable(),
   /** When ChatGPT last got a refresh token: on connecting, and about hourly while it works. */
   lastActiveAt: z.string().nullable(),
+  /**
+   * Whether ChatGPT is listening for events now (a live subscription): notifications then go to
+   * ChatGPT first, and to your phone and browsers only when it can't be reached.
+   */
+  alertsToChatgpt: z.boolean(),
 });
 export type ChatgptAccessView = z.infer<typeof chatgptAccessViewSchema>;

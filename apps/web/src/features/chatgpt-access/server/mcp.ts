@@ -1,8 +1,9 @@
 import "server-only";
 import { requireMcpAuth } from "@better-auth/mcp";
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer, type McpRequestContext } from "@modelcontextprotocol/server";
 import { auth } from "@/lib/server/auth";
 import { CHALLENGE_SCOPES, ISSUER, MCP_RESOURCE, MCP_SCOPE } from "@/lib/server/oauth-provider";
+import { attachEvents } from "./events";
 import { hasChatgptConsent } from "./queries";
 import { registerOpenBotTools } from "./tools";
 
@@ -15,7 +16,7 @@ const INSTRUCTIONS = [
 ].join(" ");
 
 /** open-bot as ChatGPT sees it: one server per request, as MCP 2026-07-28 serves. */
-function server() {
+function server({ authInfo }: McpRequestContext) {
   const mcp = new McpServer(
     { name: "open-bot", version: "1.0.0" },
     {
@@ -23,6 +24,11 @@ function server() {
     },
   );
   registerOpenBotTools(mcp);
+  const userId = authInfo?.extra?.userId;
+  attachEvents(
+    mcp,
+    authInfo && typeof userId === "string" ? { clientId: authInfo.clientId, userId } : null,
+  );
   return mcp;
 }
 
@@ -54,7 +60,14 @@ export const mcpEndpoint = requireMcpAuth(
     const clientId = typeof claims.azp === "string" ? claims.azp : "";
     if (!claims.sub || !(await hasChatgptConsent(clientId, claims.sub)))
       return invalidToken("ChatGPT no longer has access to open-bot");
-    return handler.fetch(request);
+    return handler.fetch(request, {
+      authInfo: {
+        token: "",
+        clientId,
+        scopes: [MCP_SCOPE],
+        extra: { userId: claims.sub },
+      },
+    });
   },
   {
     resource: MCP_RESOURCE,

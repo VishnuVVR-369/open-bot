@@ -1,4 +1,5 @@
 import { credentials, pushSubscriptions } from "@open-bot/db";
+import { notificationPath } from "@open-bot/domain";
 import { decryptSecret } from "@open-bot/domain/server";
 import { eq } from "drizzle-orm";
 import webpush from "web-push";
@@ -29,14 +30,7 @@ export function plainText(markdown: string): string {
 
 export function pushPayload(event: NotificationEvent): PushPayload {
   const body = plainText(event.body);
-  const url =
-    event.kind === "approval"
-      ? "/approvals"
-      : event.pageId
-        ? `/pages/${event.pageId}`
-        : event.chatId
-          ? `/chats/${event.chatId}${event.runId ? `#run-${event.runId}` : ""}`
-          : "/";
+  const url = notificationPath(event);
   return {
     title: event.title,
     body: body.length > 180 ? `${body.slice(0, 179)}…` : body,
@@ -74,11 +68,11 @@ export class PushService {
   constructor(private readonly ctx: Context) {}
 
   start() {
-    this.ctx.events.on("notification", this.onNotification);
+    this.ctx.events.on("notifyDevices", this.onNotification);
   }
 
   stop() {
-    this.ctx.events.off("notification", this.onNotification);
+    this.ctx.events.off("notifyDevices", this.onNotification);
   }
 
   private async vapid(): Promise<{ publicKey: string; privateKey: string }> {

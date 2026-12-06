@@ -181,13 +181,13 @@ export class FcmService {
       this.ctx.log.info("FCM_SERVICE_ACCOUNT_JSON is not set; phones won't get notifications");
       return;
     }
-    this.ctx.events.on("notification", this.onNotification);
+    this.ctx.events.on("notifyDevices", this.onNotification);
     this.ctx.events.on("approvalDecided", this.onApprovalDecided);
     this.ctx.events.on("takeoverEnded", this.onTakeoverEnded);
   }
 
   stop() {
-    this.ctx.events.off("notification", this.onNotification);
+    this.ctx.events.off("notifyDevices", this.onNotification);
     this.ctx.events.off("approvalDecided", this.onApprovalDecided);
     this.ctx.events.off("takeoverEnded", this.onTakeoverEnded);
   }

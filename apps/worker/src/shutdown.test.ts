@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Context } from "./context";
 import type { Feature } from "./core/feature";
 import { automationsFeature } from "./features/automations";
+import { chatgptEventsFeature } from "./features/chatgpt-events";
 import { emailFeature } from "./features/email";
 import { AccountActions, integrationsFeature } from "./features/integrations";
 import { memoryFeature } from "./features/memory";
@@ -36,6 +37,7 @@ const FEATURES: Record<string, Pick<Feature, "start">> = {
     { start() {}, stop: async () => {} },
   ),
   notifications: notificationsFeature({ push: loop, fcm: loop, runProgress: loop }),
+  chatgptEventJobs: chatgptEventsFeature(loop),
 };
 
 /** The names of the parts `feature` registers with the Runtime, in order, without starting any. */

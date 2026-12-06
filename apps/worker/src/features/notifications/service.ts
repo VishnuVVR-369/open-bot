@@ -1,7 +1,7 @@
 import { notifications, type NotificationKind } from "@open-bot/db";
 import type { ApprovalKind } from "@open-bot/domain";
 import { and, eq, inArray, isNull, lte } from "drizzle-orm";
-import { publishApp, type Context } from "../../context";
+import { publishApp, type Context, type NotificationEvent } from "../../context";
 
 /** What open-bot tells you about. Only this module writes `notifications`. */
 
@@ -31,22 +31,30 @@ export async function createNotification(
       chatId: input.chatId ?? null,
       runId: input.runId ?? null,
       pageId: input.pageId ?? null,
+      approvalId: input.approvalId ?? null,
+      approvalKind: input.approvalKind ?? null,
+      takeoverId: input.takeoverId ?? null,
     })
-    .returning({ id: notifications.id });
+    .returning();
   await publishApp(ctx, { type: "notification", id: row!.id });
-  ctx.events.emit("notification", {
-    id: row!.id,
-    kind: input.kind,
-    title: input.title,
-    body: input.body ?? "",
-    teammateId: input.teammateId ?? null,
-    chatId: input.chatId ?? null,
-    runId: input.runId ?? null,
-    ...(input.approvalId ? { approvalId: input.approvalId } : {}),
-    ...(input.approvalKind ? { approvalKind: input.approvalKind } : {}),
-    ...(input.takeoverId ? { takeoverId: input.takeoverId } : {}),
-    ...(input.pageId ? { pageId: input.pageId } : {}),
-  });
+  ctx.events.emit("notification", notificationEvent(row!));
+}
+
+/** A saved notification as the event its channels act on. */
+export function notificationEvent(row: typeof notifications.$inferSelect): NotificationEvent {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    teammateId: row.teammateId,
+    chatId: row.chatId,
+    runId: row.runId,
+    ...(row.approvalId ? { approvalId: row.approvalId } : {}),
+    ...(row.approvalKind ? { approvalKind: row.approvalKind } : {}),
+    ...(row.takeoverId ? { takeoverId: row.takeoverId } : {}),
+    ...(row.pageId ? { pageId: row.pageId } : {}),
+  };
 }
 
 /**

@@ -36,7 +36,13 @@ export interface NotificationEvent {
 /** Things that happen in the worker that other parts react to. */
 export type WorkerEvents = {
   takeoverEnded: [takeoverId: string];
+  /** A notification was made: saved for the bell and shown in open tabs already. */
   notification: [NotificationEvent];
+  /**
+   * A notification for your phones and browsers (FCM and Web Push): one that ChatGPT isn't
+   * listening for, or one it couldn't be reached with. The ChatGPT events feature decides.
+   */
+  notifyDevices: [NotificationEvent];
   /** An approval was approved, denied or expired. */
   approvalDecided: [approvalId: string];
   /** A run started executing. */

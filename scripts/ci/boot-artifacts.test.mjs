@@ -27,7 +27,13 @@ describe("artifacts", () => {
   });
 
   // Every *_URL variable an env module reads must be set here, or be one that is off when unset.
-  const OFF_WHEN_UNSET = new Set(["MEMORY_EMBEDDING_URL", "MEMORY_EXTRACTION_URL"]);
+  // CHATGPT_WEBHOOK_BASE_URL is for tests only: the production artifact refuses to start with it,
+  // and with no ChatGPT subscriptions on the boot's database it never sends an event.
+  const OFF_WHEN_UNSET = new Set([
+    "MEMORY_EMBEDDING_URL",
+    "MEMORY_EXTRACTION_URL",
+    "CHATGPT_WEBHOOK_BASE_URL",
+  ]);
   for (const [name, envModule] of [
     ["worker", "apps/worker/src/env.ts"],
     ["pages", "apps/pages/src/env.ts"],

@@ -6,6 +6,7 @@ export * from "./approvals";
 export * from "./auth";
 export * from "./automations";
 export * from "./channels";
+export * from "./chatgpt-events";
 export * from "./chats";
 export * from "./computer";
 export * from "./egress";

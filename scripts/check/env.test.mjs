@@ -27,6 +27,7 @@ const NOT_IN_ENV_EXAMPLE = {
   FCM_API_BASE_URL: "tests only: a stand-in for Firebase Cloud Messaging",
   OPEN_BOT_PLAN_BASE_URL: "tests only: rehearses the plan fallback",
   CHATGPT_BASE_URL: "tests only: a stand-in for ChatGPT's client metadata",
+  CHATGPT_WEBHOOK_BASE_URL: "tests only: a stand-in for ChatGPT's webhook receiver",
 };
 
 /** Variables `.env.example` sets that no env module reads, each with its reason. */
