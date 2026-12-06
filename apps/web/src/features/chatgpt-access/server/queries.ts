@@ -1,7 +1,8 @@
 import "server-only";
-import { oauthProviderConsent, oauthProviderRefreshToken } from "@open-bot/db";
+import { oauthProviderConsent, oauthProviderRefreshToken, runs } from "@open-bot/db";
 import type { ChatgptAccessView } from "@open-bot/api";
-import { and, eq, inArray, max } from "drizzle-orm";
+import { ACTIVE_RUN_STATUSES } from "@open-bot/domain";
+import { and, asc, desc, eq, inArray, max, notInArray } from "drizzle-orm";
 import { db } from "@/lib/server/db";
 import { isChatgptClientId } from "@/lib/server/oauth-provider";
 
@@ -48,4 +49,33 @@ export async function hasChatgptConsent(clientId: string, userId: string): Promi
     )
     .limit(1);
   return consent !== undefined;
+}
+
+/**
+ * A teammate's runs, by id: the one it is on (the newest that started, else none), the ones
+ * waiting their turn (oldest first), and the newest that ended.
+ */
+export async function teammateRunIds(
+  teammateId: string,
+): Promise<{ current: string | null; queued: string[]; last: string | null }> {
+  const [active, [last]] = await Promise.all([
+    db
+      .select({ id: runs.id, status: runs.status })
+      .from(runs)
+      .where(and(eq(runs.teammateId, teammateId), inArray(runs.status, [...ACTIVE_RUN_STATUSES])))
+      .orderBy(asc(runs.createdAt)),
+    db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(eq(runs.teammateId, teammateId), notInArray(runs.status, [...ACTIVE_RUN_STATUSES])),
+      )
+      .orderBy(desc(runs.createdAt))
+      .limit(1),
+  ]);
+  return {
+    current: active.findLast((run) => run.status !== "queued")?.id ?? null,
+    queued: active.filter((run) => run.status === "queued").map((run) => run.id),
+    last: last?.id ?? null,
+  };
 }

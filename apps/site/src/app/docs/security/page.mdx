@@ -176,7 +176,7 @@ Gmail, Google Calendar and Notion let teammates act as you, and what they read t
 
 ChatGPT can use open-bot for you once you allow it, through `/api/mcp`, an MCP server on the web app ([ChatGPT access](/docs/architecture/web-app#chatgpt-access)).
 open-bot is the OAuth 2.1 authorization server, and ChatGPT holds a token that acts as you, so this is a boundary of its own.
-For now ChatGPT can only see your teammates: the one tool is `list_teammates`, which changes nothing.
+For now ChatGPT can only read, and its tools change nothing: your teammates and what they are doing, runs with their replies, pending approvals, your chats through search, and your automations ([the tools](/docs/reference/http-api#the-mcp-tools)).
 
 | Protection                      | How                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -192,9 +192,19 @@ For now ChatGPT can only see your teammates: the one tool is `list_teammates`, w
 
 <Callout kind="risk" title="ChatGPT acts as you">
   Anything ChatGPT can do through open-bot, a prompt in a ChatGPT conversation can ask it to do.
-  With only a read tool, the most it can learn is what the tool returns: your teammates' names,
-  jobs, areas and status. Tools that change things will ask you, as teammates' risky actions do.
+  With read tools only, the most it can learn is what they return, which is a lot: what you asked
+  your teammates and what they replied, what their approvals are about, your automations' prompts,
+  and the names of files they saved. All of it goes to OpenAI with the conversation. Tools that
+  change things will ask you, as teammates' risky actions do.
 </Callout>
+
+What the tools hand ChatGPT is bounded, and some of it is held back:
+
+- Teammates' replies can carry text from outside, like an email or a web page they read. ChatGPT gets it as data in a tool result, the way a teammate gets a webhook's body, and the tools can't act on it.
+- What a teammate is doing right now and what an approval asks can include the command it runs, so a secret typed into a command (rather than kept in the vault) reaches ChatGPT too.
+- A webhook's address is its secret, so `list_automations` never gives it, only that the webhook exists.
+- Links point at the web app's own pages (a chat, a page, `/api/files/download`), which open only with your sign-in, so a link that leaks from a conversation opens nothing. No signed link that works without a sign-in is made.
+- Files are named only inside the computer's home folders, and never Codex's own folder.
 
 ## Pages
 

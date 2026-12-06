@@ -2,3 +2,4 @@
 // from here; client code imports from `index.ts`.
 import "server-only";
 export { approvalRoutes } from "./server/routes";
+export { listApprovals } from "./server/service";
